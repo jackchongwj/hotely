@@ -1,8 +1,12 @@
 import jwt from "jsonwebtoken";
 import { validationResult } from "express-validator";
-import User from "../models/User.js";
+import { eq } from "drizzle-orm";
+import { getDb } from "../db/client.js";
+import { users } from "../db/schema.js";
 import { errorHandler } from "../helpers/error.handler.js";
 import { verifyAccessToken, validateAndRefreshToken, setAccessTokenCookie } from '../services/auth.service.js';
+
+const db = getDb();
 
 export const requireAuth = async (req, res, next) => {
     const { accessToken, refreshToken } = req.cookies;
@@ -27,7 +31,7 @@ export const requireAuth = async (req, res, next) => {
         try {
             const { newAccessToken, user } = await validateAndRefreshToken(refreshToken, isProduction);
             setAccessTokenCookie(res, newAccessToken, isProduction);
-            req.user = { id: user._id, email: user.email, role: user.role };
+            req.user = { id: user.id, email: user.email, role: user.role };
             return next();
         } catch (error) {
             res.clearCookie('accessToken');
@@ -57,7 +61,7 @@ export const validateRegister = async (req, res, next) => {
   }
 
   const { email } = req.body;
-  const existingUser = await User.findOne({ email });
+  const [existingUser] = await db.select().from(users).where(eq(users.email, email));
 
   if (existingUser) {
     const error = errorHandler(422, "User with this email already exists");

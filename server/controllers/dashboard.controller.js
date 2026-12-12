@@ -1,17 +1,19 @@
-import User from "../models/User.js";
-import Room from "../models/Room.js";
-import Reservation from "../models/Reservation.js";
+import { and, count, eq, gte, lt, sql } from 'drizzle-orm';
+import { getDb } from '../db/client.js';
+import { users, rooms, reservations, roomDetails } from '../db/schema.js';
+
+const db = getDb();
 
 export const dashboard = async (req, res) => {
   try {
     // Retrieve user details from the database using the authenticated user ID
-    const user = await User.findById(req.user.id);
+    const [user] = await db.select().from(users).where(eq(users.id, req.user.id));
 
     // Send user details to the dashboard view
     res.status(200).json({
       user: {
         displayName: user.fname,
-        id: user._id,
+        id: user.id,
       },
     });
   } catch (err) {
@@ -21,8 +23,8 @@ export const dashboard = async (req, res) => {
 
 export const getOccupancy = async (req, res) => {
   try {
-    const totalRooms = await Room.countDocuments(); // Get the total number of rooms
-    const occupiedRooms = await Room.countDocuments({ roomStatus: "Occupied" }); // Get the count of occupied rooms
+    const [{ total: totalRooms }] = await db.select({ total: count() }).from(rooms);
+    const [{ total: occupiedRooms }] = await db.select({ total: count() }).from(rooms).where(eq(rooms.roomStatus, "Occupied"));
 
     const occupancyPercentage = (occupiedRooms / totalRooms) * 100;
 
@@ -38,26 +40,13 @@ export const getOccupancy = async (req, res) => {
 
 export const getCurrentGuests = async (req, res) => {
   try {
-    const today = new Date();
+    const [row] = await db.select({
+      totalAdults: sql`COALESCE(SUM(${reservations.numAdults}), 0)`.mapWith(Number),
+      totalChildren: sql`COALESCE(SUM(${reservations.numChildren}), 0)`.mapWith(Number),
+      totalGuests: sql`COALESCE(SUM(${reservations.numAdults} + ${reservations.numChildren}), 0)`.mapWith(Number),
+    }).from(reservations).where(and(eq(reservations.checkedIn, true), eq(reservations.checkedOut, false)));
 
-    const currentGuestsData = await Reservation.aggregate([
-      {
-        $match: {
-          checkedIn: true,
-          checkedOut: false,
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          totalAdults: { $sum: "$numAdults" },
-          totalChildren: { $sum: "$numChildren" },
-          totalGuests: { $sum: { $add: ["$numAdults", "$numChildren"] } }, // Total guests = adults + children
-        },
-      },
-    ]);
-
-    const { totalAdults = 0, totalChildren = 0, totalGuests = 0 } = currentGuestsData[0] || {};
+    const { totalAdults = 0, totalChildren = 0, totalGuests = 0 } = row || {};
 
     res.status(200).json({ count: totalGuests, adults: totalAdults, children: totalChildren });
   } catch (error) {
@@ -65,18 +54,16 @@ export const getCurrentGuests = async (req, res) => {
   }
 };
 
-
-
 export const getExpectedArrivals = async (req, res) => {
   try {
     const today = new Date().toISOString().split('T')[0]; // Format date to 'YYYY-MM-DD'
 
-    const expectedArrivals = await Reservation.find({
-      arrivalDate: { $eq: new Date(today) }, // Match today's arrival date
-      checkedIn: false, // Only include reservations that haven't checked in
-    });
+    const [{ total: expectedArrivals }] = await db.select({ total: count() }).from(reservations).where(and(
+      eq(reservations.arrivalDate, new Date(today)), // Match today's arrival date
+      eq(reservations.checkedIn, false), // Only include reservations that haven't checked in
+    ));
 
-    res.status(200).json({ count: expectedArrivals.length });
+    res.status(200).json({ count: expectedArrivals });
   } catch (error) {
     res.status(500).json({ error: "Error fetching expected arrivals data." });
   }
@@ -86,17 +73,16 @@ export const getExpectedDepartures = async (req, res) => {
   try {
     const today = new Date().toISOString().split('T')[0]; // Format date to 'YYYY-MM-DD'
 
-    const expectedDepartures = await Reservation.find({
-      departureDate: { $eq: new Date(today) }, // Match today's departure date
-      checkedOut: false, // Only include reservations that haven't checked out
-    });
+    const [{ total: expectedDepartures }] = await db.select({ total: count() }).from(reservations).where(and(
+      eq(reservations.departureDate, new Date(today)), // Match today's departure date
+      eq(reservations.checkedOut, false), // Only include reservations that haven't checked out
+    ));
 
-    res.status(200).json({ count: expectedDepartures.length });
+    res.status(200).json({ count: expectedDepartures });
   } catch (error) {
     res.status(500).json({ error: "Error fetching expected departures data." });
   }
 };
-
 
 export const getDailyRevenue = async (req, res) => {
   try {
@@ -105,32 +91,18 @@ export const getDailyRevenue = async (req, res) => {
     const tomorrow = new Date(today);
     tomorrow.setDate(tomorrow.getDate() + 1);
 
-    const result = await Reservation.aggregate([
-      {
-        $match: {
-          checkedIn: true,
-          checkedOut: true,
-          departureDate: { $gte: today, $lt: tomorrow },
-        },
-      },
-      {
-        $lookup: {
-          from: "roomdetails",
-          localField: "roomType",
-          foreignField: "_id",
-          as: "roomInfo",
-        },
-      },
-      { $unwind: "$roomInfo" },
-      {
-        $group: {
-          _id: null,
-          revenue: { $sum: { $multiply: ["$daysOfStay", "$roomInfo.price"] } },
-        },
-      },
-    ]);
+    const [row] = await db.select({
+      revenue: sql`COALESCE(SUM(${reservations.daysOfStay} * ${roomDetails.price}), 0)`.mapWith(Number),
+    }).from(reservations)
+      .innerJoin(roomDetails, eq(reservations.roomTypeId, roomDetails.id))
+      .where(and(
+        eq(reservations.checkedIn, true),
+        eq(reservations.checkedOut, true),
+        gte(reservations.departureDate, today),
+        lt(reservations.departureDate, tomorrow),
+      ));
 
-    res.status(200).json({ revenue: result[0]?.revenue ?? 0 });
+    res.status(200).json({ revenue: row?.revenue ?? 0 });
   } catch (error) {
     res.status(500).json({ error: "Error calculating daily revenue" });
   }

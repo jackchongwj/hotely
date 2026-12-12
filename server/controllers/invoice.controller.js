@@ -1,10 +1,14 @@
 import PDFDocument from 'pdfkit';
-import Invoice, { getNextInvoiceNumber } from '../models/Invoice.js';
-import Reservation from '../models/Reservation.js';
-import Folio from '../models/Folio.js';
-import Guest from '../models/Guest.js';
-import HotelSettings from '../models/HotelSettings.js';
+import { alias } from 'drizzle-orm/pg-core';
+import { asc, eq } from 'drizzle-orm';
+import { getDb } from '../db/client.js';
+import { invoices, invoiceLineItems, invoicePayments, reservations, guests, roomDetails, folios, hotelSettings, users } from '../db/schema.js';
+import { nextInvoiceNumber } from '../db/sequences.js';
+import { toClient } from '../utils/serialize.js';
 import { sendInvoiceEmail, sendPaymentReceiptEmail } from '../services/email.service.js';
+
+const db = getDb();
+const reservationGuest = alias(guests, 'reservation_guest');
 
 const METHOD_LABELS = {
   cash:          'Cash',
@@ -16,23 +20,22 @@ const METHOD_LABELS = {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const buildLineItems = async (reservation) => {
-  const rt = reservation.roomType;
+const buildLineItems = async (reservation, roomType) => {
   const items = [];
 
-  if (rt && reservation.daysOfStay) {
+  if (roomType && reservation.daysOfStay) {
     const nights = reservation.daysOfStay;
-    const price  = rt.price ?? 0;
+    const price  = roomType.price ?? 0;
     items.push({
-      description: `${rt.name} × ${nights} night${nights !== 1 ? 's' : ''}`,
+      description: `${roomType.name} × ${nights} night${nights !== 1 ? 's' : ''}`,
       quantity:    nights,
       unitPrice:   price,
       total:       +(price * nights).toFixed(2),
     });
   }
 
-  const folios = await Folio.find({ reservationId: reservation._id }).lean();
-  for (const f of folios) {
+  const reservationFolios = await db.select().from(folios).where(eq(folios.reservationId, reservation.id));
+  for (const f of reservationFolios) {
     items.push({
       description: `${f.category}: ${f.description}`,
       quantity:    1,
@@ -44,11 +47,60 @@ const buildLineItems = async (reservation) => {
   return items;
 };
 
-const populateInvoice = (id) =>
-  Invoice.findById(id)
-    .populate({ path: 'reservationId', populate: [{ path: 'customerId' }, { path: 'roomType' }] })
-    .populate('guestId')
-    .populate('payments.recordedBy', 'fname lname');
+// Reconstructs the same nested shape Mongoose's populate chain produced:
+// invoice.reservationId.{customerId, roomType} + invoice.guestId, plus
+// re-attaching the two child tables (lineItems ordered by position,
+// payments joined to their recordedBy user and ordered chronologically —
+// same order they'd have been pushed onto the old embedded array).
+const populateInvoice = async (id) => {
+  if (!id) return null;
+  const [row] = await db.select({
+    id: invoices.id,
+    invoiceNumber: invoices.invoiceNumber,
+    reservationId: {
+      id: reservations.id,
+      reservationId: reservations.reservationId,
+      arrivalDate: reservations.arrivalDate,
+      departureDate: reservations.departureDate,
+      daysOfStay: reservations.daysOfStay,
+      customerId: { id: reservationGuest.id, firstName: reservationGuest.firstName, lastName: reservationGuest.lastName, email: reservationGuest.email, phone: reservationGuest.phone, customerId: reservationGuest.customerId },
+      roomType: { id: roomDetails.id, name: roomDetails.name, price: roomDetails.price },
+    },
+    guestId: { id: guests.id, firstName: guests.firstName, lastName: guests.lastName, email: guests.email, phone: guests.phone, customerId: guests.customerId },
+    subtotal: invoices.subtotal,
+    taxRate: invoices.taxRate,
+    taxAmount: invoices.taxAmount,
+    total: invoices.total,
+    status: invoices.status,
+    amountPaid: invoices.amountPaid,
+    balance: invoices.balance,
+    dueDate: invoices.dueDate,
+    notes: invoices.notes,
+    sentAt: invoices.sentAt,
+    createdAt: invoices.createdAt,
+    updatedAt: invoices.updatedAt,
+  }).from(invoices)
+    .leftJoin(reservations, eq(invoices.reservationId, reservations.id))
+    .leftJoin(reservationGuest, eq(reservations.customerId, reservationGuest.id))
+    .leftJoin(roomDetails, eq(reservations.roomTypeId, roomDetails.id))
+    .leftJoin(guests, eq(invoices.guestId, guests.id))
+    .where(eq(invoices.id, id));
+  if (!row) return null;
+
+  const [lineItems, paymentRows] = await Promise.all([
+    db.select({ description: invoiceLineItems.description, quantity: invoiceLineItems.quantity, unitPrice: invoiceLineItems.unitPrice, total: invoiceLineItems.total })
+      .from(invoiceLineItems).where(eq(invoiceLineItems.invoiceId, id)).orderBy(asc(invoiceLineItems.position)),
+    db.select({
+      id: invoicePayments.id, method: invoicePayments.method, amount: invoicePayments.amount,
+      reference: invoicePayments.reference, paidAt: invoicePayments.paidAt,
+      recordedBy: { fname: users.fname, lname: users.lname },
+    }).from(invoicePayments)
+      .leftJoin(users, eq(invoicePayments.recordedById, users.id))
+      .where(eq(invoicePayments.invoiceId, id)).orderBy(asc(invoicePayments.paidAt)),
+  ]);
+
+  return { ...row, lineItems, payments: paymentRows };
+};
 
 // ─── Controllers ──────────────────────────────────────────────────────────────
 
@@ -57,39 +109,40 @@ export const getOrCreateInvoice = async (req, res) => {
     const { reservationId } = req.params;
 
     // Return existing invoice if already created
-    const existing = await populateInvoice(
-      (await Invoice.findOne({ reservationId }))?._id
-    );
-    if (existing) return res.json({ invoice: existing });
+    const [existingInvoice] = await db.select().from(invoices).where(eq(invoices.reservationId, reservationId));
+    if (existingInvoice) return res.json({ invoice: toClient(await populateInvoice(existingInvoice.id)) });
 
-    const reservation = await Reservation.findById(reservationId)
-      .populate('customerId')
-      .populate('roomType');
+    const [reservation] = await db.select().from(reservations).where(eq(reservations.id, reservationId));
     if (!reservation) return res.status(404).json({ message: 'Reservation not found' });
+    const [roomType] = await db.select().from(roomDetails).where(eq(roomDetails.id, reservation.roomTypeId));
 
-    const settings  = await HotelSettings.findOne().lean() ?? {};
-    const lineItems = await buildLineItems(reservation);
+    const [settings] = await db.select().from(hotelSettings).limit(1);
+    const lineItems = await buildLineItems(reservation, roomType);
     const subtotal  = +lineItems.reduce((s, i) => s + i.total, 0).toFixed(2);
-    const taxRate   = settings.taxRate ?? 0;
+    const taxRate   = settings?.taxRate ?? 0;
     const taxAmount = +(subtotal * taxRate / 100).toFixed(2);
     const total     = +(subtotal + taxAmount).toFixed(2);
 
-    const invoice = await Invoice.create({
-      invoiceNumber: await getNextInvoiceNumber(),
+    const invoiceNumber = await nextInvoiceNumber();
+    const [invoice] = await db.insert(invoices).values({
+      invoiceNumber,
       reservationId,
-      guestId:   reservation.customerId?._id,
-      lineItems,
+      guestId: reservation.customerId ?? null,
       subtotal,
       taxRate,
       taxAmount,
       total,
       amountPaid: 0,
-      balance:    total,
-      dueDate:    reservation.departureDate,
-      status:     'draft',
-    });
+      balance: total,
+      dueDate: reservation.departureDate,
+      status: 'draft',
+    }).returning();
 
-    res.status(201).json({ invoice: await populateInvoice(invoice._id) });
+    if (lineItems.length) {
+      await db.insert(invoiceLineItems).values(lineItems.map((li, position) => ({ ...li, invoiceId: invoice.id, position })));
+    }
+
+    res.status(201).json({ invoice: toClient(await populateInvoice(invoice.id)) });
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -102,7 +155,7 @@ export const recordPayment = async (req, res) => {
 
     if (!method || !amount) return res.status(400).json({ message: 'method and amount are required' });
 
-    const invoice = await Invoice.findById(id);
+    const [invoice] = await db.select().from(invoices).where(eq(invoices.id, id));
     if (!invoice) return res.status(404).json({ message: 'Invoice not found' });
     if (invoice.status === 'paid')  return res.status(400).json({ message: 'Invoice is already fully paid' });
     if (invoice.status === 'void')  return res.status(400).json({ message: 'Cannot record payment on a voided invoice' });
@@ -110,27 +163,27 @@ export const recordPayment = async (req, res) => {
     const payAmt = Math.min(+Number(amount).toFixed(2), +invoice.balance.toFixed(2));
     if (payAmt <= 0) return res.status(400).json({ message: 'Payment amount must be greater than 0' });
 
-    invoice.payments.push({
+    const [payment] = await db.insert(invoicePayments).values({
+      invoiceId: id,
       method,
       amount: payAmt,
       reference: reference?.trim() ?? '',
       paidAt: new Date(),
-      recordedBy: req.user?._id,
-    });
+      recordedById: req.user?._id,
+    }).returning();
 
-    invoice.amountPaid = +(invoice.amountPaid + payAmt).toFixed(2);
-    invoice.balance    = +(invoice.total - invoice.amountPaid).toFixed(2);
-    invoice.status     = invoice.balance <= 0 ? 'paid' : 'partial';
-    if (invoice.balance < 0) invoice.balance = 0;
+    const amountPaid = +(invoice.amountPaid + payAmt).toFixed(2);
+    let balance = +(invoice.total - amountPaid).toFixed(2);
+    if (balance < 0) balance = 0;
+    const status = balance <= 0 ? 'paid' : 'partial';
 
-    await invoice.save();
+    await db.update(invoices).set({ amountPaid, balance, status }).where(eq(invoices.id, id));
 
     // Fire-and-forget receipt email
-    const guest = await Guest.findById(invoice.guestId);
-    const payment = invoice.payments[invoice.payments.length - 1];
-    sendPaymentReceiptEmail(guest, invoice, payment).catch(() => {});
+    const [guest] = invoice.guestId ? await db.select().from(guests).where(eq(guests.id, invoice.guestId)) : [null];
+    sendPaymentReceiptEmail(guest, { ...invoice, amountPaid, balance, status }, payment).catch(() => {});
 
-    res.json({ invoice: await populateInvoice(id) });
+    res.json({ invoice: toClient(await populateInvoice(id)) });
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -138,12 +191,11 @@ export const recordPayment = async (req, res) => {
 
 export const voidInvoice = async (req, res) => {
   try {
-    const invoice = await Invoice.findById(req.params.id);
+    const [invoice] = await db.select().from(invoices).where(eq(invoices.id, req.params.id));
     if (!invoice) return res.status(404).json({ message: 'Invoice not found' });
     if (invoice.status === 'paid') return res.status(400).json({ message: 'Cannot void a paid invoice' });
-    invoice.status = 'void';
-    await invoice.save();
-    res.json({ invoice: await populateInvoice(invoice._id) });
+    await db.update(invoices).set({ status: 'void' }).where(eq(invoices.id, invoice.id));
+    res.json({ invoice: toClient(await populateInvoice(invoice.id)) });
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -157,18 +209,16 @@ export const sendInvoice = async (req, res) => {
     const guest = invoice.guestId;
     if (!guest?.email) return res.status(400).json({ message: 'Guest has no email address' });
 
-    const settings = await HotelSettings.findOne().lean() ?? {};
-    const pdfBuffer = await buildPDFBuffer(invoice, settings);
+    const [settings] = await db.select().from(hotelSettings).limit(1);
+    const pdfBuffer = await buildPDFBuffer(invoice, settings ?? {});
 
     await sendInvoiceEmail(guest, invoice, pdfBuffer);
 
     if (invoice.status === 'draft') {
-      invoice.status = 'sent';
-      invoice.sentAt = new Date();
-      await invoice.save();
+      await db.update(invoices).set({ status: 'sent', sentAt: new Date() }).where(eq(invoices.id, invoice.id));
     }
 
-    res.json({ message: 'Invoice sent', invoice: await populateInvoice(invoice._id) });
+    res.json({ message: 'Invoice sent', invoice: toClient(await populateInvoice(invoice.id)) });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -348,8 +398,8 @@ export const getInvoicePDF = async (req, res) => {
   try {
     const invoice  = await populateInvoice(req.params.id);
     if (!invoice) return res.status(404).json({ message: 'Invoice not found' });
-    const settings = await HotelSettings.findOne().lean() ?? {};
-    const buffer   = await buildPDFBuffer(invoice, settings);
+    const [settings] = await db.select().from(hotelSettings).limit(1);
+    const buffer   = await buildPDFBuffer(invoice, settings ?? {});
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${invoice.invoiceNumber}.pdf"`);
     res.send(buffer);

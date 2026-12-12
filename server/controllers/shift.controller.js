@@ -1,17 +1,46 @@
-import Shift from '../models/Shift.js';
+import { and, asc, eq, gte, lte } from 'drizzle-orm';
+import { getDb } from '../db/client.js';
+import { shifts, users } from '../db/schema.js';
+import { toClient } from '../utils/serialize.js';
+import { toDate } from '../utils/dates.js';
+
+const db = getDb();
+
+function withUser(row) {
+  const { userFname, userLname, userRole, ...rest } = row;
+  return {
+    ...rest,
+    userId: userFname ? { _id: rest.userId, fname: userFname, lname: userLname, role: userRole } : null,
+  };
+}
+
+const SHIFT_WITH_USER_COLUMNS = {
+  id: shifts.id,
+  userId: shifts.userId,
+  date: shifts.date,
+  startTime: shifts.startTime,
+  endTime: shifts.endTime,
+  department: shifts.department,
+  notes: shifts.notes,
+  createdAt: shifts.createdAt,
+  updatedAt: shifts.updatedAt,
+  userFname: users.fname,
+  userLname: users.lname,
+  userRole: users.role,
+};
 
 export const getShifts = async (req, res) => {
   try {
     const { start, end } = req.query;
-    const filter = {};
-    if (start && end) {
-      filter.date = { $gte: new Date(start), $lte: new Date(end) };
-    }
-    const shifts = await Shift.find(filter)
-      .populate('userId', 'fname lname role')
-      .sort({ date: 1, startTime: 1 })
-      .lean();
-    res.json({ shifts });
+    const conditions = [];
+    if (start && end) conditions.push(and(gte(shifts.date, new Date(start)), lte(shifts.date, new Date(end))));
+
+    const rows = await db.select(SHIFT_WITH_USER_COLUMNS).from(shifts)
+      .leftJoin(users, eq(shifts.userId, users.id))
+      .where(conditions.length ? conditions[0] : undefined)
+      .orderBy(asc(shifts.date), asc(shifts.startTime));
+
+    res.json({ shifts: toClient(rows.map(withUser)) });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -20,9 +49,11 @@ export const getShifts = async (req, res) => {
 export const createShift = async (req, res) => {
   try {
     const { userId, date, startTime, endTime, department, notes } = req.body;
-    const shift = await Shift.create({ userId, date: new Date(date), startTime, endTime, department, notes });
-    const populated = await Shift.findById(shift._id).populate('userId', 'fname lname role').lean();
-    res.status(201).json({ message: 'Shift created', shift: populated });
+    const [shift] = await db.insert(shifts).values({ userId, date: new Date(date), startTime, endTime, department, notes }).returning();
+    const [populated] = await db.select(SHIFT_WITH_USER_COLUMNS).from(shifts)
+      .leftJoin(users, eq(shifts.userId, users.id))
+      .where(eq(shifts.id, shift.id));
+    res.status(201).json({ message: 'Shift created', shift: toClient(withUser(populated)) });
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -30,10 +61,14 @@ export const createShift = async (req, res) => {
 
 export const updateShift = async (req, res) => {
   try {
-    const shift = await Shift.findByIdAndUpdate(req.params.id, req.body, { new: true })
-      .populate('userId', 'fname lname role');
+    const updates = { ...req.body };
+    if (updates.date !== undefined) updates.date = toDate(updates.date);
+    const [shift] = await db.update(shifts).set(updates).where(eq(shifts.id, req.params.id)).returning();
     if (!shift) return res.status(404).json({ message: 'Shift not found' });
-    res.json({ message: 'Shift updated', shift });
+    const [populated] = await db.select(SHIFT_WITH_USER_COLUMNS).from(shifts)
+      .leftJoin(users, eq(shifts.userId, users.id))
+      .where(eq(shifts.id, shift.id));
+    res.json({ message: 'Shift updated', shift: toClient(withUser(populated)) });
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -41,7 +76,7 @@ export const updateShift = async (req, res) => {
 
 export const deleteShift = async (req, res) => {
   try {
-    await Shift.findByIdAndDelete(req.params.id);
+    await db.delete(shifts).where(eq(shifts.id, req.params.id));
     res.json({ message: 'Shift deleted' });
   } catch (error) {
     res.status(400).json({ message: error.message });

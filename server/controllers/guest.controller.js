@@ -1,19 +1,29 @@
-import Guest from '../models/Guest.js';
-import Counter from '../models/Counter.js';
-import Reservation from '../models/Reservation.js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { and, asc, count, desc, eq, ilike, inArray, or } from 'drizzle-orm';
+import { getDb } from '../db/client.js';
+import { guests, guestDocuments, reservations, roomDetails, rooms } from '../db/schema.js';
+import { toClient } from '../utils/serialize.js';
+import { nextCustomerId } from '../db/sequences.js';
+import { toDate } from '../utils/dates.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const db = getDb();
 
-async function getNextSequenceValue(sequenceName) {
-  const counter = await Counter.findOneAndUpdate(
-    { _id: sequenceName },
-    { $inc: { seq: 1 } },
-    { new: true, upsert: true }
-  );
-  return counter.seq;
+// Guest.documents[] was an embedded array in Mongo (always present inline
+// on every guest response); it's now a child table, so every guest-shaped
+// response here re-attaches it via a second query rather than a join, to
+// keep the pagination/count queries on `guests` simple.
+async function attachDocuments(guestRows) {
+  const list = Array.isArray(guestRows) ? guestRows : [guestRows];
+  if (!list.length) return guestRows;
+  const ids = list.map(g => g.id);
+  const docs = await db.select().from(guestDocuments).where(inArray(guestDocuments.guestId, ids));
+  const byGuest = {};
+  for (const d of docs) (byGuest[d.guestId] ??= []).push(d);
+  const withDocs = list.map(g => ({ ...g, documents: byGuest[g.id] ?? [] }));
+  return Array.isArray(guestRows) ? withDocs : withDocs[0];
 }
 
 export const getAllGuests = async (req, res) => {
@@ -23,22 +33,23 @@ export const getAllGuests = async (req, res) => {
     const search = req.query.search?.trim();
     const skip   = (page - 1) * limit;
 
-    const filter = { isDeleted: { $ne: true } };
+    const conditions = [eq(guests.isDeleted, false)];
     if (search) {
-      filter.$or = [
-        { firstName:  { $regex: search, $options: 'i' } },
-        { lastName:   { $regex: search, $options: 'i' } },
-        { email:      { $regex: search, $options: 'i' } },
-        { customerId: { $regex: search, $options: 'i' } },
-      ];
+      conditions.push(or(
+        ilike(guests.firstName, `%${search}%`),
+        ilike(guests.lastName, `%${search}%`),
+        ilike(guests.email, `%${search}%`),
+        ilike(guests.customerId, `%${search}%`),
+      ));
     }
+    const where = and(...conditions);
 
-    const [guests, total] = await Promise.all([
-      Guest.find(filter).sort({ lastName: 1, firstName: 1 }).skip(skip).limit(limit).lean(),
-      Guest.countDocuments(filter),
+    const [rows, [{ total }]] = await Promise.all([
+      db.select().from(guests).where(where).orderBy(asc(guests.lastName), asc(guests.firstName)).offset(skip).limit(limit),
+      db.select({ total: count() }).from(guests).where(where),
     ]);
 
-    res.status(200).json({ guests, total, page, pages: Math.ceil(total / limit) });
+    res.status(200).json({ guests: toClient(await attachDocuments(rows)), total, page, pages: Math.ceil(total / limit) });
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -47,19 +58,18 @@ export const getAllGuests = async (req, res) => {
 export const checkDuplicates = async (req, res) => {
   try {
     const { firstName, lastName, identification } = req.query;
-    const q = [];
+    const conditions = [];
     if (firstName && lastName) {
-      q.push({
-        firstName: { $regex: new RegExp(`^${firstName.trim()}$`, 'i') },
-        lastName:  { $regex: new RegExp(`^${lastName.trim()}$`,  'i') },
-      });
+      conditions.push(and(ilike(guests.firstName, firstName.trim()), ilike(guests.lastName, lastName.trim())));
     }
     if (identification && identification.trim()) {
-      q.push({ identification: identification.trim() });
+      conditions.push(eq(guests.identification, identification.trim()));
     }
-    if (!q.length) return res.json({ duplicates: [] });
-    const duplicates = await Guest.find({ $or: q, isDeleted: { $ne: true } }).limit(5);
-    res.json({ duplicates });
+    if (!conditions.length) return res.json({ duplicates: [] });
+    const duplicates = await db.select().from(guests)
+      .where(and(or(...conditions), eq(guests.isDeleted, false)))
+      .limit(5);
+    res.json({ duplicates: toClient(await attachDocuments(duplicates)) });
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -67,13 +77,9 @@ export const checkDuplicates = async (req, res) => {
 
 export const createGuest = async (req, res) => {
   try {
-    const nextCustomerId = await getNextSequenceValue('customer_id');
-    const guest = new Guest({
-      customerId: `C${nextCustomerId.toString().padStart(4, '0')}`,
-      ...req.body,
-    });
-    await guest.save();
-    res.status(201).json({ message: 'Guest created successfully', guest });
+    const customerId = await nextCustomerId();
+    const [guest] = await db.insert(guests).values({ customerId, ...req.body, dateOfBirth: toDate(req.body.dateOfBirth) }).returning();
+    res.status(201).json({ message: 'Guest created successfully', guest: toClient(await attachDocuments(guest)) });
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -82,9 +88,11 @@ export const createGuest = async (req, res) => {
 export const updateGuest = async (req, res) => {
   try {
     const { id } = req.params;
-    const guest = await Guest.findByIdAndUpdate(id, req.body, { new: true });
+    const updates = { ...req.body };
+    if (updates.dateOfBirth !== undefined) updates.dateOfBirth = toDate(updates.dateOfBirth);
+    const [guest] = await db.update(guests).set(updates).where(eq(guests.id, id)).returning();
     if (!guest) throw new Error('Guest not found');
-    res.status(200).json({ message: 'Guest updated successfully', guest });
+    res.status(200).json({ message: 'Guest updated successfully', guest: toClient(await attachDocuments(guest)) });
   } catch (error) {
     res.status(404).json({ message: error.message });
   }
@@ -93,9 +101,9 @@ export const updateGuest = async (req, res) => {
 export const deleteGuest = async (req, res) => {
   try {
     const { id } = req.params;
-    const guest = await Guest.findByIdAndUpdate(id, { isDeleted: true }, { new: true });
+    const [guest] = await db.update(guests).set({ isDeleted: true }).where(eq(guests.id, id)).returning();
     if (!guest) throw new Error('Guest not found');
-    res.status(200).json({ message: 'Guest deleted successfully', guest });
+    res.status(200).json({ message: 'Guest deleted successfully', guest: toClient(await attachDocuments(guest)) });
   } catch (error) {
     res.status(404).json({ message: error.message });
   }
@@ -104,11 +112,31 @@ export const deleteGuest = async (req, res) => {
 export const getGuestReservations = async (req, res) => {
   try {
     const { id } = req.params;
-    const reservations = await Reservation.find({ customerId: id })
-      .populate('roomType')
-      .populate('room')
-      .sort({ arrivalDate: -1 });
-    res.status(200).json({ reservations });
+    const rows = await db.select({
+      id: reservations.id,
+      reservationId: reservations.reservationId,
+      customerId: reservations.customerId,
+      numAdults: reservations.numAdults,
+      numChildren: reservations.numChildren,
+      arrivalDate: reservations.arrivalDate,
+      departureDate: reservations.departureDate,
+      daysOfStay: reservations.daysOfStay,
+      bookingChannel: reservations.bookingChannel,
+      checkedIn: reservations.checkedIn,
+      checkedOut: reservations.checkedOut,
+      cancelled: reservations.cancelled,
+      earlyCheckIn: reservations.earlyCheckIn,
+      lateCheckOut: reservations.lateCheckOut,
+      noShow: reservations.noShow,
+      createdAt: reservations.createdAt,
+      roomType: { id: roomDetails.id, name: roomDetails.name, description: roomDetails.description, price: roomDetails.price },
+      room: { id: rooms.id, roomNumber: rooms.roomNumber, roomStatus: rooms.roomStatus, roomTypeId: rooms.roomTypeId, isDeleted: rooms.isDeleted },
+    }).from(reservations)
+      .leftJoin(roomDetails, eq(reservations.roomTypeId, roomDetails.id))
+      .leftJoin(rooms, eq(reservations.roomId, rooms.id))
+      .where(eq(reservations.customerId, id))
+      .orderBy(desc(reservations.arrivalDate));
+    res.status(200).json({ reservations: toClient(rows) });
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -118,13 +146,10 @@ export const uploadDocument = async (req, res) => {
   try {
     const { id } = req.params;
     if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
-    const guest = await Guest.findByIdAndUpdate(
-      id,
-      { $push: { documents: { filename: req.file.filename, originalName: req.file.originalname } } },
-      { new: true }
-    );
+    const [guest] = await db.select().from(guests).where(eq(guests.id, id));
     if (!guest) return res.status(404).json({ message: 'Guest not found' });
-    res.json({ message: 'Document uploaded', guest });
+    await db.insert(guestDocuments).values({ guestId: id, filename: req.file.filename, originalName: req.file.originalname });
+    res.json({ message: 'Document uploaded', guest: toClient(await attachDocuments(guest)) });
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -133,16 +158,16 @@ export const uploadDocument = async (req, res) => {
 export const deleteDocument = async (req, res) => {
   try {
     const { id, docId } = req.params;
-    const guest = await Guest.findById(id);
+    const [guest] = await db.select().from(guests).where(eq(guests.id, id));
     if (!guest) return res.status(404).json({ message: 'Guest not found' });
 
-    const doc = guest.documents.id(docId);
+    const [doc] = await db.select().from(guestDocuments).where(eq(guestDocuments.id, docId));
     if (doc?.filename) {
       const filePath = path.join(__dirname, '../uploads', doc.filename);
       fs.unlink(filePath, () => {});
     }
 
-    await Guest.findByIdAndUpdate(id, { $pull: { documents: { _id: docId } } });
+    await db.delete(guestDocuments).where(eq(guestDocuments.id, docId));
     res.json({ message: 'Document deleted' });
   } catch (error) {
     res.status(400).json({ message: error.message });

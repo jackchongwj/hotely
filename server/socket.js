@@ -1,7 +1,10 @@
 import jwt from 'jsonwebtoken';
-import User from './models/User.js';
-import Message from './models/Message.js';
-import Notification from './models/Notification.js';
+import { and, desc, eq } from 'drizzle-orm';
+import { getDb } from './db/client.js';
+import { users, messages, notifications } from './db/schema.js';
+import { toClient } from './utils/serialize.js';
+
+const db = getDb();
 
 const parseAccessToken = (cookieStr) => {
   if (!cookieStr) return null;
@@ -20,9 +23,9 @@ export const initSocket = (io) => {
     if (!token) return next(new Error('Authentication required'));
     try {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      const user = await User.findById(decoded.id).select('-password');
+      const [user] = await db.select().from(users).where(eq(users.id, decoded.id));
       if (!user) return next(new Error('User not found'));
-      socket.user = { _id: user._id.toString(), fname: user.fname, lname: user.lname, role: user.role };
+      socket.user = { _id: user.id, fname: user.fname, lname: user.lname, role: user.role };
       next();
     } catch {
       next(new Error('Invalid token'));
@@ -48,9 +51,9 @@ export const initSocket = (io) => {
     broadcastOnline();
 
     // Send last 50 unread notifications on connect
-    const notifications = await Notification.find({ userId: _id })
-      .sort({ createdAt: -1 }).limit(50);
-    socket.emit('notification:history', notifications.reverse());
+    const recentNotifications = await db.select().from(notifications)
+      .where(eq(notifications.userId, _id)).orderBy(desc(notifications.createdAt)).limit(50);
+    socket.emit('notification:history', toClient(recentNotifications.reverse()));
 
     // ── Chat ──────────────────────────────────────────────────────────────────
 
@@ -70,9 +73,9 @@ export const initSocket = (io) => {
         const ids = channel.replace('dm_', '').split('_');
         if (!ids.includes(_id)) return;
       }
-      const msg = await Message.create({ from: _id, channel, content: content.trim() });
-      const populated = await msg.populate('from', 'fname lname');
-      io.to(channel).emit('chat:message', populated);
+      const [msg] = await db.insert(messages).values({ fromId: _id, channel, content: content.trim() }).returning();
+      const populated = { ...msg, from: { _id, fname, lname } };
+      io.to(channel).emit('chat:message', toClient(populated));
     });
 
     socket.on('chat:history', async ({ channel }) => {
@@ -83,21 +86,25 @@ export const initSocket = (io) => {
         if (!ids.includes(_id)) return;
         socket.join(channel); // ensure joined for future messages
       }
-      const messages = await Message.find({ channel })
-        .populate('from', 'fname lname')
-        .sort({ createdAt: -1 })
+      const rows = await db.select({
+        id: messages.id, channel: messages.channel, content: messages.content, createdAt: messages.createdAt, updatedAt: messages.updatedAt,
+        from: { id: users.id, fname: users.fname, lname: users.lname },
+      }).from(messages)
+        .leftJoin(users, eq(messages.fromId, users.id))
+        .where(eq(messages.channel, channel))
+        .orderBy(desc(messages.createdAt))
         .limit(50);
-      socket.emit('chat:history', { channel, messages: messages.reverse() });
+      socket.emit('chat:history', { channel, messages: toClient(rows.reverse()) });
     });
 
     // ── Notifications ─────────────────────────────────────────────────────────
 
     socket.on('notification:read', async ({ id }) => {
-      await Notification.findOneAndUpdate({ _id: id, userId: _id }, { read: true });
+      await db.update(notifications).set({ read: true }).where(and(eq(notifications.id, id), eq(notifications.userId, _id)));
     });
 
     socket.on('notification:read-all', async () => {
-      await Notification.updateMany({ userId: _id, read: false }, { read: true });
+      await db.update(notifications).set({ read: true }).where(and(eq(notifications.userId, _id), eq(notifications.read, false)));
     });
 
     // ── Disconnect ────────────────────────────────────────────────────────────
