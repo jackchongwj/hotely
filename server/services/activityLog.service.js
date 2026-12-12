@@ -1,5 +1,8 @@
-import ActivityLog from '../models/ActivityLog.js';
+import { getDb } from '../db/client.js';
+import { activityLogs } from '../db/schema.js';
+
+const db = getDb();
 
 export const logActivity = (userId, action, description, entityType, entityId) => {
-  ActivityLog.create({ userId, action, description, entityType, entityId }).catch(() => {});
+  db.insert(activityLogs).values({ userId, action, description, entityType, entityId }).catch(() => {});
 };

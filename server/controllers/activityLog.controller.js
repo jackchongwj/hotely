@@ -1,4 +1,17 @@
-import ActivityLog from '../models/ActivityLog.js';
+import { and, count, desc, eq } from 'drizzle-orm';
+import { getDb } from '../db/client.js';
+import { activityLogs, users } from '../db/schema.js';
+import { toClient } from '../utils/serialize.js';
+
+const db = getDb();
+
+function withUser(row) {
+  const { userFname, userLname, userRole, ...rest } = row;
+  return {
+    ...rest,
+    userId: userFname ? { _id: rest.userId, fname: userFname, lname: userLname, role: userRole } : null,
+  };
+}
 
 export const getActivityLogs = async (req, res) => {
   try {
@@ -7,21 +20,35 @@ export const getActivityLogs = async (req, res) => {
     const skip  = (page - 1) * limit;
     const { action, userId } = req.query;
 
-    const filter = {};
-    if (action) filter.action = action;
-    if (userId) filter.userId = userId;
+    const conditions = [];
+    if (action) conditions.push(eq(activityLogs.action, action));
+    if (userId) conditions.push(eq(activityLogs.userId, userId));
+    const where = conditions.length ? and(...conditions) : undefined;
 
-    const [logs, total] = await Promise.all([
-      ActivityLog.find(filter)
-        .populate('userId', 'fname lname role')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit)
-        .lean(),
-      ActivityLog.countDocuments(filter),
+    const columns = {
+      id: activityLogs.id,
+      userId: activityLogs.userId,
+      action: activityLogs.action,
+      description: activityLogs.description,
+      entityType: activityLogs.entityType,
+      entityId: activityLogs.entityId,
+      createdAt: activityLogs.createdAt,
+      userFname: users.fname,
+      userLname: users.lname,
+      userRole: users.role,
+    };
+
+    const [logs, [{ total }]] = await Promise.all([
+      db.select(columns).from(activityLogs)
+        .leftJoin(users, eq(activityLogs.userId, users.id))
+        .where(where)
+        .orderBy(desc(activityLogs.createdAt))
+        .offset(skip)
+        .limit(limit),
+      db.select({ total: count() }).from(activityLogs).where(where),
     ]);
 
-    res.json({ logs, total, page, pages: Math.ceil(total / limit) });
+    res.json({ logs: toClient(logs.map(withUser)), total, page, pages: Math.ceil(total / limit) });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

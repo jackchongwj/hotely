@@ -1,15 +1,19 @@
-import User from "../models/User.js";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
-import RefreshToken from "../models/RefreshToken.js";
+import { and, eq, gt } from "drizzle-orm";
+import { getDb } from "../db/client.js";
+import { users, refreshTokens } from "../db/schema.js";
 import { ErrorHandler, errorHandler } from '../helpers/error.handler.js';
 import { setTokenCookies, generateTokens } from "../services/auth.service.js";
+import { toClient } from "../utils/serialize.js";
+
+const db = getDb();
 
 // Invalidate all sessions for a specific user (admin only)
 export const invalidateUserSessions = async (req, res) => {
   try {
     const { userId } = req.params;
-    await RefreshToken.deleteMany({ user: userId });
+    await db.delete(refreshTokens).where(eq(refreshTokens.userId, userId));
     res.json({ message: 'All sessions invalidated for user.' });
   } catch (error) {
     errorHandler(res, error, req);
@@ -19,8 +23,8 @@ export const invalidateUserSessions = async (req, res) => {
 // Invalidate all sessions across every user (admin only)
 export const invalidateAllSessions = async (req, res) => {
   try {
-    const result = await RefreshToken.deleteMany({});
-    res.json({ message: `All sessions invalidated. ${result.deletedCount} session(s) cleared.` });
+    const result = await db.delete(refreshTokens).returning();
+    res.json({ message: `All sessions invalidated. ${result.length} session(s) cleared.` });
   } catch (error) {
     errorHandler(res, error, req);
   }
@@ -30,7 +34,7 @@ export const register = async (req, res) => {
   try {
     const { fname, lname, email, password } = req.body;
 
-    const existingUser = await User.findOne({ email });
+    const [existingUser] = await db.select().from(users).where(eq(users.email, email));
     if (existingUser) {
       throw new ErrorHandler(400, "User with this email already exists.");
     }
@@ -38,8 +42,7 @@ export const register = async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    const newUser = new User({ fname, lname, email, role: 'User', password: hashedPassword });
-    await newUser.save();
+    await db.insert(users).values({ fname, lname, email, role: 'User', password: hashedPassword });
 
     res.status(201).json({ message: "User registered successfully.", status: "ok" });
   } catch (error) {
@@ -53,7 +56,7 @@ const LOCK_DURATION_MS   = 30 * 60 * 1000; // 30 minutes
 export const login = async (req, res) => {
   try {
     const { email, password } = req.body;
-    const user = await User.findOne({ email });
+    const [user] = await db.select().from(users).where(eq(users.email, email));
 
     if (!user) {
       // Generic message — don't reveal whether the email exists
@@ -75,7 +78,7 @@ export const login = async (req, res) => {
         updates.lockUntil = new Date(Date.now() + LOCK_DURATION_MS);
         updates.loginAttempts = 0;
       }
-      await User.findByIdAndUpdate(user._id, updates);
+      await db.update(users).set(updates).where(eq(users.id, user.id));
       const remaining = MAX_LOGIN_ATTEMPTS - attempts;
       throw new ErrorHandler(400, remaining > 0
         ? `Invalid credentials. ${remaining} attempt${remaining !== 1 ? 's' : ''} remaining.`
@@ -87,14 +90,14 @@ export const login = async (req, res) => {
     }
 
     // Successful login — reset lockout counters
-    await User.findByIdAndUpdate(user._id, { loginAttempts: 0, lockUntil: null });
+    await db.update(users).set({ loginAttempts: 0, lockUntil: null }).where(eq(users.id, user.id));
 
     const { accessToken, refreshToken } = await generateTokens(user);
     setTokenCookies(res, accessToken, refreshToken);
 
     res.status(200).json({
       message: "Logged in successfully",
-      user: { _id: user._id, fname: user.fname, lname: user.lname, email: user.email, role: user.role },
+      user: toClient({ id: user.id, fname: user.fname, lname: user.lname, email: user.email, role: user.role }),
     });
   } catch (error) {
     errorHandler(res, error, req);
@@ -107,10 +110,7 @@ export const logout = async (req, res) => {
 
     if (refreshToken) {
       // Set the refresh token to be expired in the database
-      await RefreshToken.findOneAndUpdate(
-        { token: refreshToken },
-        { expires: new Date(0) } // Date(0) sets the date to Unix epoch time, effectively expiring it
-      );
+      await db.update(refreshTokens).set({ expires: new Date(0) }).where(eq(refreshTokens.token, refreshToken));
     }
 
     // Clear the cookies
@@ -131,22 +131,24 @@ export const refreshAccessToken = async (req, res) => {
   }
 
   try {
-    const refreshTokenDoc = await RefreshToken.findOne({
-      token: refreshToken
-    }).populate('user');
+    const [row] = await db.select({
+      id: refreshTokens.id, expires: refreshTokens.expires,
+      userId: users.id, userEmail: users.email,
+    }).from(refreshTokens)
+      .leftJoin(users, eq(refreshTokens.userId, users.id))
+      .where(eq(refreshTokens.token, refreshToken));
 
-    if (!refreshTokenDoc || new Date() > refreshTokenDoc.expires) {
+    if (!row || new Date() > row.expires) {
       return res.status(401).json({ message: "Invalid Refresh Token" });
     }
 
     // Extend refresh token expiration here
-    refreshTokenDoc.expires = new Date(Date.now() + 8 * 60 * 60 * 1000); // Extend by 8 hours
-    await refreshTokenDoc.save();
+    await db.update(refreshTokens).set({ expires: new Date(Date.now() + 8 * 60 * 60 * 1000) }).where(eq(refreshTokens.id, row.id));
 
     // Generate a new access token
     const accessToken = jwt.sign({
-      id: refreshTokenDoc.user._id,
-      email: refreshTokenDoc.user.email
+      id: row.userId,
+      email: row.userEmail
     }, process.env.JWT_SECRET, { expiresIn: "30m" });
 
     // Update the access token in the HTTP-only cookie
@@ -171,11 +173,11 @@ export const validateTokens = async (req, res) => {
   if (accessToken) {
     try {
       const decodedToken = jwt.verify(accessToken, process.env.JWT_SECRET);
-      const user = await User.findById(decodedToken.id);
+      const [user] = await db.select().from(users).where(eq(users.id, decodedToken.id));
       if (!user || user.email !== decodedToken.email) {
         throw new Error('Invalid user information');
       }
-      return res.status(200).json({ valid: true, user: { _id: user._id, fname: user.fname, lname: user.lname, email: user.email, role: user.role } });
+      return res.status(200).json({ valid: true, user: toClient({ id: user.id, fname: user.fname, lname: user.lname, email: user.email, role: user.role }) });
     } catch (error) {
       // If accessToken is invalid, try to refresh using refreshToken
     }
@@ -183,18 +185,22 @@ export const validateTokens = async (req, res) => {
 
   if (refreshToken) {
     try {
-      const refreshTokenDoc = await RefreshToken.findOne({
-        token: refreshToken,
-        expires: { $gt: new Date() } // Ensure the token hasn't expired
-      });
+      // NOTE: this branch never joined to `users` in the original code either
+      // (missing .populate('user')) — refreshTokenDoc.user was a bare
+      // ObjectId, so the JWT below always signed {id: undefined, email:
+      // undefined} and the returned "user" was just that raw id. Ported
+      // as-is: only the refresh_tokens row is fetched, no join to users.
+      const [refreshTokenDoc] = await db.select().from(refreshTokens).where(
+        and(eq(refreshTokens.token, refreshToken), gt(refreshTokens.expires, new Date()))
+      );
 
       if (!refreshTokenDoc) {
         return res.status(401).json({ valid: false, message: "Invalid refresh token" });
       }
 
       const newAccessToken = jwt.sign({
-        id: refreshTokenDoc.user._id,
-        email: refreshTokenDoc.user.email
+        id: refreshTokenDoc.userId?.id,
+        email: refreshTokenDoc.userId?.email
       }, process.env.JWT_SECRET, { expiresIn: "30m" });
 
       res.cookie('accessToken', newAccessToken, {
@@ -203,7 +209,7 @@ export const validateTokens = async (req, res) => {
         sameSite: 'strict'
       });
 
-      return res.status(200).json({ valid: true, user: refreshTokenDoc.user });
+      return res.status(200).json({ valid: true, user: toClient(refreshTokenDoc.userId) });
 
     } catch (error) {
       res.clearCookie('accessToken');

@@ -1,5 +1,7 @@
-import mongoose from "mongoose";
-import ErrorLog from '../models/ErrorLog.js';
+import { getDb } from '../db/client.js';
+import { errorLogs } from '../db/schema.js';
+
+const db = getDb();
 
 export class ErrorHandler extends Error {
   constructor(statusCode = 500, message = "Internal Server Error") {
@@ -11,13 +13,13 @@ export class ErrorHandler extends Error {
 
 const logErrorToDatabase = async (err, req) => {
   try {
-    const errorLog = new ErrorLog({
+    // NOTE: the original code also tried to persist `path`/`user`, but
+    // those were never in the Mongoose ErrorLog schema either, so Mongoose
+    // silently dropped them (strict mode). Same 3 fields ported here.
+    await db.insert(errorLogs).values({
       statusCode: err.statusCode || 500,
       message: err.message || "Internal Server Error",
-      path: req?.originalUrl || "Unknown path", // Provide default value
-      user: req?.user?.id || null, // Provide default value for user
     });
-    await errorLog.save();
   } catch (dbError) {
     console.error("Failed to log error to database:", dbError);
     // Optionally handle this situation, e.g., logging to an alternative storage

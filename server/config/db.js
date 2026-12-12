@@ -1,25 +1,25 @@
-import mongoose from 'mongoose';
+import { getDb } from '../db/client.js';
+import { sql } from 'drizzle-orm';
 
-let db;
+let connected = false;
 
 const connectDB = async () => {
-  if (db) {
+  if (connected) {
     console.log('Using existing database connection');
-    return db;
+    return;
   }
 
   try {
-    await mongoose.connect(process.env.MONGO_URL, {
-      useNewUrlParser: true,
-      useUnifiedTopology: true
-    });
-    db = mongoose.connection;
+    const db = getDb();
+    await db.execute(sql`select 1`);
+    connected = true;
     console.log('Database connected successfully.');
-    return db;
   } catch (error) {
-    console.error('Failed to connect to MongoDB:', error);
+    console.error('Failed to connect to Postgres:', error);
     process.exit(1); // Exit process if the connection fails
   }
 };
+
+export const isConnected = () => connected;
 
 export default connectDB;

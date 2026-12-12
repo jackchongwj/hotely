@@ -1,6 +1,7 @@
 import { Resend } from 'resend';
 import nodemailer from 'nodemailer';
-import HotelSettings from '../models/HotelSettings.js';
+import { getDb } from '../db/client.js';
+import { hotelSettings } from '../db/schema.js';
 
 // ─── Transport selection ──────────────────────────────────────────────────────
 // Priority: Resend (if RESEND_API_KEY set) → nodemailer SMTP → skip
@@ -50,7 +51,9 @@ const send = async ({ to, subject, html, attachments = [] }) => {
 
 const getHotel = async () => {
   try {
-    return (await HotelSettings.findOne().lean()) ?? {};
+    const db = getDb();
+    const [settings] = await db.select().from(hotelSettings).limit(1);
+    return settings ?? {};
   } catch {
     return {};
   }

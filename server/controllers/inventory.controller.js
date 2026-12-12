@@ -1,6 +1,10 @@
-import Inventory from '../models/Inventory.js';
+import { and, asc, count, eq, ilike, or } from 'drizzle-orm';
+import { getDb } from '../db/client.js';
+import { inventory } from '../db/schema.js';
+import { toClient } from '../utils/serialize.js';
 import { notifyAll } from '../services/notification.service.js';
 
+const db = getDb();
 const LOW_STOCK_THRESHOLD = 10;
 
 export const getAllInventoryItems = async (req, res) => {
@@ -11,21 +15,17 @@ export const getAllInventoryItems = async (req, res) => {
     const type   = req.query.type?.trim();
     const skip   = (page - 1) * limit;
 
-    const filter = {};
-    if (search) {
-      filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { code: { $regex: search, $options: 'i' } },
-      ];
-    }
-    if (type && type !== 'all') filter.type = type;
+    const conditions = [];
+    if (search) conditions.push(or(ilike(inventory.name, `%${search}%`), ilike(inventory.code, `%${search}%`)));
+    if (type && type !== 'all') conditions.push(eq(inventory.type, type));
+    const where = conditions.length ? and(...conditions) : undefined;
 
-    const [inventory, total] = await Promise.all([
-      Inventory.find(filter).sort({ name: 1 }).skip(skip).limit(limit).lean(),
-      Inventory.countDocuments(filter),
+    const [rows, [{ total }]] = await Promise.all([
+      db.select().from(inventory).where(where).orderBy(asc(inventory.name)).offset(skip).limit(limit),
+      db.select({ total: count() }).from(inventory).where(where),
     ]);
 
-    res.status(200).json({ inventory, total, page, pages: Math.ceil(total / limit) });
+    res.status(200).json({ inventory: toClient(rows), total, page, pages: Math.ceil(total / limit) });
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -33,16 +33,15 @@ export const getAllInventoryItems = async (req, res) => {
 
 export const createInventoryItem = async (req, res) => {
   try {
-    const inventory = new Inventory(req.body);
-    await inventory.save();
+    const [item] = await db.insert(inventory).values(req.body).returning();
 
-    if (inventory.amount <= LOW_STOCK_THRESHOLD) {
+    if (item.amount <= LOW_STOCK_THRESHOLD) {
       notifyAll('low_stock', 'Low Stock',
-        `${inventory.name} is low (${inventory.amount} remaining)`,
+        `${item.name} is low (${item.amount} remaining)`,
         '/rooms/inventory').catch(() => {});
     }
 
-    res.status(201).json({ message: 'Item created successfully', inventory });
+    res.status(201).json({ message: 'Item created successfully', inventory: toClient(item) });
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -51,20 +50,20 @@ export const createInventoryItem = async (req, res) => {
 export const updateInventoryItem = async (req, res) => {
   try {
     const { id } = req.params;
-    const before = await Inventory.findById(id);
-    const inventory = await Inventory.findByIdAndUpdate(id, req.body, { new: true });
-    if (!inventory) throw new Error('Item not found');
+    const [before] = await db.select().from(inventory).where(eq(inventory.id, id));
+    const [item] = await db.update(inventory).set(req.body).where(eq(inventory.id, id)).returning();
+    if (!item) throw new Error('Item not found');
 
     // Notify when quantity drops to/below threshold (and is lower than before)
-    const newAmt = inventory.amount;
+    const newAmt = item.amount;
     const oldAmt = before?.amount ?? Infinity;
     if (newAmt <= LOW_STOCK_THRESHOLD && newAmt < oldAmt) {
       notifyAll('low_stock', 'Low Stock',
-        `${inventory.name} is running low (${newAmt} remaining)`,
+        `${item.name} is running low (${newAmt} remaining)`,
         '/rooms/inventory').catch(() => {});
     }
 
-    res.status(200).json({ message: 'Item updated successfully', inventory });
+    res.status(200).json({ message: 'Item updated successfully', inventory: toClient(item) });
   } catch (error) {
     res.status(404).json({ message: error.message });
   }
@@ -73,9 +72,9 @@ export const updateInventoryItem = async (req, res) => {
 export const deleteInventoryItem = async (req, res) => {
   try {
     const { id } = req.params;
-    const inventory = await Inventory.findByIdAndDelete(id);
-    if (!inventory) throw new Error('Item not found');
-    res.status(200).json({ message: 'Item deleted successfully', inventory });
+    const [item] = await db.delete(inventory).where(eq(inventory.id, id)).returning();
+    if (!item) throw new Error('Item not found');
+    res.status(200).json({ message: 'Item deleted successfully', inventory: toClient(item) });
   } catch (error) {
     res.status(404).json({ message: error.message });
   }

@@ -1,12 +1,23 @@
-import MaintenanceTicket from '../models/MaintenanceTicket.js';
-import Room from '../models/Room.js';
+import { alias } from 'drizzle-orm/pg-core';
+import { and, count, desc, eq, inArray } from 'drizzle-orm';
+import { getDb } from '../db/client.js';
+import { maintenanceTickets, rooms, users } from '../db/schema.js';
+import { toClient } from '../utils/serialize.js';
 import { errorHandler } from '../helpers/error.handler.js';
 
+const db = getDb();
+const reportedByUser = alias(users, 'reported_by_user');
+const assignedToUser = alias(users, 'assigned_to_user');
+
+// Same informal, non-atomic in-memory counter the original code used (no
+// real Postgres sequence backs ticket numbers, same as it had no Mongo
+// Counter wired up either — ported as-is, race conditions and all).
 let _ticketSeq = 0;
 
 const nextTicketNumber = async () => {
   if (_ticketSeq === 0) {
-    const last = await MaintenanceTicket.findOne().sort({ ticketNumber: -1 }).lean();
+    const [last] = await db.select({ ticketNumber: maintenanceTickets.ticketNumber }).from(maintenanceTickets)
+      .orderBy(desc(maintenanceTickets.ticketNumber)).limit(1);
     if (last?.ticketNumber) {
       _ticketSeq = parseInt(last.ticketNumber.replace('MT-', ''), 10) || 0;
     }
@@ -15,27 +26,51 @@ const nextTicketNumber = async () => {
   return `MT-${String(_ticketSeq).padStart(4, '0')}`;
 };
 
+const TICKET_WITH_JOINS_COLUMNS = {
+  id: maintenanceTickets.id,
+  ticketNumber: maintenanceTickets.ticketNumber,
+  title: maintenanceTickets.title,
+  description: maintenanceTickets.description,
+  category: maintenanceTickets.category,
+  priority: maintenanceTickets.priority,
+  status: maintenanceTickets.status,
+  resolutionNotes: maintenanceTickets.resolutionNotes,
+  resolvedAt: maintenanceTickets.resolvedAt,
+  createdAt: maintenanceTickets.createdAt,
+  updatedAt: maintenanceTickets.updatedAt,
+  roomId: { id: rooms.id, roomNumber: rooms.roomNumber, roomStatus: rooms.roomStatus },
+  reportedBy: { fname: reportedByUser.fname, lname: reportedByUser.lname },
+  assignedTo: { fname: assignedToUser.fname, lname: assignedToUser.lname },
+};
+
+function withJoins(query) {
+  return query
+    .leftJoin(rooms, eq(maintenanceTickets.roomId, rooms.id))
+    .leftJoin(reportedByUser, eq(maintenanceTickets.reportedById, reportedByUser.id))
+    .leftJoin(assignedToUser, eq(maintenanceTickets.assignedToId, assignedToUser.id));
+}
+
 export const getAllTickets = async (req, res) => {
   try {
     const { status, priority, category, roomId, page = 1, limit = 20 } = req.query;
-    const filter = {};
-    if (status)   filter.status   = status;
-    if (priority) filter.priority = priority;
-    if (category) filter.category = category;
-    if (roomId)   filter.roomId   = roomId;
+    const conditions = [];
+    if (status)   conditions.push(eq(maintenanceTickets.status, status));
+    if (priority) conditions.push(eq(maintenanceTickets.priority, priority));
+    if (category) conditions.push(eq(maintenanceTickets.category, category));
+    if (roomId)   conditions.push(eq(maintenanceTickets.roomId, roomId));
+    const where = conditions.length ? and(...conditions) : undefined;
 
-    const skip  = (parseInt(page) - 1) * parseInt(limit);
-    const total = await MaintenanceTicket.countDocuments(filter);
-    const tickets = await MaintenanceTicket.find(filter)
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(parseInt(limit))
-      .populate('roomId', 'roomNumber roomStatus')
-      .populate('reportedBy', 'fname lname')
-      .populate('assignedTo', 'fname lname')
-      .lean();
+    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const [[{ total }], tickets] = await Promise.all([
+      db.select({ total: count() }).from(maintenanceTickets).where(where),
+      withJoins(db.select(TICKET_WITH_JOINS_COLUMNS).from(maintenanceTickets))
+        .where(where)
+        .orderBy(desc(maintenanceTickets.createdAt))
+        .offset(skip)
+        .limit(parseInt(limit)),
+    ]);
 
-    res.json({ tickets, total, pages: Math.ceil(total / parseInt(limit)), page: parseInt(page) });
+    res.json({ tickets: toClient(tickets), total, pages: Math.ceil(total / parseInt(limit)), page: parseInt(page) });
   } catch (err) {
     errorHandler(res, err, req);
   }
@@ -45,29 +80,26 @@ export const createTicket = async (req, res) => {
   try {
     const { roomId, title, description, category, priority, assignedTo } = req.body;
     const ticketNumber = await nextTicketNumber();
-    const ticket = await MaintenanceTicket.create({
+    const [ticket] = await db.insert(maintenanceTickets).values({
       ticketNumber,
-      roomId:      roomId || null,
+      roomId:        roomId || null,
       title,
-      description: description || '',
-      category:    category || 'other',
-      priority:    priority || 'medium',
-      assignedTo:  assignedTo || null,
-      reportedBy:  req.user?._id || null,
+      description:   description || '',
+      category:      category || 'other',
+      priority:      priority || 'medium',
+      assignedToId:  assignedTo || null,
+      reportedById:  req.user?._id || null,
       status: 'open',
-    });
+    }).returning();
 
     // If a room is linked, auto-set it to Maintenance if it was Vacant
     if (roomId && priority === 'urgent') {
-      await Room.findByIdAndUpdate(roomId, { roomStatus: 'Maintenance' });
+      await db.update(rooms).set({ roomStatus: 'Maintenance' }).where(eq(rooms.id, roomId));
     }
 
-    const populated = await ticket.populate([
-      { path: 'roomId',     select: 'roomNumber roomStatus' },
-      { path: 'reportedBy', select: 'fname lname' },
-      { path: 'assignedTo', select: 'fname lname' },
-    ]);
-    res.status(201).json({ ticket: populated });
+    const [populated] = await withJoins(db.select(TICKET_WITH_JOINS_COLUMNS).from(maintenanceTickets))
+      .where(eq(maintenanceTickets.id, ticket.id));
+    res.status(201).json({ ticket: toClient(populated) });
   } catch (err) {
     errorHandler(res, err, req);
   }
@@ -81,14 +113,15 @@ export const updateTicket = async (req, res) => {
     if (updates.status === 'resolved' || updates.status === 'closed') {
       updates.resolvedAt = new Date();
     }
+    if (updates.assignedTo !== undefined) { updates.assignedToId = updates.assignedTo; delete updates.assignedTo; }
+    if (updates.reportedBy !== undefined) { updates.reportedById = updates.reportedBy; delete updates.reportedBy; }
 
-    const ticket = await MaintenanceTicket.findByIdAndUpdate(id, updates, { new: true })
-      .populate('roomId',     'roomNumber roomStatus')
-      .populate('reportedBy', 'fname lname')
-      .populate('assignedTo', 'fname lname');
+    const [updated] = await db.update(maintenanceTickets).set(updates).where(eq(maintenanceTickets.id, id)).returning();
+    if (!updated) return res.status(404).json({ message: 'Ticket not found' });
 
-    if (!ticket) return res.status(404).json({ message: 'Ticket not found' });
-    res.json({ ticket });
+    const [populated] = await withJoins(db.select(TICKET_WITH_JOINS_COLUMNS).from(maintenanceTickets))
+      .where(eq(maintenanceTickets.id, id));
+    res.json({ ticket: toClient(populated) });
   } catch (err) {
     errorHandler(res, err, req);
   }
@@ -96,7 +129,7 @@ export const updateTicket = async (req, res) => {
 
 export const deleteTicket = async (req, res) => {
   try {
-    await MaintenanceTicket.findByIdAndDelete(req.params.id);
+    await db.delete(maintenanceTickets).where(eq(maintenanceTickets.id, req.params.id));
     res.json({ message: 'Ticket deleted' });
   } catch (err) {
     errorHandler(res, err, req);
@@ -105,11 +138,14 @@ export const deleteTicket = async (req, res) => {
 
 export const getTicketStats = async (req, res) => {
   try {
-    const [open, in_progress, resolved, urgent] = await Promise.all([
-      MaintenanceTicket.countDocuments({ status: 'open' }),
-      MaintenanceTicket.countDocuments({ status: 'in_progress' }),
-      MaintenanceTicket.countDocuments({ status: 'resolved' }),
-      MaintenanceTicket.countDocuments({ status: { $in: ['open', 'in_progress'] }, priority: 'urgent' }),
+    const [[{ open }], [{ in_progress }], [{ resolved }], [{ urgent }]] = await Promise.all([
+      db.select({ open: count() }).from(maintenanceTickets).where(eq(maintenanceTickets.status, 'open')),
+      db.select({ in_progress: count() }).from(maintenanceTickets).where(eq(maintenanceTickets.status, 'in_progress')),
+      db.select({ resolved: count() }).from(maintenanceTickets).where(eq(maintenanceTickets.status, 'resolved')),
+      db.select({ urgent: count() }).from(maintenanceTickets).where(and(
+        inArray(maintenanceTickets.status, ['open', 'in_progress']),
+        eq(maintenanceTickets.priority, 'urgent'),
+      )),
     ]);
     res.json({ open, in_progress, resolved, urgent });
   } catch (err) {
