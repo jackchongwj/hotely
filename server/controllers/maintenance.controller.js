@@ -88,7 +88,7 @@ export const createTicket = async (req, res) => {
       category:      category || 'other',
       priority:      priority || 'medium',
       assignedToId:  assignedTo || null,
-      reportedById:  req.user?._id || null,
+      reportedById:  req.user?.id || null,
       status: 'open',
     }).returning();
 

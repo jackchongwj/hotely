@@ -41,7 +41,7 @@ export const createAnnouncement = async (req, res) => {
   try {
     const { title, content, pinned } = req.body;
     const [announcement] = await db.insert(announcements).values({
-      authorId: req.user._id,
+      authorId: req.user.id,
       title,
       content,
       pinned: pinned ?? false,
