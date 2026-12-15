@@ -169,7 +169,7 @@ export const recordPayment = async (req, res) => {
       amount: payAmt,
       reference: reference?.trim() ?? '',
       paidAt: new Date(),
-      recordedById: req.user?._id,
+      recordedById: req.user?.id,
     }).returning();
 
     const amountPaid = +(invoice.amountPaid + payAmt).toFixed(2);

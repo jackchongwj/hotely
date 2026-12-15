@@ -48,7 +48,7 @@ export const addFolioCharge = async (req, res) => {
     }
     const [charge] = await db.insert(folios).values({
       reservationId, description, amount: Number(amount), category: category ?? 'Other',
-      addedById: req.user?._id,
+      addedById: req.user?.id,
     }).returning();
     res.status(201).json({ charge: toClient(charge) });
   } catch (error) {
