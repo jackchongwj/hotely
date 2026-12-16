@@ -9,9 +9,10 @@ export const DAY = 86_400_000;
 export const uid = (): string => crypto.randomUUID();
 export const iso = (ms: number): string => new Date(ms).toISOString();
 
+// UTC midnight: the client compares dates with new Date().toISOString().slice(0, 10).
 export function todayStart(): number {
   const d = new Date();
-  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 }
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?$/;
