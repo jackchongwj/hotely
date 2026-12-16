@@ -612,7 +612,7 @@ get('/api/analytics/monthly', () => {
   const now = new Date();
   return {
     summary: Array.from({ length: 12 }, (_, i) => {
-      const d = new Date(Date.UTC(now.getFullYear(), now.getMonth() - (11 - i), 1));
+      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (11 - i), 1));
       const month = d.toISOString().slice(0, 7);
       const rows = db.reservations.filter((r) => live(r) && String(r.arrivalDate).startsWith(month));
       return { month, revenue: rows.reduce((s, r) => s + revenueOf(r), 0), bookings: rows.length, nights: rows.reduce((s, r) => s + r.daysOfStay, 0) };
