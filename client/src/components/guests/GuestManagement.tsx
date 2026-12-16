@@ -183,7 +183,7 @@ const GuestManagement = () => {
     setGuests(gs => gs.map(g => g._id === updated._id ? updated : g));
   };
 
-  const fieldLabel = (f: Field) => f.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
+  const fieldLabel = (f: Field) => f === 'nationality' ? 'Country' : f.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 
   return (
     <div className="space-y-6">
@@ -211,7 +211,7 @@ const GuestManagement = () => {
               <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
                 <thead className="bg-gray-50 dark:bg-gray-700 sticky top-0 z-10">
                   <tr>
-                    {['Guest', 'Customer ID', 'Contact', 'Nationality', 'Actions'].map(h => (
+                    {['Guest', 'Customer ID', 'Contact', 'Country', 'Actions'].map(h => (
                       <th key={h} className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">{h}</th>
                     ))}
                   </tr>
