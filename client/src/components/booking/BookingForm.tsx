@@ -136,7 +136,7 @@ const BookingForm = () => {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {(['firstName', 'lastName', 'email', 'phone', 'identification', 'nationality', 'dateOfBirth', 'address'] as const).map(field => (
                       <div key={field}>
-                        <label className={labelCls}>{field.charAt(0).toUpperCase() + field.slice(1).replace(/([A-Z])/g, ' $1')}</label>
+                        <label className={labelCls}>{field === 'nationality' ? 'Country' : field.charAt(0).toUpperCase() + field.slice(1).replace(/([A-Z])/g, ' $1')}</label>
                         <input type={field === 'dateOfBirth' ? 'date' : field === 'email' ? 'email' : 'text'} className={inputCls} value={(newGuest as any)[field]} onChange={e => setNewGuest(prev => ({ ...prev, [field]: e.target.value }))} />
                       </div>
                     ))}

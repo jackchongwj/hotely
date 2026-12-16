@@ -62,7 +62,7 @@ export const exportReservations = async (req, res) => {
 export const exportGuests = async (req, res) => {
   try {
     const rows = await db.select().from(guests);
-    const headers = ['Customer ID','First Name','Last Name','Email','Phone','Nationality','Identification','Date of Birth','Address','Notes'];
+    const headers = ['Customer ID','First Name','Last Name','Email','Phone','Country','Identification','Date of Birth','Address','Notes'];
     const csvRows = rows.map(g => [
       g.customerId, g.firstName, g.lastName, g.email, g.phone,
       g.nationality, g.identification,

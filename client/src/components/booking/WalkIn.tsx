@@ -187,7 +187,7 @@ const WalkIn = () => {
             <div className="grid grid-cols-2 gap-3">
               {(['firstName', 'lastName', 'email', 'phone', 'identification', 'nationality', 'dateOfBirth', 'address'] as const).map(f => (
                 <div key={f}>
-                  <label className={labelCls}>{f.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase())}</label>
+                  <label className={labelCls}>{f === 'nationality' ? 'Country' : f.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase())}</label>
                   <input
                     type={f === 'email' ? 'email' : f === 'dateOfBirth' ? 'date' : 'text'}
                     className={inputCls}
