@@ -63,3 +63,19 @@ Redirects are configured for legacy paths (see `src/App.tsx`).
 - This project is frontend-only. It uses mock/static data inside components.
 - Tailwind CSS is required for styling; do not remove the imports in `src/index.css`.
 
+
+## Demo mode (no backend)
+
+`npm run start:demo` (or `npm run build:demo`) runs the whole UI against an
+in-browser mock of the API, so it works without the Express server or Supabase.
+It is meant for StackBlitz or any static host:
+
+- `src/demo/routes.ts` mirrors the endpoints in `server/controllers`.
+- `src/demo/store.ts` holds the data, seeded from `src/demo/fixtures.json` with
+  every date shifted so the data is centred on today.
+- Changes live in memory and reset on reload. Chat replies are canned, and invoice
+  PDFs and emails are not available.
+- Sign in with `admin@hotely.com` / `Admin@123` (prefilled), or `jack@hotely.com` / `Staff@123`.
+
+Re-capture fixtures from a seeded local server with `npm run capture:demo`.
+The demo code is only included when built with `--mode demo`.

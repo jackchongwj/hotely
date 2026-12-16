@@ -325,13 +325,13 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
                     <SendIcon className="w-4 h-4" />{sending ? 'Sending…' : invoice.sentAt ? 'Resend' : 'Send'}
                   </button>
                 )}
-                <a
+                {!window.__HOTELY_DEMO__ && <a
                   href={invoiceApi.pdfUrl(invoice._id)}
                   download={`${invoice.invoiceNumber}.pdf`}
                   className="inline-flex items-center gap-1.5 px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700"
                 >
                   <DownloadIcon className="w-4 h-4" />PDF
-                </a>
+                </a>}
               </div>
             </div>
           </>

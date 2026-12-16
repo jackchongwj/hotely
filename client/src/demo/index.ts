@@ -1,0 +1,95 @@
+// Entry point for the demo build: replaces window.fetch for /api and /auth requests
+// and provides an in-browser stand-in for the Socket.IO connection.
+import { db, uid, person, type Rec } from './store';
+import { dispatch, restoreSession } from './routes';
+
+type Listener = (...args: any[]) => void;
+
+declare global {
+  interface Window { __HOTELY_DEMO__?: boolean; __HOTELY_DEMO_IO__?: () => any }
+}
+
+const history: Record<string, Rec[]> = {};
+const message = (channel: string, from: Rec, content: string, minutesAgo = 0) => ({
+  _id: uid(), channel, content, from: { _id: from._id, fname: from.fname, lname: from.lname },
+  createdAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+});
+
+function seedHistory(me: Rec, other: Rec | undefined) {
+  history.all ??= [
+    message('all', other ?? me, 'Morning all, the east lift is back in service.', 95),
+    message('all', me, 'Great, thanks. Arrivals list is printed.', 90),
+  ];
+  if (other) {
+    const dm = `dm_${[me._id, other._id].sort().join('_')}`;
+    history[dm] ??= [message(dm, other, 'Can you check Room 105 before the 3pm arrival?', 40)];
+  }
+}
+
+function createDemoSocket() {
+  const listeners = new Map<string, Listener[]>();
+  const me = db.currentUser;
+  const other = db.users.find((u) => u._id !== me._id);
+  seedHistory(me, other);
+
+  const fire = (event: string, ...args: any[]) => listeners.get(event)?.forEach((fn) => fn(...args));
+  const later = (fn: () => void, ms: number) => window.setTimeout(fn, ms);
+
+  const socket = {
+    on(event: string, fn: Listener) {
+      listeners.set(event, [...(listeners.get(event) ?? []), fn]);
+      return socket;
+    },
+    emit(event: string, payload?: any) {
+      if (event === 'chat:history') {
+        fire('chat:history', { channel: payload.channel, messages: history[payload.channel] ?? [] });
+      } else if (event === 'chat:send') {
+        const text = String(payload.content ?? '').trim();
+        if (!text) return;
+        const msg = message(payload.channel, me, text);
+        (history[payload.channel] ??= []).push(msg);
+        fire('chat:message', msg);
+        if (other) {
+          later(() => {
+            const reply = message(payload.channel, other, 'Got it. (This is a demo, so replies are canned.)');
+            history[payload.channel].push(reply);
+            fire('chat:message', reply);
+          }, 1200);
+        }
+      } else if (event === 'notification:read') {
+        const n = db.notifications.find((x) => x._id === payload.id);
+        if (n) n.read = true;
+      } else if (event === 'notification:read-all') {
+        db.notifications.forEach((n) => { n.read = true; });
+      }
+      return socket;
+    },
+    disconnect() { listeners.clear(); },
+  };
+
+  later(() => {
+    fire('users:online', other ? [person(other)] : []);
+    fire('notification:history', db.notifications);
+  }, 0);
+  return socket;
+}
+
+export function installDemo() {
+  window.__HOTELY_DEMO__ = true;
+  window.__HOTELY_DEMO_IO__ = createDemoSocket;
+  restoreSession();
+
+  const realFetch = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url, window.location.origin);
+    if (url.origin !== window.location.origin || !/^\/(api|auth)\//.test(url.pathname)) {
+      return realFetch(input, init);
+    }
+    const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+    const raw = init?.body;
+    const form = raw instanceof FormData ? raw : null;
+    const body = typeof raw === 'string' && raw ? JSON.parse(raw) : {};
+    await new Promise((r) => setTimeout(r, 80));
+    return dispatch(method, url, body, form);
+  };
+}

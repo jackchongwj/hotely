@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "npx vite",
+    "start:demo": "vite --mode demo --host",
+    "build:demo": "vite build --mode demo",
+    "capture:demo": "node scripts/capture-demo-fixtures.mjs",
     "build": "npx vite build",
     "lint": "eslint . --ext .js,.jsx,.ts,.tsx",
     "preview": "npx vite preview"

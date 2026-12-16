@@ -1,0 +1,1905 @@
+{
+ "capturedOn": "2026-12-15",
+ "user": {
+  "_id": "b0c024ef-2178-4fe2-b377-3a645f095d24",
+  "fname": "Admin",
+  "lname": "User",
+  "email": "admin@hotely.com",
+  "role": "Administrator"
+ },
+ "reservations": [
+  {
+   "_id": "7674d023-2b5c-4cb5-8700-b50c45531fe9",
+   "reservationId": "R0008",
+   "numAdults": 2,
+   "numChildren": 2,
+   "arrivalDate": "2026-05-26T00:00:00.000Z",
+   "departureDate": "2026-06-05T00:00:00.000Z",
+   "daysOfStay": 10,
+   "bookingChannel": "Travel Agent",
+   "checkedIn": true,
+   "checkedOut": false,
+   "cancelled": false,
+   "earlyCheckIn": false,
+   "lateCheckOut": false,
+   "noShow": false,
+   "createdAt": "2026-05-28T20:05:00.066Z",
+   "modifiedAt": "2026-05-28T20:05:00.066Z",
+   "customerId": {
+    "_id": "57710d72-543e-4854-9f3b-dbc05c2f116d",
+    "customerId": "C0008",
+    "firstName": "Aisha",
+    "lastName": "Hassan",
+    "phone": "+60112345008",
+    "email": "aisha.hassan@email.com",
+    "identification": "A12345678",
+    "dateOfBirth": "1997-04-25T00:00:00.000Z",
+    "nationality": "Malaysian",
+    "address": "33 Jalan Tuanku Abdul Halt",
+    "notes": "",
+    "isDeleted": false
+   },
+   "roomType": {
+    "_id": "68181a2e-fda9-40cc-b04c-0e96c7e34fb4",
+    "name": "Standard",
+    "description": "Cozy room with essential amenities.",
+    "price": 99
+   },
+   "room": {
+    "_id": "584c9fba-ce21-4f04-a035-80057bdeb1f7",
+    "roomNumber": 103,
+    "roomTypeId": "68181a2e-fda9-40cc-b04c-0e96c7e34fb4",
+    "roomStatus": "Occupied",
+    "housekeepingId": null,
+    "currentReservationId": "7674d023-2b5c-4cb5-8700-b50c45531fe9",
+    "isDeleted": false
+   }
+  },
+  {
+   "_id": "e9e8dd23-685d-4ccc-8f3f-0942c183abe1",
+   "reservationId": "R0006",
+   "numAdults": 2,
+   "numChildren": 0,
+   "arrivalDate": "2026-05-27T00:00:00.000Z",
+   "departureDate": "2026-05-31T00:00:00.000Z",
+   "daysOfStay": 4,
+   "bookingChannel": "Online",
+   "checkedIn": true,
+   "checkedOut": false,
+   "cancelled": false,
+   "earlyCheckIn": false,
+   "lateCheckOut": false,
+   "noShow": false,
+   "createdAt": "2026-05-28T20:05:00.066Z",
+   "modifiedAt": "2026-05-28T20:05:00.066Z",
+   "customerId": {
+    "_id": "f9d49379-a208-4e98-bb41-cabbfc33d083",
+    "customerId": "C0006",
+    "firstName": "Emily",
+    "lastName": "Wong",
+    "phone": "+60112345006",
+    "email": "emily.wong@email.com",
+    "identification": "A12345676",
+    "dateOfBirth": "1993-06-14T00:00:00.000Z",
+    "nationality": "Singaporean",
+    "address": "23 Tanjong Pagar, Singapore",
+    "notes": "",
+    "isDeleted": false
+   },
+   "roomType": {
+    "_id": "792edf6d-0d03-42af-87e5-58a6a54830ae",
+    "name": "Deluxe",
+    "description": "Spacious room with premium furnishings.",
+    "price": 149
+   },
+   "room": {
+    "_id": "9e4188d7-208f-4840-969c-fc54c872ceef",
+    "roomNumber": 204,
+    "roomTypeId": "792edf6d-0d03-42af-87e5-58a6a54830ae",
+    "roomStatus": "Occupied",
+    "housekeepingId": null,
+    "currentReservationId": "e9e8dd23-685d-4ccc-8f3f-0942c183abe1",
+    "isDeleted": false
+   }
+  },
+  {
+   "_id": "e47feb4c-0ec0-42c9-926d-e05e9d837bc5",
+   "reservationId": "R0007",
+   "numAdults": 1,
+   "numChildren": 0,
+   "arrivalDate": "2026-05-28T00:00:00.000Z",
+   "departureDate": "2026-06-01T00:00:00.000Z",
+   "daysOfStay": 4,
+   "bookingChannel": "Phone",
+   "checkedIn": true,
+   "checkedOut": false,
+   "cancelled": false,
+   "earlyCheckIn": false,
+   "lateCheckOut": false,
+   "noShow": false,
+   "createdAt": "2026-05-28T20:05:00.066Z",
+   "modifiedAt": "2026-05-28T20:05:00.066Z",
+   "customerId": {
+    "_id": "49c0ac6e-3ad2-44cc-ac30-316284624b62",
+    "customerId": "C0007",
+    "firstName": "David",
+    "lastName": "M\u00fcller",
+    "phone": "+60112345007",
+    "email": "david.muller@email.com",
+    "identification": "A12345677",
+    "dateOfBirth": "1979-12-01T00:00:00.000Z",
+    "nationality": "German",
+    "address": "5 Friedrichstrasse, Berlin",
+    "notes": "",
+    "isDeleted": false
+   },
+   "roomType": {
+    "_id": "9cc3108a-9844-4cd6-8d61-d71a61daa666",
+    "name": "Suite",
+    "description": "Luxury suite with separate living area.",
+    "price": 249
+   },
+   "room": {
+    "_id": "e9d00120-2f1e-40d4-bfcc-28cf77df6f7f",
+    "roomNumber": 302,
+    "roomTypeId": "9cc3108a-9844-4cd6-8d61-d71a61daa666",
+    "roomStatus": "Occupied",
+    "housekeepingId": null,
+    "currentReservationId": "e47feb4c-0ec0-42c9-926d-e05e9d837bc5",
+    "isDeleted": false
+   }
+  },
+  {
+   "_id": "521b2094-a94a-41db-a687-730b33ece2eb",
+   "reservationId": "R0009",
+   "numAdults": 2,
+   "numChildren": 0,
+   "arrivalDate": "2026-05-29T00:00:00.000Z",
+   "departureDate": "2026-06-02T00:00:00.000Z",
+   "daysOfStay": 4,
+   "bookingChannel": "Online",
+   "checkedIn": false,
+   "checkedOut": false,
+   "cancelled": false,
+   "earlyCheckIn": false,
+   "lateCheckOut": false,
+   "noShow": false,
+   "createdAt": "2026-05-28T20:05:00.066Z",
+   "modifiedAt": "2026-05-28T20:05:00.066Z",
+   "customerId": {
+    "_id": "c346932d-47fd-4dd0-867b-57ee9dadcb2c",
+    "customerId": "C0009",
+    "firstName": "Michael",
+    "lastName": "Tan",
+    "phone": "+60112345009",
+    "email": "michael.tan@email.com",
+    "identification": "A12345679",
+    "dateOfBirth": "1986-08-09T00:00:00.000Z",
+    "nationality": "Singaporean",
+    "address": "18 Raffles Place, Singapore",
+    "notes": "",
+    "isDeleted": false
+   },
+   "roomType": {
+    "_id": "792edf6d-0d03-42af-87e5-58a6a54830ae",
+    "name": "Deluxe",
+    "description": "Spacious room with premium furnishings.",
+    "price": 149
+   },
+   "room": null
+  },
+  {
+   "_id": "1e18782d-7898-4cde-a0a4-3c4477d7ec97",
+   "reservationId": "R0011",
+   "numAdults": 2,
+   "numChildren": 1,
+   "arrivalDate": "2026-06-02T00:00:00.000Z",
+   "departureDate": "2026-06-07T00:00:00.000Z",
+   "daysOfStay": 5,
+   "bookingChannel": "Online",
+   "checkedIn": false,
+   "checkedOut": false,
+   "cancelled": false,
+   "earlyCheckIn": false,
+   "lateCheckOut": false,
+   "noShow": false,
+   "createdAt": "2026-05-28T20:05:00.066Z",
+   "modifiedAt": "2026-05-28T20:05:00.066Z",
+   "customerId": {
+    "_id": "b2578a2a-dde2-45bc-90aa-da6c95220c4e",
+    "customerId": "C0001",
+    "firstName": "James",
+    "lastName": "Carter",
+    "phone": "+60112345001",
+    "email": "james.carter@email.com",
+    "identification": "A12345671",
+    "dateOfBirth": "1985-03-12T00:00:00.000Z",
+    "nationality": "Malaysian",
+    "address": "12 Jalan Ampang, Kuala Lumpur",
+    "notes": "",
+    "isDeleted": false
+   },
+   "roomType": {
+    "_id": "9cc3108a-9844-4cd6-8d61-d71a61daa666",
+    "name": "Suite",
+    "description": "Luxury suite with separate living area.",
+    "price": 249
+   },
+   "room": null
+  },
+  {
+   "_id": "fa5ebdf4-0c51-47b1-b606-433b6ffb566f",
+   "reservationId": "R0012",
+   "numAdults": 2,
+   "numChildren": 0,
+   "arrivalDate": "2026-06-05T00:00:00.000Z",
+   "departureDate": "2026-06-08T00:00:00.000Z",
+   "daysOfStay": 3,
+   "bookingChannel": "Phone",
+   "checkedIn": false,
+   "checkedOut": false,
+   "cancelled": false,
+   "earlyCheckIn": false,
+   "lateCheckOut": false,
+   "noShow": false,
+   "createdAt": "2026-05-28T20:05:00.066Z",
+   "modifiedAt": "2026-05-28T20:05:00.066Z",
+   "customerId": {
+    "_id": "b8218455-d1ce-4287-9412-c02d25b05b87",
+    "customerId": "C0002",
+    "firstName": "Priya",
+    "lastName": "Sharma",
+    "phone": "+60112345002",
+    "email": "priya.sharma@email.com",
+    "identification": "A12345672",
+    "dateOfBirth": "1990-07-22T00:00:00.000Z",
+    "nationality": "Indian",
+    "address": "45 Orchard Road, Singapore",
+    "notes": "",
+    "isDeleted": false
+   },
+   "roomType": {
+    "_id": "72c0b785-3bbd-432d-b9fd-224e679c4807",
+    "name": "Executive",
+    "description": "Top-floor executive room with panoramic view.",
+    "price": 349
+   },
+   "room": null
+  },
+  {
+   "_id": "44ebfe63-df4d-468d-9f8c-760f1872c316",
+   "reservationId": "R0013",
+   "numAdults": 1,
+   "numChildren": 0,
+   "arrivalDate": "2026-06-10T00:00:00.000Z",
+   "departureDate": "2026-06-12T00:00:00.000Z",
+   "daysOfStay": 2,
+   "bookingChannel": "Online",
+   "checkedIn": false,
+   "checkedOut": false,
+   "cancelled": false,
+   "earlyCheckIn": false,
+   "lateCheckOut": false,
+   "noShow": false,
+   "createdAt": "2026-05-28T20:05:00.066Z",
+   "modifiedAt": "2026-05-28T20:05:00.066Z",
+   "customerId": {
+    "_id": "1e80e470-1d5b-44d6-872f-3570ce2704ef",
+    "customerId": "C0003",
+    "firstName": "Wei",
+    "lastName": "Chen",
+    "phone": "+60112345003",
+    "email": "wei.chen@email.com",
+    "identification": "A12345673",
+    "dateOfBirth": "1988-11-05T00:00:00.000Z",
+    "nationality": "Chinese",
+    "address": "88 Bukit Bintang, KL",
+    "notes": "",
+    "isDeleted": false
+   },
+   "roomType": {
+    "_id": "68181a2e-fda9-40cc-b04c-0e96c7e34fb4",
+    "name": "Standard",
+    "description": "Cozy room with essential amenities.",
+    "price": 99
+   },
+   "room": null
+  },
+  {
+   "_id": "f98b574c-c18c-4231-b9a6-beee522c99b4",
+   "reservationId": "R0001",
+   "numAdults": 2,
+   "numChildren": 0,
+   "arrivalDate": "2026-05-10T00:00:00.000Z",
+   "departureDate": "2026-05-13T00:00:00.000Z",
+   "daysOfStay": 3,
+   "bookingChannel": "Online",
+   "checkedIn": true,
+   "checkedOut": true,
+   "cancelled": false,
+   "earlyCheckIn": false,
+   "lateCheckOut": false,
+   "noShow": false,
+   "createdAt": "2026-05-28T20:05:00.065Z",
+   "modifiedAt": "2026-05-28T20:05:00.065Z",
+   "customerId": {
+    "_id": "b2578a2a-dde2-45bc-90aa-da6c95220c4e",
+    "customerId": "C0001",
+    "firstName": "James",
+    "lastName": "Carter",
+    "phone": "+60112345001",
+    "email": "james.carter@email.com",
+    "identification": "A12345671",
+    "dateOfBirth": "1985-03-12T00:00:00.000Z",
+    "nationality": "Malaysian",
+    "address": "12 Jalan Ampang, Kuala Lumpur",
+    "notes": "",
+    "isDeleted": false
+   },
+   "roomType": {
+    "_id": "792edf6d-0d03-42af-87e5-58a6a54830ae",
+    "name": "Deluxe",
+    "description": "Spacious room with premium furnishings.",
+    "price": 149
+   },
+   "room": {
+    "_id": "8cece416-8f9d-462b-aa2f-5e38042d6436",
+    "roomNumber": 202,
+    "roomTypeId": "792edf6d-0d03-42af-87e5-58a6a54830ae",
+    "roomStatus": "Occupied",
+    "housekeepingId": null,
+    "currentReservationId": null,
+    "isDeleted": false
+   }
+  },
+  {
+   "_id": "53db9179-c4e1-419f-b219-7782cbd3f31b",
+   "reservationId": "R0002",
+   "numAdults": 1,
+   "numChildren": 0,
+   "arrivalDate": "2026-05-15T00:00:00.000Z",
+   "departureDate": "2026-05-18T00:00:00.000Z",
+   "daysOfStay": 3,
+   "bookingChannel": "Walk-in",
+   "checkedIn": true,
+   "checkedOut": true,
+   "cancelled": false,
+   "earlyCheckIn": false,
+   "lateCheckOut": false,
+   "noShow": false,
+   "createdAt": "2026-05-28T20:05:00.065Z",
+   "modifiedAt": "2026-05-28T20:05:00.065Z",
+   "customerId": {
+    "_id": "b8218455-d1ce-4287-9412-c02d25b05b87",
+    "customerId": "C0002",
+    "firstName": "Priya",
+    "lastName": "Sharma",
+    "phone": "+60112345002",
+    "email": "priya.sharma@email.com",
+    "identification": "A12345672",
+    "dateOfBirth": "1990-07-22T00:00:00.000Z",
+    "nationality": "Indian",
+    "address": "45 Orchard Road, Singapore",
+    "notes": "",
+    "isDeleted": false
+   },
+   "roomType": {
+    "_id": "68181a2e-fda9-40cc-b04c-0e96c7e34fb4",
+    "name": "Standard",
+    "description": "Cozy room with essential amenities.",
+    "price": 99
+   },
+   "room": {
+    "_id": "584c9fba-ce21-4f04-a035-80057bdeb1f7",
+    "roomNumber": 103,
+    "roomTypeId": "68181a2e-fda9-40cc-b04c-0e96c7e34fb4",
+    "roomStatus": "Occupied",
+    "housekeepingId": null,
+    "currentReservationId": "7674d023-2b5c-4cb5-8700-b50c45531fe9",
+    "isDeleted": false
+   }
+  },
+  {
+   "_id": "cc8d5681-cdef-4623-b7ea-7083202b2f07",
+   "reservationId": "R0003",
+   "numAdults": 2,
+   "numChildren": 1,
+   "arrivalDate": "2026-05-18T00:00:00.000Z",
+   "departureDate": "2026-05-22T00:00:00.000Z",
+   "daysOfStay": 4,
+   "bookingChannel": "Travel Agent",
+   "checkedIn": true,
+   "checkedOut": true,
+   "cancelled": false,
+   "earlyCheckIn": false,
+   "lateCheckOut": false,
+   "noShow": false,
+   "createdAt": "2026-05-28T20:05:00.065Z",
+   "modifiedAt": "2026-05-28T20:05:00.065Z",
+   "customerId": {
+    "_id": "1e80e470-1d5b-44d6-872f-3570ce2704ef",
+    "customerId": "C0003",
+    "firstName": "Wei",
+    "lastName": "Chen",
+    "phone": "+60112345003",
+    "email": "wei.chen@email.com",
+    "identification": "A12345673",
+    "dateOfBirth": "1988-11-05T00:00:00.000Z",
+    "nationality": "Chinese",
+    "address": "88 Bukit Bintang, KL",
+    "notes": "",
+    "isDeleted": false
+   },
+   "roomType": {
+    "_id": "9cc3108a-9844-4cd6-8d61-d71a61daa666",
+    "name": "Suite",
+    "description": "Luxury suite with separate living area.",
+    "price": 249
+   },
+   "room": {
+    "_id": "72050a1b-21e7-4f89-b816-9b8a156a8f65",
+    "roomNumber": 301,
+    "roomTypeId": "9cc3108a-9844-4cd6-8d61-d71a61daa666",
+    "roomStatus": "Vacant",
+    "housekeepingId": null,
+    "currentReservationId": null,
+    "isDeleted": false
+   }
+  },
+  {
+   "_id": "61b6a1ef-0685-4777-8d6c-153336eec9b3",
+   "reservationId": "R0004",
+   "numAdults": 2,
+   "numChildren": 0,
+   "arrivalDate": "2026-05-20T00:00:00.000Z",
+   "departureDate": "2026-05-23T00:00:00.000Z",
+   "daysOfStay": 3,
+   "bookingChannel": "Phone",
+   "checkedIn": true,
+   "checkedOut": true,
+   "cancelled": false,
+   "earlyCheckIn": false,
+   "lateCheckOut": false,
+   "noShow": false,
+   "createdAt": "2026-05-28T20:05:00.065Z",
+   "modifiedAt": "2026-05-28T20:05:00.065Z",
+   "customerId": {
+    "_id": "753bf567-0506-483c-b670-c432117c5de5",
+    "customerId": "C0004",
+    "firstName": "Sarah",
+    "lastName": "Johnson",
+    "phone": "+60112345004",
+    "email": "sarah.j@email.com",
+    "identification": "A12345674",
+    "dateOfBirth": "1995-02-18T00:00:00.000Z",
+    "nationality": "Australian",
+    "address": "10 Collins St, Melbourne",
+    "notes": "",
+    "isDeleted": false
+   },
+   "roomType": {
+    "_id": "72c0b785-3bbd-432d-b9fd-224e679c4807",
+    "name": "Executive",
+    "description": "Top-floor executive room with panoramic view.",
+    "price": 349
+   },
+   "room": {
+    "_id": "22d0b2a4-48bf-4de6-a1d8-23f05322d9ef",
+    "roomNumber": 401,
+    "roomTypeId": "72c0b785-3bbd-432d-b9fd-224e679c4807",
+    "roomStatus": "Vacant",
+    "housekeepingId": null,
+    "currentReservationId": null,
+    "isDeleted": false
+   }
+  },
+  {
+   "_id": "b491dc97-7ead-4958-969e-c06a39dbf97f",
+   "reservationId": "R0005",
+   "numAdults": 1,
+   "numChildren": 0,
+   "arrivalDate": "2026-05-22T00:00:00.000Z",
+   "departureDate": "2026-05-25T00:00:00.000Z",
+   "daysOfStay": 3,
+   "bookingChannel": "Online",
+   "checkedIn": true,
+   "checkedOut": true,
+   "cancelled": false,
+   "earlyCheckIn": false,
+   "lateCheckOut": false,
+   "noShow": false,
+   "createdAt": "2026-05-28T20:05:00.065Z",
+   "modifiedAt": "2026-05-28T20:05:00.065Z",
+   "customerId": {
+    "_id": "ac73c689-fe28-4eda-bb61-2fa904a7d0fc",
+    "customerId": "C0005",
+    "firstName": "Ahmad",
+    "lastName": "Razali",
+    "phone": "+60112345005",
+    "email": "ahmad.razali@email.com",
+    "identification": "A12345675",
+    "dateOfBirth": "1982-09-30T00:00:00.000Z",
+    "nationality": "Malaysian",
+    "address": "7 Jalan Pudu, KL",
+    "notes": "",
+    "isDeleted": false
+   },
+   "roomType": {
+    "_id": "68181a2e-fda9-40cc-b04c-0e96c7e34fb4",
+    "name": "Standard",
+    "description": "Cozy room with essential amenities.",
+    "price": 99
+   },
+   "room": {
+    "_id": "2901b2c6-5eae-4bf6-a407-a3c2e55e1006",
+    "roomNumber": 101,
+    "roomTypeId": "68181a2e-fda9-40cc-b04c-0e96c7e34fb4",
+    "roomStatus": "Vacant",
+    "housekeepingId": null,
+    "currentReservationId": null,
+    "isDeleted": false
+   }
+  },
+  {
+   "_id": "5f5e8644-ad39-4d2d-874f-36c989627b15",
+   "reservationId": "R0014",
+   "numAdults": 2,
+   "numChildren": 0,
+   "arrivalDate": "2026-05-25T00:00:00.000Z",
+   "departureDate": "2026-05-28T00:00:00.000Z",
+   "daysOfStay": 3,
+   "bookingChannel": "Online",
+   "checkedIn": false,
+   "checkedOut": false,
+   "cancelled": true,
+   "earlyCheckIn": false,
+   "lateCheckOut": false,
+   "noShow": false,
+   "createdAt": "2026-05-28T20:05:00.066Z",
+   "modifiedAt": "2026-05-28T20:05:00.066Z",
+   "customerId": {
+    "_id": "753bf567-0506-483c-b670-c432117c5de5",
+    "customerId": "C0004",
+    "firstName": "Sarah",
+    "lastName": "Johnson",
+    "phone": "+60112345004",
+    "email": "sarah.j@email.com",
+    "identification": "A12345674",
+    "dateOfBirth": "1995-02-18T00:00:00.000Z",
+    "nationality": "Australian",
+    "address": "10 Collins St, Melbourne",
+    "notes": "",
+    "isDeleted": false
+   },
+   "roomType": {
+    "_id": "792edf6d-0d03-42af-87e5-58a6a54830ae",
+    "name": "Deluxe",
+    "description": "Spacious room with premium furnishings.",
+    "price": 149
+   },
+   "room": null
+  },
+  {
+   "_id": "66a9b422-fdf9-41f6-a737-33315539a071",
+   "reservationId": "R0010",
+   "numAdults": 1,
+   "numChildren": 0,
+   "arrivalDate": "2026-05-31T00:00:00.000Z",
+   "departureDate": "2026-06-03T00:00:00.000Z",
+   "daysOfStay": 3,
+   "bookingChannel": "Walk-in",
+   "checkedIn": false,
+   "checkedOut": false,
+   "cancelled": true,
+   "earlyCheckIn": false,
+   "lateCheckOut": false,
+   "noShow": true,
+   "createdAt": "2026-05-28T20:05:00.066Z",
+   "modifiedAt": "2026-05-28T20:05:00.066Z",
+   "customerId": {
+    "_id": "096ce25a-6b83-4790-9fd3-1970f54fdba4",
+    "customerId": "C0010",
+    "firstName": "Nurul",
+    "lastName": "Ain",
+    "phone": "+60112345010",
+    "email": "nurul.ain@email.com",
+    "identification": "A12345680",
+    "dateOfBirth": "1991-01-17T00:00:00.000Z",
+    "nationality": "Malaysian",
+    "address": "99 Jalan Ipoh, KL",
+    "notes": "",
+    "isDeleted": false
+   },
+   "roomType": {
+    "_id": "68181a2e-fda9-40cc-b04c-0e96c7e34fb4",
+    "name": "Standard",
+    "description": "Cozy room with essential amenities.",
+    "price": 99
+   },
+   "room": null
+  },
+  {
+   "_id": "afcffc17-5e26-4eaa-bb9f-176f186566e7",
+   "reservationId": "R0015",
+   "numAdults": 1,
+   "numChildren": 0,
+   "arrivalDate": "2026-06-01T00:00:00.000Z",
+   "departureDate": "2026-06-03T00:00:00.000Z",
+   "daysOfStay": 2,
+   "bookingChannel": "Walk-in",
+   "checkedIn": false,
+   "checkedOut": false,
+   "cancelled": true,
+   "earlyCheckIn": false,
+   "lateCheckOut": false,
+   "noShow": false,
+   "createdAt": "2026-05-28T20:05:00.066Z",
+   "modifiedAt": "2026-05-28T20:05:00.066Z",
+   "customerId": {
+    "_id": "ac73c689-fe28-4eda-bb61-2fa904a7d0fc",
+    "customerId": "C0005",
+    "firstName": "Ahmad",
+    "lastName": "Razali",
+    "phone": "+60112345005",
+    "email": "ahmad.razali@email.com",
+    "identification": "A12345675",
+    "dateOfBirth": "1982-09-30T00:00:00.000Z",
+    "nationality": "Malaysian",
+    "address": "7 Jalan Pudu, KL",
+    "notes": "",
+    "isDeleted": false
+   },
+   "roomType": {
+    "_id": "68181a2e-fda9-40cc-b04c-0e96c7e34fb4",
+    "name": "Standard",
+    "description": "Cozy room with essential amenities.",
+    "price": 99
+   },
+   "room": null
+  }
+ ],
+ "rooms": [
+  {
+   "_id": "5c783896-d660-4527-bbf9-4fd10ffccc28",
+   "roomNumber": 102,
+   "roomStatus": "Vacant",
+   "isDeleted": false,
+   "roomType": {
+    "_id": "68181a2e-fda9-40cc-b04c-0e96c7e34fb4",
+    "name": "Standard",
+    "description": "Cozy room with essential amenities.",
+    "price": 99
+   },
+   "housekeeping": null,
+   "currentReservation": null
+  },
+  {
+   "_id": "8cece416-8f9d-462b-aa2f-5e38042d6436",
+   "roomNumber": 202,
+   "roomStatus": "Occupied",
+   "isDeleted": false,
+   "roomType": {
+    "_id": "792edf6d-0d03-42af-87e5-58a6a54830ae",
+    "name": "Deluxe",
+    "description": "Spacious room with premium furnishings.",
+    "price": 149
+   },
+   "housekeeping": null,
+   "currentReservation": null
+  },
+  {
+   "_id": "4e99717d-eebd-49a8-8157-24df00ed8f24",
+   "roomNumber": 104,
+   "roomStatus": "Maintenance",
+   "isDeleted": false,
+   "roomType": {
+    "_id": "68181a2e-fda9-40cc-b04c-0e96c7e34fb4",
+    "name": "Standard",
+    "description": "Cozy room with essential amenities.",
+    "price": 99
+   },
+   "housekeeping": null,
+   "currentReservation": null
+  },
+  {
+   "_id": "22d0b2a4-48bf-4de6-a1d8-23f05322d9ef",
+   "roomNumber": 401,
+   "roomStatus": "Vacant",
+   "isDeleted": false,
+   "roomType": {
+    "_id": "72c0b785-3bbd-432d-b9fd-224e679c4807",
+    "name": "Executive",
+    "description": "Top-floor executive room with panoramic view.",
+    "price": 349
+   },
+   "housekeeping": null,
+   "currentReservation": null
+  },
+  {
+   "_id": "72050a1b-21e7-4f89-b816-9b8a156a8f65",
+   "roomNumber": 301,
+   "roomStatus": "Vacant",
+   "isDeleted": false,
+   "roomType": {
+    "_id": "9cc3108a-9844-4cd6-8d61-d71a61daa666",
+    "name": "Suite",
+    "description": "Luxury suite with separate living area.",
+    "price": 249
+   },
+   "housekeeping": null,
+   "currentReservation": null
+  },
+  {
+   "_id": "f63fe787-1afd-4fd2-8174-f56b2374c570",
+   "roomNumber": 205,
+   "roomStatus": "Vacant",
+   "isDeleted": false,
+   "roomType": {
+    "_id": "792edf6d-0d03-42af-87e5-58a6a54830ae",
+    "name": "Deluxe",
+    "description": "Spacious room with premium furnishings.",
+    "price": 149
+   },
+   "housekeeping": null,
+   "currentReservation": null
+  },
+  {
+   "_id": "77863eb9-12c9-4345-9390-b480888a883f",
+   "roomNumber": 303,
+   "roomStatus": "Out Of Order",
+   "isDeleted": false,
+   "roomType": {
+    "_id": "9cc3108a-9844-4cd6-8d61-d71a61daa666",
+    "name": "Suite",
+    "description": "Luxury suite with separate living area.",
+    "price": 249
+   },
+   "housekeeping": null,
+   "currentReservation": null
+  },
+  {
+   "_id": "9f141c0b-e3be-46d0-b998-10342f490f1f",
+   "roomNumber": 402,
+   "roomStatus": "Vacant",
+   "isDeleted": false,
+   "roomType": {
+    "_id": "72c0b785-3bbd-432d-b9fd-224e679c4807",
+    "name": "Executive",
+    "description": "Top-floor executive room with panoramic view.",
+    "price": 349
+   },
+   "housekeeping": null,
+   "currentReservation": null
+  },
+  {
+   "_id": "27996669-08f5-41fb-be38-c977c98408d6",
+   "roomNumber": 203,
+   "roomStatus": "Vacant",
+   "isDeleted": false,
+   "roomType": {
+    "_id": "792edf6d-0d03-42af-87e5-58a6a54830ae",
+    "name": "Deluxe",
+    "description": "Spacious room with premium furnishings.",
+    "price": 149
+   },
+   "housekeeping": null,
+   "currentReservation": null
+  },
+  {
+   "_id": "2901b2c6-5eae-4bf6-a407-a3c2e55e1006",
+   "roomNumber": 101,
+   "roomStatus": "Vacant",
+   "isDeleted": false,
+   "roomType": {
+    "_id": "68181a2e-fda9-40cc-b04c-0e96c7e34fb4",
+    "name": "Standard",
+    "description": "Cozy room with essential amenities.",
+    "price": 99
+   },
+   "housekeeping": null,
+   "currentReservation": null
+  },
+  {
+   "_id": "75a27481-ac1f-42cf-ba5b-976cd180584a",
+   "roomNumber": 201,
+   "roomStatus": "Vacant",
+   "isDeleted": false,
+   "roomType": {
+    "_id": "792edf6d-0d03-42af-87e5-58a6a54830ae",
+    "name": "Deluxe",
+    "description": "Spacious room with premium furnishings.",
+    "price": 149
+   },
+   "housekeeping": null,
+   "currentReservation": null
+  },
+  {
+   "_id": "97d6c5b8-eae4-4e90-9159-d74470b0914e",
+   "roomNumber": 105,
+   "roomStatus": "Vacant",
+   "isDeleted": false,
+   "roomType": {
+    "_id": "68181a2e-fda9-40cc-b04c-0e96c7e34fb4",
+    "name": "Standard",
+    "description": "Cozy room with essential amenities.",
+    "price": 99
+   },
+   "housekeeping": null,
+   "currentReservation": null
+  },
+  {
+   "_id": "9e4188d7-208f-4840-969c-fc54c872ceef",
+   "roomNumber": 204,
+   "roomStatus": "Occupied",
+   "isDeleted": false,
+   "roomType": {
+    "_id": "792edf6d-0d03-42af-87e5-58a6a54830ae",
+    "name": "Deluxe",
+    "description": "Spacious room with premium furnishings.",
+    "price": 149
+   },
+   "housekeeping": null,
+   "currentReservation": {
+    "_id": "e9e8dd23-685d-4ccc-8f3f-0942c183abe1",
+    "reservationId": "R0006",
+    "customerId": {
+     "_id": "f9d49379-a208-4e98-bb41-cabbfc33d083",
+     "firstName": "Emily",
+     "lastName": "Wong",
+     "customerId": "C0006"
+    }
+   }
+  },
+  {
+   "_id": "e9d00120-2f1e-40d4-bfcc-28cf77df6f7f",
+   "roomNumber": 302,
+   "roomStatus": "Occupied",
+   "isDeleted": false,
+   "roomType": {
+    "_id": "9cc3108a-9844-4cd6-8d61-d71a61daa666",
+    "name": "Suite",
+    "description": "Luxury suite with separate living area.",
+    "price": 249
+   },
+   "housekeeping": null,
+   "currentReservation": {
+    "_id": "e47feb4c-0ec0-42c9-926d-e05e9d837bc5",
+    "reservationId": "R0007",
+    "customerId": {
+     "_id": "49c0ac6e-3ad2-44cc-ac30-316284624b62",
+     "firstName": "David",
+     "lastName": "M\u00fcller",
+     "customerId": "C0007"
+    }
+   }
+  },
+  {
+   "_id": "584c9fba-ce21-4f04-a035-80057bdeb1f7",
+   "roomNumber": 103,
+   "roomStatus": "Occupied",
+   "isDeleted": false,
+   "roomType": {
+    "_id": "68181a2e-fda9-40cc-b04c-0e96c7e34fb4",
+    "name": "Standard",
+    "description": "Cozy room with essential amenities.",
+    "price": 99
+   },
+   "housekeeping": null,
+   "currentReservation": {
+    "_id": "7674d023-2b5c-4cb5-8700-b50c45531fe9",
+    "reservationId": "R0008",
+    "customerId": {
+     "_id": "57710d72-543e-4854-9f3b-dbc05c2f116d",
+     "firstName": "Aisha",
+     "lastName": "Hassan",
+     "customerId": "C0008"
+    }
+   }
+  }
+ ],
+ "roomDetails": [
+  {
+   "_id": "72c0b785-3bbd-432d-b9fd-224e679c4807",
+   "name": "Executive",
+   "description": "Top-floor executive room with panoramic view.",
+   "price": 349
+  },
+  {
+   "_id": "68181a2e-fda9-40cc-b04c-0e96c7e34fb4",
+   "name": "Standard",
+   "description": "Cozy room with essential amenities.",
+   "price": 99
+  },
+  {
+   "_id": "9cc3108a-9844-4cd6-8d61-d71a61daa666",
+   "name": "Suite",
+   "description": "Luxury suite with separate living area.",
+   "price": 249
+  },
+  {
+   "_id": "792edf6d-0d03-42af-87e5-58a6a54830ae",
+   "name": "Deluxe",
+   "description": "Spacious room with premium furnishings.",
+   "price": 149
+  }
+ ],
+ "guests": [
+  {
+   "_id": "096ce25a-6b83-4790-9fd3-1970f54fdba4",
+   "customerId": "C0010",
+   "firstName": "Nurul",
+   "lastName": "Ain",
+   "phone": "+60112345010",
+   "email": "nurul.ain@email.com",
+   "identification": "A12345680",
+   "dateOfBirth": "1991-01-17T00:00:00.000Z",
+   "nationality": "Malaysian",
+   "address": "99 Jalan Ipoh, KL",
+   "notes": "",
+   "isDeleted": false,
+   "documents": []
+  },
+  {
+   "_id": "b2578a2a-dde2-45bc-90aa-da6c95220c4e",
+   "customerId": "C0001",
+   "firstName": "James",
+   "lastName": "Carter",
+   "phone": "+60112345001",
+   "email": "james.carter@email.com",
+   "identification": "A12345671",
+   "dateOfBirth": "1985-03-12T00:00:00.000Z",
+   "nationality": "Malaysian",
+   "address": "12 Jalan Ampang, Kuala Lumpur",
+   "notes": "",
+   "isDeleted": false,
+   "documents": []
+  },
+  {
+   "_id": "1e80e470-1d5b-44d6-872f-3570ce2704ef",
+   "customerId": "C0003",
+   "firstName": "Wei",
+   "lastName": "Chen",
+   "phone": "+60112345003",
+   "email": "wei.chen@email.com",
+   "identification": "A12345673",
+   "dateOfBirth": "1988-11-05T00:00:00.000Z",
+   "nationality": "Chinese",
+   "address": "88 Bukit Bintang, KL",
+   "notes": "",
+   "isDeleted": false,
+   "documents": []
+  },
+  {
+   "_id": "57710d72-543e-4854-9f3b-dbc05c2f116d",
+   "customerId": "C0008",
+   "firstName": "Aisha",
+   "lastName": "Hassan",
+   "phone": "+60112345008",
+   "email": "aisha.hassan@email.com",
+   "identification": "A12345678",
+   "dateOfBirth": "1997-04-25T00:00:00.000Z",
+   "nationality": "Malaysian",
+   "address": "33 Jalan Tuanku Abdul Halt",
+   "notes": "",
+   "isDeleted": false,
+   "documents": []
+  },
+  {
+   "_id": "753bf567-0506-483c-b670-c432117c5de5",
+   "customerId": "C0004",
+   "firstName": "Sarah",
+   "lastName": "Johnson",
+   "phone": "+60112345004",
+   "email": "sarah.j@email.com",
+   "identification": "A12345674",
+   "dateOfBirth": "1995-02-18T00:00:00.000Z",
+   "nationality": "Australian",
+   "address": "10 Collins St, Melbourne",
+   "notes": "",
+   "isDeleted": false,
+   "documents": []
+  },
+  {
+   "_id": "49c0ac6e-3ad2-44cc-ac30-316284624b62",
+   "customerId": "C0007",
+   "firstName": "David",
+   "lastName": "M\u00fcller",
+   "phone": "+60112345007",
+   "email": "david.muller@email.com",
+   "identification": "A12345677",
+   "dateOfBirth": "1979-12-01T00:00:00.000Z",
+   "nationality": "German",
+   "address": "5 Friedrichstrasse, Berlin",
+   "notes": "",
+   "isDeleted": false,
+   "documents": []
+  },
+  {
+   "_id": "ac73c689-fe28-4eda-bb61-2fa904a7d0fc",
+   "customerId": "C0005",
+   "firstName": "Ahmad",
+   "lastName": "Razali",
+   "phone": "+60112345005",
+   "email": "ahmad.razali@email.com",
+   "identification": "A12345675",
+   "dateOfBirth": "1982-09-30T00:00:00.000Z",
+   "nationality": "Malaysian",
+   "address": "7 Jalan Pudu, KL",
+   "notes": "",
+   "isDeleted": false,
+   "documents": []
+  },
+  {
+   "_id": "b8218455-d1ce-4287-9412-c02d25b05b87",
+   "customerId": "C0002",
+   "firstName": "Priya",
+   "lastName": "Sharma",
+   "phone": "+60112345002",
+   "email": "priya.sharma@email.com",
+   "identification": "A12345672",
+   "dateOfBirth": "1990-07-22T00:00:00.000Z",
+   "nationality": "Indian",
+   "address": "45 Orchard Road, Singapore",
+   "notes": "",
+   "isDeleted": false,
+   "documents": []
+  },
+  {
+   "_id": "c346932d-47fd-4dd0-867b-57ee9dadcb2c",
+   "customerId": "C0009",
+   "firstName": "Michael",
+   "lastName": "Tan",
+   "phone": "+60112345009",
+   "email": "michael.tan@email.com",
+   "identification": "A12345679",
+   "dateOfBirth": "1986-08-09T00:00:00.000Z",
+   "nationality": "Singaporean",
+   "address": "18 Raffles Place, Singapore",
+   "notes": "",
+   "isDeleted": false,
+   "documents": []
+  },
+  {
+   "_id": "f9d49379-a208-4e98-bb41-cabbfc33d083",
+   "customerId": "C0006",
+   "firstName": "Emily",
+   "lastName": "Wong",
+   "phone": "+60112345006",
+   "email": "emily.wong@email.com",
+   "identification": "A12345676",
+   "dateOfBirth": "1993-06-14T00:00:00.000Z",
+   "nationality": "Singaporean",
+   "address": "23 Tanjong Pagar, Singapore",
+   "notes": "",
+   "isDeleted": false,
+   "documents": []
+  }
+ ],
+ "housekeeping": [
+  {
+   "_id": "73e64ff9-2f83-4129-808c-75c478eb69c0",
+   "type": "Cleaning",
+   "description": "Full room cleaning after checkout.",
+   "status": "Pending",
+   "priority": "High",
+   "createdDate": "2026-05-28T20:05:00.171Z",
+   "dueDate": "2026-05-29T00:00:00.000Z",
+   "completedDate": null,
+   "category": "Housekeeping",
+   "assignedTo": null,
+   "roomId": {
+    "_id": "2901b2c6-5eae-4bf6-a407-a3c2e55e1006",
+    "roomNumber": 101,
+    "roomStatus": "Vacant",
+    "roomTypeId": "68181a2e-fda9-40cc-b04c-0e96c7e34fb4",
+    "isDeleted": false
+   }
+  },
+  {
+   "_id": "64254d71-49e0-40eb-83a2-b1949ef05621",
+   "type": "Cleaning",
+   "description": "Deep clean after extended stay.",
+   "status": "Completed",
+   "priority": "High",
+   "createdDate": "2026-05-28T20:05:00.172Z",
+   "dueDate": "2026-05-28T00:00:00.000Z",
+   "completedDate": "2026-05-28T00:00:00.000Z",
+   "category": "Housekeeping",
+   "assignedTo": null,
+   "roomId": {
+    "_id": "e9d00120-2f1e-40d4-bfcc-28cf77df6f7f",
+    "roomNumber": 302,
+    "roomStatus": "Occupied",
+    "roomTypeId": "9cc3108a-9844-4cd6-8d61-d71a61daa666",
+    "isDeleted": false
+   }
+  },
+  {
+   "_id": "b47463cb-6534-4bfe-ba03-659aa8b2a2a0",
+   "type": "Cleaning",
+   "description": "Daily turndown service.",
+   "status": "In Progress",
+   "priority": "Medium",
+   "createdDate": "2026-05-28T20:05:00.172Z",
+   "dueDate": "2026-05-29T00:00:00.000Z",
+   "completedDate": null,
+   "category": "Housekeeping",
+   "assignedTo": null,
+   "roomId": {
+    "_id": "8cece416-8f9d-462b-aa2f-5e38042d6436",
+    "roomNumber": 202,
+    "roomStatus": "Occupied",
+    "roomTypeId": "792edf6d-0d03-42af-87e5-58a6a54830ae",
+    "isDeleted": false
+   }
+  },
+  {
+   "_id": "f240b4e0-77cc-4547-9982-f948568fc87d",
+   "type": "Maintenance",
+   "description": "Fix air conditioning unit.",
+   "status": "Pending",
+   "priority": "High",
+   "createdDate": "2026-05-28T20:05:00.172Z",
+   "dueDate": "2026-05-29T00:00:00.000Z",
+   "completedDate": null,
+   "category": "Housekeeping",
+   "assignedTo": null,
+   "roomId": {
+    "_id": "4e99717d-eebd-49a8-8157-24df00ed8f24",
+    "roomNumber": 104,
+    "roomStatus": "Maintenance",
+    "roomTypeId": "68181a2e-fda9-40cc-b04c-0e96c7e34fb4",
+    "isDeleted": false
+   }
+  },
+  {
+   "_id": "9066ec67-cdb9-46eb-a3c4-378342b6112b",
+   "type": "Cleaning",
+   "description": "Window and curtain cleaning.",
+   "status": "Pending",
+   "priority": "Low",
+   "createdDate": "2026-05-28T20:05:00.172Z",
+   "dueDate": "2026-05-31T00:00:00.000Z",
+   "completedDate": null,
+   "category": "Housekeeping",
+   "assignedTo": null,
+   "roomId": {
+    "_id": "72050a1b-21e7-4f89-b816-9b8a156a8f65",
+    "roomNumber": 301,
+    "roomStatus": "Vacant",
+    "roomTypeId": "9cc3108a-9844-4cd6-8d61-d71a61daa666",
+    "isDeleted": false
+   }
+  },
+  {
+   "_id": "5a69342f-d3cc-4806-9e20-f6a3c0aaf034",
+   "type": "Inspection",
+   "description": "Pre-arrival room inspection.",
+   "status": "Pending",
+   "priority": "Medium",
+   "createdDate": "2026-05-28T20:05:00.172Z",
+   "dueDate": "2026-05-30T00:00:00.000Z",
+   "completedDate": null,
+   "category": "Housekeeping",
+   "assignedTo": null,
+   "roomId": {
+    "_id": "75a27481-ac1f-42cf-ba5b-976cd180584a",
+    "roomNumber": 201,
+    "roomStatus": "Vacant",
+    "roomTypeId": "792edf6d-0d03-42af-87e5-58a6a54830ae",
+    "isDeleted": false
+   }
+  },
+  {
+   "_id": "360caac0-715d-4f2f-8263-b0df2bf122c7",
+   "type": "Restocking",
+   "description": "Replenish minibar and toiletries.",
+   "status": "In Progress",
+   "priority": "Low",
+   "createdDate": "2026-05-28T20:05:00.172Z",
+   "dueDate": "2026-05-29T00:00:00.000Z",
+   "completedDate": null,
+   "category": "Housekeeping",
+   "assignedTo": null,
+   "roomId": {
+    "_id": "22d0b2a4-48bf-4de6-a1d8-23f05322d9ef",
+    "roomNumber": 401,
+    "roomStatus": "Vacant",
+    "roomTypeId": "72c0b785-3bbd-432d-b9fd-224e679c4807",
+    "isDeleted": false
+   }
+  },
+  {
+   "_id": "bb9805a0-81ff-4ede-878e-839fa71ffc46",
+   "type": "Maintenance",
+   "description": "Replace shower head.",
+   "status": "Completed",
+   "priority": "Low",
+   "createdDate": "2026-05-28T20:05:00.172Z",
+   "dueDate": "2026-05-27T00:00:00.000Z",
+   "completedDate": "2026-05-27T00:00:00.000Z",
+   "category": "Housekeeping",
+   "assignedTo": null,
+   "roomId": {
+    "_id": "77863eb9-12c9-4345-9390-b480888a883f",
+    "roomNumber": 303,
+    "roomStatus": "Out Of Order",
+    "roomTypeId": "9cc3108a-9844-4cd6-8d61-d71a61daa666",
+    "isDeleted": false
+   }
+  }
+ ],
+ "inventory": [
+  {
+   "_id": "c59a85e8-f895-4b55-9553-867e6f75dd9b",
+   "code": "CLN-001",
+   "name": "All-Purpose Cleaner",
+   "description": "Multi-surface cleaning spray.",
+   "type": "Cleaning Supplies",
+   "amount": 18,
+   "price": 6
+  },
+  {
+   "_id": "c88d40c9-5138-42bc-b448-106c228efe22",
+   "code": "LIN-001",
+   "name": "Bath Towel (White)",
+   "description": "Large white bath towels.",
+   "type": "Linens",
+   "amount": 120,
+   "price": 8.5
+  },
+  {
+   "_id": "2c6262c7-45ad-4d4c-b18b-5dfd560b7565",
+   "code": "LIN-003",
+   "name": "Bed Sheet (King)",
+   "description": "King size cotton bed sheets.",
+   "type": "Linens",
+   "amount": 60,
+   "price": 25
+  },
+  {
+   "_id": "7c3c2f39-a363-4574-9010-2bc993aa50aa",
+   "code": "TOI-004",
+   "name": "Body Lotion (50ml)",
+   "description": "Moisturising body lotion.",
+   "type": "Toiletries",
+   "amount": 8,
+   "price": 1.5
+  },
+  {
+   "_id": "ea328f85-ebb0-438b-a360-3fc4160e4d12",
+   "code": "MBA-002",
+   "name": "Cola Can (330ml)",
+   "description": "Assorted soft drinks.",
+   "type": "Minibar",
+   "amount": 6,
+   "price": 3
+  },
+  {
+   "_id": "5622aec3-9ed0-483d-8f53-9319c86b1421",
+   "code": "TOI-002",
+   "name": "Conditioner (50ml)",
+   "description": "Hotel branded conditioner.",
+   "type": "Toiletries",
+   "amount": 25,
+   "price": 1.2
+  },
+  {
+   "_id": "218f3771-8446-45b0-9e2f-dd01d702ab4c",
+   "code": "CLN-002",
+   "name": "Disinfectant Wipes",
+   "description": "Antibacterial surface wipes.",
+   "type": "Cleaning Supplies",
+   "amount": 40,
+   "price": 4
+  },
+  {
+   "_id": "f6956aa0-5169-48b2-8813-5ee20512dfd1",
+   "code": "LIN-002",
+   "name": "Hand Towel (White)",
+   "description": "Medium white hand towels.",
+   "type": "Linens",
+   "amount": 85,
+   "price": 5
+  },
+  {
+   "_id": "53badfec-5faf-43c3-9cca-a75912ebd9fe",
+   "code": "MBA-001",
+   "name": "Mineral Water (500ml)",
+   "description": "Complimentary bottled water.",
+   "type": "Minibar",
+   "amount": 90,
+   "price": 2.5
+  },
+  {
+   "_id": "814e0b7d-bfa6-4e78-ba28-9b26a7ba200e",
+   "code": "LIN-004",
+   "name": "Pillow Case",
+   "description": "Standard pillow cases.",
+   "type": "Linens",
+   "amount": 150,
+   "price": 4.5
+  },
+  {
+   "_id": "8512decf-3217-466a-accf-adf3e7eee8d1",
+   "code": "TOI-001",
+   "name": "Shampoo (50ml)",
+   "description": "Hotel branded shampoo bottles.",
+   "type": "Toiletries",
+   "amount": 28,
+   "price": 1.2
+  },
+  {
+   "_id": "f0002bd2-5dac-4ff0-a2a9-6a2226c922bd",
+   "code": "TOI-003",
+   "name": "Soap Bar (30g)",
+   "description": "Individually wrapped soap bars.",
+   "type": "Toiletries",
+   "amount": 200,
+   "price": 0.8
+  }
+ ],
+ "users": [
+  {
+   "_id": "b5c2c061-e1ac-4ccc-82fa-cd70df184f78",
+   "fname": "Jack",
+   "lname": "Chong",
+   "email": "jack@hotely.com",
+   "role": "User",
+   "loginAttempts": 0,
+   "lockUntil": null,
+   "createdAt": "2026-05-28T20:04:59.966Z",
+   "updatedAt": "2026-05-28T20:04:59.966Z"
+  },
+  {
+   "_id": "b0c024ef-2178-4fe2-b377-3a645f095d24",
+   "fname": "Admin",
+   "lname": "User",
+   "email": "admin@hotely.com",
+   "role": "Administrator",
+   "loginAttempts": 0,
+   "lockUntil": null,
+   "createdAt": "2026-05-28T20:04:59.966Z",
+   "updatedAt": "2026-06-18T18:56:26.264Z"
+  }
+ ],
+ "staff": [
+  {
+   "_id": "b5c2c061-e1ac-4ccc-82fa-cd70df184f78",
+   "fname": "Jack",
+   "lname": "Chong",
+   "role": "User"
+  },
+  {
+   "_id": "b0c024ef-2178-4fe2-b377-3a645f095d24",
+   "fname": "Admin",
+   "lname": "User",
+   "role": "Administrator"
+  }
+ ],
+ "notifications": [
+  {
+   "_id": "a99cf5aa-9ced-4a42-a316-a9497f686b7c",
+   "userId": "b0c024ef-2178-4fe2-b377-3a645f095d24",
+   "type": "extended",
+   "title": "Stay Extended",
+   "message": "Aisha Hassan (R0008) extended to 2026-06-05",
+   "link": "/booking/reservations",
+   "read": true,
+   "createdAt": "2026-06-02T17:57:05.475Z",
+   "updatedAt": "2026-06-02T18:42:22.226Z"
+  }
+ ],
+ "activity": [
+  {
+   "_id": "0c33f056-e71d-40dd-9a2e-458b3af2f406",
+   "userId": null,
+   "action": "reservation_cancelled",
+   "description": "Reservation R0010 marked as no-show",
+   "entityType": "reservation",
+   "entityId": "66a9b422-fdf9-41f6-a737-33315539a071",
+   "createdAt": "2026-06-02T17:55:29.740Z"
+  }
+ ],
+ "settings": {
+  "_id": "9ffbefa8-3fa6-49cc-8a7b-632d8654a4e0",
+  "name": "HOTELY",
+  "address": "",
+  "phone": "",
+  "email": "",
+  "website": "",
+  "checkInTime": "14:00",
+  "checkOutTime": "11:00",
+  "taxRate": 0,
+  "currency": "USD",
+  "currencySymbol": "$",
+  "bankName": "Demo Bank",
+  "bankAccountName": "Hotely Demo Hotel",
+  "bankAccountNumber": "0000000000"
+ },
+ "announcements": [],
+ "shifts": [],
+ "tickets": [],
+ "ticketStats": {
+  "open": 0,
+  "in_progress": 0,
+  "resolved": 0,
+  "urgent": 0
+ },
+ "analytics": {
+  "occupancyTrend": {
+   "trend": [
+    {
+     "date": "2026-11-16",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-11-17",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-11-18",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-11-19",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-11-20",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-11-21",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-11-22",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-11-23",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-11-24",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-11-25",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-11-26",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-11-27",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-11-28",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-11-29",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-11-30",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-12-01",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-12-02",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-12-03",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-12-04",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-12-05",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-12-06",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-12-07",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-12-08",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-12-09",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-12-10",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-12-11",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-12-12",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-12-13",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-12-14",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    },
+    {
+     "date": "2026-12-15",
+     "occupied": 0,
+     "total": 15,
+     "rate": 0
+    }
+   ]
+  },
+  "revenueByType": {
+   "breakdown": [
+    {
+     "name": "Suite",
+     "revenue": 3237,
+     "count": 3
+    },
+    {
+     "name": "Executive",
+     "revenue": 2094,
+     "count": 2
+    },
+    {
+     "name": "Standard",
+     "revenue": 1782,
+     "count": 4
+    },
+    {
+     "name": "Deluxe",
+     "revenue": 1639,
+     "count": 3
+    }
+   ]
+  },
+  "kpis": {
+   "totalRevenue": 0,
+   "totalBookings": 0,
+   "totalNights": 0,
+   "revPAR": 0,
+   "adr": 0,
+   "avgStay": 0,
+   "occupancyRate": 20,
+   "occupiedRooms": 3,
+   "totalRooms": 15,
+   "currencySymbol": "$"
+  },
+  "revenueTrend": {
+   "trend": [
+    {
+     "date": "2026-11-16",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-11-17",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-11-18",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-11-19",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-11-20",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-11-21",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-11-22",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-11-23",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-11-24",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-11-25",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-11-26",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-11-27",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-11-28",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-11-29",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-11-30",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-12-01",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-12-02",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-12-03",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-12-04",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-12-05",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-12-06",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-12-07",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-12-08",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-12-09",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-12-10",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-12-11",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-12-12",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-12-13",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-12-14",
+     "revenue": 0,
+     "bookings": 0
+    },
+    {
+     "date": "2026-12-15",
+     "revenue": 0,
+     "bookings": 0
+    }
+   ]
+  },
+  "bookingChannels": {
+   "channels": [
+    {
+     "channel": "Online",
+     "count": 6,
+     "revenue": 3379
+    },
+    {
+     "channel": "Phone",
+     "count": 3,
+     "revenue": 3090
+    },
+    {
+     "channel": "Travel Agent",
+     "count": 2,
+     "revenue": 1986
+    },
+    {
+     "channel": "Walk-in",
+     "count": 1,
+     "revenue": 297
+    }
+   ]
+  },
+  "monthly": {
+   "summary": [
+    {
+     "month": "2025-12",
+     "revenue": 0,
+     "bookings": 0,
+     "nights": 0
+    },
+    {
+     "month": "2026-01",
+     "revenue": 0,
+     "bookings": 0,
+     "nights": 0
+    },
+    {
+     "month": "2026-02",
+     "revenue": 0,
+     "bookings": 0,
+     "nights": 0
+    },
+    {
+     "month": "2026-03",
+     "revenue": 0,
+     "bookings": 0,
+     "nights": 0
+    },
+    {
+     "month": "2026-04",
+     "revenue": 0,
+     "bookings": 0,
+     "nights": 0
+    },
+    {
+     "month": "2026-05",
+     "revenue": 6262,
+     "bookings": 9,
+     "nights": 38
+    },
+    {
+     "month": "2026-06",
+     "revenue": 2490,
+     "bookings": 3,
+     "nights": 10
+    },
+    {
+     "month": "2026-07",
+     "revenue": 0,
+     "bookings": 0,
+     "nights": 0
+    },
+    {
+     "month": "2026-08",
+     "revenue": 0,
+     "bookings": 0,
+     "nights": 0
+    },
+    {
+     "month": "2026-09",
+     "revenue": 0,
+     "bookings": 0,
+     "nights": 0
+    },
+    {
+     "month": "2026-10",
+     "revenue": 0,
+     "bookings": 0,
+     "nights": 0
+    },
+    {
+     "month": "2026-11",
+     "revenue": 0,
+     "bookings": 0,
+     "nights": 0
+    }
+   ]
+  }
+ }
+}

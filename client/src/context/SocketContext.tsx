@@ -47,7 +47,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!user) return;
 
-    const socket = io({ withCredentials: true });
+    const socket: Socket = window.__HOTELY_DEMO_IO__?.() ?? io({ withCredentials: true });
     socketRef.current = socket;
 
     socket.on('users:online', (users: OnlineUser[]) => {
