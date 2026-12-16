@@ -1,0 +1,662 @@
+// Mock implementation of the Hotely HTTP API for the demo build. Request and
+// response shapes mirror server/controllers so the real client code runs unchanged.
+import {
+  db, DAY, uid, iso, todayStart, person, logActivity, notify,
+  hydrateRoom, hydrateReservation, hydrateTask, hydrateTicket,
+  type Rec,
+} from './store';
+
+export class HttpError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+type Ctx = { params: Record<string, string>; query: URLSearchParams; body: any; form: FormData | null };
+type Handler = (c: Ctx) => any;
+type Route = { method: string; re: RegExp; keys: string[]; handler: Handler; status: number };
+
+const routes: Route[] = [];
+function add(method: string, path: string, handler: Handler, status = 200) {
+  const keys: string[] = [];
+  const re = new RegExp('^' + path.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '/?$');
+  routes.push({ method, re, keys, handler, status });
+}
+const get = (p: string, h: Handler) => add('GET', p, h);
+const post = (p: string, h: Handler, s = 201) => add('POST', p, h, s);
+const put = (p: string, h: Handler) => add('PUT', p, h);
+const patch = (p: string, h: Handler) => add('PATCH', p, h);
+const del = (p: string, h: Handler) => add('DELETE', p, h);
+
+export async function dispatch(method: string, url: URL, body: any, form: FormData | null): Promise<Response> {
+  for (const r of routes) {
+    if (r.method !== method) continue;
+    const m = r.re.exec(url.pathname);
+    if (!m) continue;
+    const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
+    try {
+      const out = r.handler({ params, query: url.searchParams, body, form });
+      return json(out, r.status);
+    } catch (e) {
+      if (e instanceof HttpError) return json({ message: e.message }, e.status);
+      throw e;
+    }
+  }
+  return json({ message: `Not available in the demo: ${method} ${url.pathname}` }, 404);
+}
+
+const json = (data: unknown, status: number) =>
+  new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+
+// ─── helpers ──────────────────────────────────────────────────────────────────
+
+const find = (list: Rec[], id: string, what: string): Rec => {
+  const row = list.find((x) => x._id === id);
+  if (!row) throw new HttpError(404, `${what} not found`);
+  return row;
+};
+
+function paginate<T>(rows: T[], q: URLSearchParams, defLimit: number) {
+  const page = Math.max(1, Number(q.get('page')) || 1);
+  const limit = Math.max(1, Number(q.get('limit')) || defLimit);
+  return { total: rows.length, page, pages: Math.max(1, Math.ceil(rows.length / limit)), rows: rows.slice((page - 1) * limit, page * limit) };
+}
+
+const includes = (hay: string, needle: string) => hay.toLowerCase().includes(needle.toLowerCase());
+const guestName = (g: Rec | null) => (g ? `${g.firstName} ${g.lastName}` : 'Guest');
+const nextCode = (prefix: string, list: Rec[], key: string) =>
+  `${prefix}${String(Math.max(0, ...list.map((x) => parseInt(String(x[key]).slice(prefix.length), 10) || 0)) + 1).padStart(4, '0')}`;
+const nights = (arrival: string, departure: string) => Math.max(1, Math.round((Date.parse(departure) - Date.parse(arrival)) / DAY));
+const priceOf = (r: Rec) => db.roomDetails.find((t) => t._id === r.roomType)?.price ?? 0;
+const revenueOf = (r: Rec) => r.daysOfStay * priceOf(r);
+const live = (r: Rec) => !r.cancelled && !r.noShow;
+const sameDay = (iso1: string, dayMs: number) => Math.floor(Date.parse(iso1) / DAY) * DAY === dayMs;
+
+// ─── auth ─────────────────────────────────────────────────────────────────────
+
+const DEMO_PASSWORDS: Record<string, string> = { 'admin@hotely.com': 'Admin@123', 'jack@hotely.com': 'Staff@123' };
+export const SESSION_KEY = 'hotely-demo-session';
+
+export function restoreSession() {
+  const id = sessionStorage.getItem(SESSION_KEY);
+  if (id === 'none') return null;
+  const user = db.users.find((u) => u._id === id) ?? db.users.find((u) => u.role === 'Administrator') ?? db.users[0];
+  db.currentUser = user;
+  return user;
+}
+
+post('/auth/login', ({ body }) => {
+  const user = db.users.find((u) => u.email === String(body?.email).toLowerCase());
+  if (!user || DEMO_PASSWORDS[user.email] !== body?.password) throw new HttpError(401, 'Invalid email or password.');
+  db.currentUser = user;
+  sessionStorage.setItem(SESSION_KEY, user._id);
+  return { message: 'Login successful', user };
+}, 200);
+post('/auth/logout', () => { sessionStorage.setItem(SESSION_KEY, 'none'); return { message: 'Logged out' }; }, 200);
+get('/auth/validate', () => {
+  const user = restoreSession();
+  if (!user) throw new HttpError(401, 'Authentication required, please log in.');
+  return { valid: true, user };
+});
+post('/auth/register', ({ body }) => {
+  const user = { _id: uid(), fname: body.fname, lname: body.lname, email: body.email, role: body.role ?? 'User' };
+  db.users.push(user);
+  db.staff.push(person(user)!);
+  return { message: 'User registered', user };
+});
+del('/auth/sessions', () => ({ message: 'All sessions cleared' }));
+del('/auth/sessions/:userId', () => ({ message: 'Session cleared' }));
+
+// ─── dashboard ────────────────────────────────────────────────────────────────
+
+get('/api/dashboard', () => ({ user: { displayName: db.currentUser.fname, id: db.currentUser._id } }));
+get('/api/dashboard/getOccupancy', () => {
+  const rooms = db.rooms.filter((r) => !r.isDeleted);
+  const occupied = rooms.filter((r) => r.roomStatus === 'Occupied').length;
+  return { total: rooms.length, occupied, rate: rooms.length ? Math.round((occupied / rooms.length) * 100) : 0 };
+});
+get('/api/dashboard/getCurrentGuests', () => ({ count: db.reservations.filter((r) => r.checkedIn && !r.checkedOut && live(r)).length }));
+get('/api/dashboard/getArrivals', () => ({ count: db.reservations.filter((r) => !r.checkedIn && live(r) && sameDay(r.arrivalDate, todayStart())).length }));
+get('/api/dashboard/getDepartures', () => ({ count: db.reservations.filter((r) => r.checkedIn && !r.checkedOut && sameDay(r.departureDate, todayStart())).length }));
+get('/api/dashboard/getDailyRevenue', () => ({
+  revenue: db.reservations.filter((r) => live(r) && sameDay(r.arrivalDate, todayStart())).reduce((s, r) => s + revenueOf(r), 0),
+}));
+
+// ─── reservations ─────────────────────────────────────────────────────────────
+
+const statusOf = (r: Rec) =>
+  r.noShow ? 'No-Show' : r.cancelled ? 'Cancelled' : r.checkedOut ? 'Checked Out' : r.checkedIn ? 'Checked In' : 'Confirmed';
+
+get('/api/reservation-list', ({ query }) => {
+  const search = query.get('search')?.trim() ?? '';
+  const status = query.get('status')?.trim() ?? '';
+  let rows = db.reservations.map(hydrateReservation);
+  if (status) rows = rows.filter((r) => statusOf(r) === status);
+  if (search) rows = rows.filter((r) => includes(`${r.reservationId} ${guestName(r.customerId)}`, search));
+  rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const { rows: page, ...meta } = paginate(rows, query, 20);
+  return { reservations: page, ...meta };
+});
+
+post('/api/reservation-list', ({ body }) => {
+  const guest = db.guests.find((g) => g._id === body.customerId || g.customerId === body.customerId);
+  if (!guest) throw new HttpError(404, 'Guest not found with this customerId');
+  if (!db.roomDetails.some((t) => t._id === body.roomType)) throw new HttpError(404, 'Room type not found');
+  const res = {
+    _id: uid(), reservationId: nextCode('R', db.reservations, 'reservationId'), customerId: guest._id,
+    numAdults: body.numAdults, numChildren: body.numChildren ?? 0,
+    arrivalDate: iso(Date.parse(body.arrivalDate)), departureDate: iso(Date.parse(body.departureDate)),
+    daysOfStay: body.daysOfStay ?? nights(body.arrivalDate, body.departureDate), roomType: body.roomType,
+    bookingChannel: body.bookingChannel, checkedIn: false, checkedOut: false, cancelled: false,
+    earlyCheckIn: false, lateCheckOut: false, noShow: false, room: null,
+    createdAt: new Date().toISOString(), modifiedAt: new Date().toISOString(),
+  };
+  db.reservations.push(res);
+  logActivity('reservation_created', `Reservation ${res.reservationId} created for ${guestName(guest)}`, 'reservation', res._id);
+  notify('new_reservation', 'New Reservation', `${guestName(guest)} (${res.reservationId})`, '/booking/reservations');
+  return { message: 'Reservation created successfully', reservation: hydrateReservation(res) };
+});
+
+patch('/api/reservation-list/:id', ({ params, body }) => {
+  const r = find(db.reservations, params.id, 'Reservation');
+  if (statusOf(r) !== 'Confirmed') throw new HttpError(400, 'Only confirmed reservations can be edited');
+  for (const k of ['numAdults', 'numChildren', 'roomType', 'bookingChannel', 'customerId'] as const) if (body[k] !== undefined) r[k] = body[k];
+  if (body.arrivalDate) r.arrivalDate = iso(Date.parse(body.arrivalDate));
+  if (body.departureDate) r.departureDate = iso(Date.parse(body.departureDate));
+  r.daysOfStay = nights(r.arrivalDate, r.departureDate);
+  r.modifiedAt = new Date().toISOString();
+  return { message: 'Reservation updated successfully', reservation: hydrateReservation(r) };
+});
+
+const freeRoom = (r: Rec) => {
+  const room = r.room ? db.rooms.find((x) => x._id === r.room) : null;
+  if (room && room.currentReservation === r._id) { room.roomStatus = 'Vacant'; room.currentReservation = null; }
+};
+
+put('/api/reservation-list/:id', ({ params }) => {
+  const r = find(db.reservations, params.id, 'Reservation');
+  r.cancelled = true;
+  freeRoom(r);
+  logActivity('reservation_cancelled', `Reservation ${r.reservationId} cancelled`, 'reservation', r._id);
+  return { message: 'Reservation cancelled successfully' };
+});
+
+put('/api/reservation-list/:id/extend', ({ params, body }) => {
+  const r = find(db.reservations, params.id, 'Reservation');
+  if (r.cancelled || r.checkedOut) throw new HttpError(400, 'Cannot extend a cancelled or checked-out reservation');
+  const days = nights(r.arrivalDate, body.departureDate);
+  if (Date.parse(body.departureDate) <= Date.parse(r.arrivalDate)) throw new HttpError(400, 'Departure must be after arrival');
+  r.departureDate = iso(Date.parse(body.departureDate));
+  r.daysOfStay = days;
+  notify('extended', 'Stay Extended', `${r.reservationId} extended to ${String(r.departureDate).slice(0, 10)}`, '/booking/reservations');
+  return { message: 'Reservation extended successfully', reservation: hydrateReservation(r) };
+});
+
+put('/api/reservation-list/:id/check-in', ({ params, body }) => {
+  const r = find(db.reservations, params.id, 'Reservation');
+  const room = find(db.rooms, body.roomId, 'Room');
+  r.checkedIn = true;
+  r.room = room._id;
+  room.roomStatus = 'Occupied';
+  room.currentReservation = r._id;
+  const g = db.guests.find((x) => x._id === r.customerId) ?? null;
+  logActivity('check_in', `${guestName(g)} checked into Room #${room.roomNumber} (${r.reservationId})`, 'reservation', r._id);
+  notify('check_in', 'Guest Checked In', `${guestName(g)} (${r.reservationId}) checked into Room #${room.roomNumber}`, '/guests/check-in-out');
+  return { message: 'Checked in successfully', reservation: hydrateReservation(r) };
+});
+
+put('/api/reservation-list/:id/check-out', ({ params }) => {
+  const r = find(db.reservations, params.id, 'Reservation');
+  r.checkedOut = true;
+  const room = r.room ? db.rooms.find((x) => x._id === r.room) : null;
+  freeRoom(r);
+  if (room) {
+    db.housekeeping.push({
+      _id: uid(), type: 'Cleaning', description: 'Full room cleaning after checkout.', status: 'Pending',
+      priority: 'High', category: 'Housekeeping', assignedTo: null, roomId: room._id,
+      createdDate: new Date().toISOString(), dueDate: new Date(Date.now() + DAY).toISOString(), completedDate: null,
+    });
+  }
+  const g = db.guests.find((x) => x._id === r.customerId) ?? null;
+  logActivity('check_out', `${guestName(g)} (${r.reservationId}) checked out`, 'reservation', r._id);
+  return { message: 'Checked out successfully' };
+});
+
+patch('/api/reservation-list/:id/flags', ({ params, body }) => {
+  const r = find(db.reservations, params.id, 'Reservation');
+  if (body.earlyCheckIn !== undefined) r.earlyCheckIn = !!body.earlyCheckIn;
+  if (body.lateCheckOut !== undefined) r.lateCheckOut = !!body.lateCheckOut;
+  return { message: 'Flags updated', reservation: hydrateReservation(r) };
+});
+
+patch('/api/reservation-list/:id/no-show', ({ params }) => {
+  const r = find(db.reservations, params.id, 'Reservation');
+  r.noShow = true;
+  freeRoom(r);
+  logActivity('reservation_cancelled', `Reservation ${r.reservationId} marked as no-show`, 'reservation', r._id);
+  return { message: 'Marked as no-show', reservation: hydrateReservation(r) };
+});
+
+get('/api/reservation-list/scan/:code', ({ params }) => {
+  const r = db.reservations.find((x) => x.reservationId === params.code || x._id === params.code);
+  if (!r) throw new HttpError(404, 'Reservation not found');
+  const vacantRooms = db.rooms.filter((x) => !x.isDeleted && x.roomStatus === 'Vacant' && x.roomType === r.roomType).map(hydrateRoom);
+  return { reservation: hydrateReservation(r), vacantRooms };
+});
+
+get('/api/calendar', ({ query }) => {
+  const start = Date.parse(query.get('start') ?? '');
+  const end = Date.parse(query.get('end') ?? '');
+  if (Number.isNaN(start) || Number.isNaN(end)) throw new HttpError(400, 'start and end query params required');
+  const typeOf = (id: string) => { const t = db.roomDetails.find((x) => x._id === id); return t ? { _id: t._id, name: t.name } : null; };
+  const overlapping = db.reservations.filter((r) => !r.cancelled && !r.noShow && Date.parse(r.arrivalDate) < end && Date.parse(r.departureDate) > start);
+  const shape = (r: Rec) => {
+    const g = db.guests.find((x) => x._id === r.customerId);
+    return {
+      _id: r._id, reservationId: r.reservationId, customerId: g ? { firstName: g.firstName, lastName: g.lastName } : null,
+      roomType: typeOf(r.roomType), arrivalDate: r.arrivalDate, departureDate: r.departureDate,
+      checkedIn: r.checkedIn, checkedOut: r.checkedOut,
+    };
+  };
+  return {
+    rooms: db.rooms.filter((r) => !r.isDeleted).sort((a, b) => a.roomNumber - b.roomNumber).map((room) => ({
+      _id: room._id, roomNumber: room.roomNumber, roomType: typeOf(room.roomType), roomStatus: room.roomStatus,
+      reservations: overlapping.filter((r) => r.room === room._id).map(shape),
+    })),
+    unassigned: overlapping.filter((r) => !r.room && !r.checkedOut).map(shape),
+  };
+});
+
+// ─── rooms & room types ───────────────────────────────────────────────────────
+
+get('/api/room-rack', () => ({ rooms: db.rooms.filter((r) => !r.isDeleted).sort((a, b) => a.roomNumber - b.roomNumber).map(hydrateRoom) }));
+get('/api/room-types', () => ({ roomDetails: db.roomDetails }));
+post('/api/room-rack', ({ body }) => {
+  if (db.rooms.some((r) => !r.isDeleted && r.roomNumber === Number(body.roomNumber))) throw new HttpError(400, 'Room number already exists');
+  const room = { _id: uid(), roomNumber: Number(body.roomNumber), roomType: body.roomType, roomStatus: body.roomStatus ?? 'Vacant', isDeleted: false, housekeeping: null, currentReservation: null };
+  db.rooms.push(room);
+  return { message: 'Room created successfully', room: hydrateRoom(room) };
+});
+put('/api/room-rack/:id', ({ params, body }) => {
+  const room = find(db.rooms, params.id, 'Room');
+  for (const k of ['roomNumber', 'roomType', 'roomStatus'] as const) if (body[k] !== undefined) room[k] = k === 'roomNumber' ? Number(body[k]) : body[k];
+  return { message: 'Room updated successfully', room: hydrateRoom(room) };
+});
+del('/api/room-rack/:id', ({ params }) => { find(db.rooms, params.id, 'Room').isDeleted = true; return { message: 'Room deleted successfully' }; });
+
+get('/api/room-detail', () => ({ roomDetails: db.roomDetails }));
+post('/api/room-detail', ({ body }) => {
+  const roomDetail = { _id: uid(), name: body.name, description: body.description ?? '', price: Number(body.price) };
+  db.roomDetails.push(roomDetail);
+  return { message: 'Room type created successfully', roomDetail };
+});
+put('/api/room-detail/:id', ({ params, body }) => {
+  const t = find(db.roomDetails, params.id, 'Room type');
+  Object.assign(t, { name: body.name ?? t.name, description: body.description ?? t.description, price: body.price !== undefined ? Number(body.price) : t.price });
+  return { message: 'Room type updated successfully', roomDetail: t };
+});
+del('/api/room-detail/:id', ({ params }) => {
+  if (db.rooms.some((r) => !r.isDeleted && r.roomType === params.id)) throw new HttpError(400, 'Room type is still assigned to rooms');
+  db.roomDetails.splice(db.roomDetails.indexOf(find(db.roomDetails, params.id, 'Room type')), 1);
+  return { message: 'Room type deleted successfully' };
+});
+
+// ─── guests ───────────────────────────────────────────────────────────────────
+
+get('/api/guests/check-duplicates', ({ query }) => {
+  const [fn, ln, id] = ['firstName', 'lastName', 'identification'].map((k) => (query.get(k) ?? '').trim().toLowerCase());
+  const duplicates = db.guests.filter((g) => !g.isDeleted && ((id && g.identification.toLowerCase() === id) || (fn && ln && g.firstName.toLowerCase() === fn && g.lastName.toLowerCase() === ln)));
+  return { duplicates };
+});
+get('/api/guests', ({ query }) => {
+  const search = query.get('search')?.trim() ?? '';
+  let rows = db.guests.filter((g) => !g.isDeleted);
+  if (search) rows = rows.filter((g) => includes(`${g.customerId} ${g.firstName} ${g.lastName} ${g.email} ${g.phone}`, search));
+  const { rows: page, ...meta } = paginate(rows, query, 20);
+  return { guests: page, ...meta };
+});
+get('/api/guests/:id/reservations', ({ params }) => ({
+  reservations: db.reservations.filter((r) => r.customerId === params.id).map(hydrateReservation),
+}));
+post('/api/guests', ({ body }) => {
+  const guest = { ...body, _id: uid(), customerId: nextCode('C', db.guests, 'customerId'), notes: body.notes ?? '', isDeleted: false, documents: [] };
+  db.guests.push(guest);
+  return { message: 'Guest created successfully', guest };
+});
+put('/api/guests/:id', ({ params, body }) => {
+  const guest = find(db.guests, params.id, 'Guest');
+  Object.assign(guest, body, { _id: guest._id, customerId: guest.customerId, documents: guest.documents });
+  return { message: 'Guest updated successfully', guest };
+});
+del('/api/guests/:id', ({ params }) => { find(db.guests, params.id, 'Guest').isDeleted = true; return { message: 'Guest deleted successfully' }; });
+post('/api/guests/:id/documents', ({ params, form }) => {
+  const guest = find(db.guests, params.id, 'Guest');
+  const file = form?.get('document');
+  if (!(file instanceof File)) throw new HttpError(400, 'No file uploaded');
+  guest.documents.push({ _id: uid(), filename: file.name, originalName: file.name, uploadedAt: new Date().toISOString() });
+  return { message: 'Document uploaded', guest };
+}, 200);
+del('/api/guests/:id/documents/:docId', ({ params }) => {
+  const guest = find(db.guests, params.id, 'Guest');
+  guest.documents = guest.documents.filter((d: Rec) => d._id !== params.docId);
+  return { message: 'Document deleted' };
+});
+
+// ─── housekeeping ─────────────────────────────────────────────────────────────
+
+get('/api/housekeeping', ({ query }) => {
+  const category = query.get('category');
+  return { tasks: db.housekeeping.filter((t) => !category || (t.category ?? 'Housekeeping') === category).map(hydrateTask) };
+});
+post('/api/housekeeping', ({ body }) => {
+  const task = { _id: uid(), status: 'Pending', category: 'Housekeeping', assignedTo: null, dueDate: null, completedDate: null, ...body, createdDate: new Date().toISOString() };
+  db.housekeeping.push(task);
+  return { message: 'Task created successfully', task: hydrateTask(task) };
+});
+put('/api/housekeeping/:id', ({ params, body }) => {
+  const task = find(db.housekeeping, params.id, 'Task');
+  Object.assign(task, body, { _id: task._id });
+  task.completedDate = task.status === 'Completed' ? task.completedDate ?? new Date().toISOString() : null;
+  return { message: 'Task updated successfully', task: hydrateTask(task) };
+});
+del('/api/housekeeping/:id', ({ params }) => {
+  db.housekeeping.splice(db.housekeeping.indexOf(find(db.housekeeping, params.id, 'Task')), 1);
+  return { message: 'Task deleted successfully' };
+});
+
+// ─── inventory ────────────────────────────────────────────────────────────────
+
+get('/api/inventory', ({ query }) => {
+  const search = query.get('search')?.trim() ?? '';
+  const type = query.get('type') ?? '';
+  let rows = db.inventory.filter((i) => (!type || i.type === type) && (!search || includes(`${i.code} ${i.name} ${i.description}`, search)));
+  rows = [...rows].sort((a, b) => a.code.localeCompare(b.code));
+  const { rows: page, ...meta } = paginate(rows, query, 20);
+  return { inventory: page, ...meta };
+});
+post('/api/inventory', ({ body }) => {
+  const inventory = { ...body, _id: uid() };
+  db.inventory.push(inventory);
+  return { message: 'Inventory item created successfully', inventory };
+});
+put('/api/inventory/:id', ({ params, body }) => {
+  const inventory = find(db.inventory, params.id, 'Inventory item');
+  Object.assign(inventory, body, { _id: inventory._id });
+  return { message: 'Inventory item updated successfully', inventory };
+});
+del('/api/inventory/:id', ({ params }) => {
+  db.inventory.splice(db.inventory.indexOf(find(db.inventory, params.id, 'Inventory item')), 1);
+  return { message: 'Inventory item deleted successfully' };
+});
+
+// ─── users & staff ────────────────────────────────────────────────────────────
+
+get('/api/users', () => ({ users: db.users }));
+get('/api/staff', () => ({ staff: db.users.map((u) => person(u)) }));
+post('/api/users', ({ body }) => {
+  if (db.users.some((u) => u.email === body.email)) throw new HttpError(422, 'User with this email already exists');
+  const user = { _id: uid(), fname: body.fname, lname: body.lname, email: body.email, role: body.role ?? 'User' };
+  db.users.push(user);
+  return { message: 'User created successfully', user };
+});
+put('/api/users/:id', ({ params, body }) => {
+  const user = find(db.users, params.id, 'User');
+  Object.assign(user, { fname: body.fname ?? user.fname, lname: body.lname ?? user.lname, email: body.email ?? user.email, role: body.role ?? user.role });
+  return { message: 'User updated successfully', user };
+});
+del('/api/users/:id', ({ params }) => {
+  if (params.id === db.currentUser._id) throw new HttpError(400, 'You cannot delete your own account');
+  db.users.splice(db.users.indexOf(find(db.users, params.id, 'User')), 1);
+  return { message: 'User deleted successfully' };
+});
+
+// ─── notifications ────────────────────────────────────────────────────────────
+
+get('/api/notifications', () => ({ notifications: db.notifications }));
+put('/api/notifications/read-all', () => { db.notifications.forEach((n) => { n.read = true; }); return { message: 'All notifications marked as read' }; });
+put('/api/notifications/:id/read', ({ params }) => { find(db.notifications, params.id, 'Notification').read = true; return { message: 'Notification marked as read' }; });
+
+// ─── folio & invoices ─────────────────────────────────────────────────────────
+
+get('/api/folio', ({ query }) => {
+  const id = query.get('reservationId');
+  if (!id) throw new HttpError(400, 'reservationId is required');
+  const charges = db.folio.filter((c) => c.reservationId === id);
+  return { charges, total: charges.reduce((s, c) => s + c.amount, 0) };
+});
+post('/api/folio', ({ body }) => {
+  const charge = {
+    _id: uid(), reservationId: body.reservationId, description: body.description, amount: Number(body.amount),
+    category: body.category, addedBy: { fname: db.currentUser.fname, lname: db.currentUser.lname }, createdAt: new Date().toISOString(),
+  };
+  db.folio.push(charge);
+  return { charge };
+});
+del('/api/folio/:id', ({ params }) => {
+  db.folio.splice(db.folio.indexOf(find(db.folio, params.id, 'Charge')), 1);
+  return { message: 'Charge deleted' };
+});
+
+function invoiceFor(reservationId: string): Rec {
+  const res = find(db.reservations, reservationId, 'Reservation');
+  const type = db.roomDetails.find((t) => t._id === res.roomType);
+  let inv = db.invoices.find((i) => i.reservation === res._id);
+  if (!inv) {
+    inv = {
+      _id: uid(), invoiceNumber: `INV-${String(db.invoices.length + 1).padStart(5, '0')}`, reservation: res._id,
+      status: 'draft', payments: [], amountPaid: 0, notes: '', createdAt: new Date().toISOString(),
+      dueDate: res.departureDate,
+    };
+    db.invoices.push(inv);
+  }
+  if (inv.status !== 'void') {
+    const lineItems = [
+      { description: `${type?.name ?? 'Room'} × ${res.daysOfStay} night${res.daysOfStay !== 1 ? 's' : ''}`, quantity: res.daysOfStay, unitPrice: type?.price ?? 0, total: res.daysOfStay * (type?.price ?? 0) },
+      ...db.folio.filter((c) => c.reservationId === res._id).map((c) => ({ description: `${c.category}: ${c.description}`, quantity: 1, unitPrice: c.amount, total: c.amount })),
+    ];
+    const subtotal = lineItems.reduce((s, l) => s + l.total, 0);
+    const taxAmount = +(subtotal * (db.settings.taxRate / 100)).toFixed(2);
+    Object.assign(inv, { lineItems, subtotal, taxRate: db.settings.taxRate, taxAmount, total: subtotal + taxAmount });
+    inv.balance = +(inv.total - inv.amountPaid).toFixed(2);
+  }
+  const guest = db.guests.find((g) => g._id === res.customerId) ?? null;
+  return { ...inv, reservationId: { ...hydrateReservation(res) }, guestId: guest };
+}
+get('/api/invoices/reservation/:id', ({ params }) => ({ invoice: invoiceFor(params.id) }));
+const invoiceById = (id: string) => find(db.invoices, id, 'Invoice');
+post('/api/invoices/:id/payment', ({ params, body }) => {
+  const inv = invoiceById(params.id);
+  if (inv.status === 'void') throw new HttpError(400, 'Cannot pay a void invoice');
+  const amount = Number(body.amount);
+  if (!(amount > 0)) throw new HttpError(400, 'Amount must be greater than zero');
+  inv.payments.push({ _id: uid(), method: body.method, amount, reference: body.reference ?? '', paidAt: new Date().toISOString(), recordedBy: { fname: db.currentUser.fname, lname: db.currentUser.lname } });
+  inv.amountPaid = +(inv.amountPaid + amount).toFixed(2);
+  const out = invoiceFor(inv.reservation);
+  inv.status = out.balance <= 0 ? 'paid' : 'partial';
+  return { invoice: invoiceFor(inv.reservation) };
+}, 200);
+post('/api/invoices/:id/send', ({ params }) => {
+  const inv = invoiceById(params.id);
+  if (inv.status === 'draft') inv.status = 'sent';
+  inv.sentAt = new Date().toISOString();
+  return { message: 'Invoice sent (demo: no email is delivered)', invoice: invoiceFor(inv.reservation) };
+}, 200);
+put('/api/invoices/:id/void', ({ params }) => {
+  const inv = invoiceById(params.id);
+  inv.status = 'void';
+  return { invoice: invoiceFor(inv.reservation) };
+});
+
+// ─── activity, settings, announcements, shifts ────────────────────────────────
+
+get('/api/activity-log', ({ query }) => {
+  const action = query.get('action');
+  const rows = db.activity.filter((a) => !action || a.action === action);
+  const { rows: page, ...meta } = paginate(rows, query, 50);
+  return { logs: page, ...meta };
+});
+
+get('/api/settings/hotel', () => ({ settings: db.settings }));
+put('/api/settings/hotel', ({ body }) => {
+  Object.assign(db.settings, body, { _id: db.settings._id });
+  return { message: 'Settings updated successfully', settings: db.settings };
+});
+
+const sortedAnnouncements = () => [...db.announcements].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAt.localeCompare(a.createdAt));
+get('/api/announcements', () => ({ announcements: sortedAnnouncements() }));
+post('/api/announcements', ({ body }) => {
+  const announcement = { _id: uid(), authorId: person(db.currentUser), title: body.title, content: body.content, pinned: !!body.pinned, createdAt: new Date().toISOString() };
+  db.announcements.push(announcement);
+  return { message: 'Announcement created', announcement };
+});
+put('/api/announcements/:id', ({ params, body }) => {
+  const a = find(db.announcements, params.id, 'Announcement');
+  Object.assign(a, body, { _id: a._id, authorId: a.authorId });
+  return { message: 'Announcement updated', announcement: a };
+});
+del('/api/announcements/:id', ({ params }) => {
+  db.announcements.splice(db.announcements.indexOf(find(db.announcements, params.id, 'Announcement')), 1);
+  return { message: 'Announcement deleted' };
+});
+
+get('/api/shifts', ({ query }) => {
+  const start = Date.parse(query.get('start') ?? '');
+  const end = Date.parse(query.get('end') ?? '');
+  const shifts = db.shifts.filter((s) => Number.isNaN(start) || (Date.parse(s.date) >= start && Date.parse(s.date) <= end + DAY - 1));
+  return { shifts };
+});
+post('/api/shifts', ({ body }) => {
+  const shift = {
+    _id: uid(), userId: person(db.users.find((u) => u._id === body.userId) ?? null), date: iso(Date.parse(body.date)),
+    startTime: body.startTime, endTime: body.endTime, department: body.department ?? 'Front Desk', notes: body.notes ?? '',
+    createdAt: new Date().toISOString(),
+  };
+  db.shifts.push(shift);
+  return { message: 'Shift created', shift };
+});
+put('/api/shifts/:id', ({ params, body }) => {
+  const shift = find(db.shifts, params.id, 'Shift');
+  const { userId, date, ...rest } = body;
+  Object.assign(shift, rest);
+  if (userId) shift.userId = person(db.users.find((u) => u._id === userId) ?? null);
+  if (date) shift.date = iso(Date.parse(date));
+  return { message: 'Shift updated', shift };
+});
+del('/api/shifts/:id', ({ params }) => {
+  db.shifts.splice(db.shifts.indexOf(find(db.shifts, params.id, 'Shift')), 1);
+  return { message: 'Shift deleted' };
+});
+
+// ─── analytics (computed from the store so charts always have data) ──────────
+
+const periodDays = (q: URLSearchParams) => (q.get('period') === '90d' ? 90 : 30);
+const ymd = (ms: number) => iso(ms).slice(0, 10);
+
+get('/api/analytics/occupancy-trend', ({ query }) => {
+  const total = db.rooms.filter((r) => !r.isDeleted).length;
+  const days = periodDays(query);
+  return {
+    trend: Array.from({ length: days }, (_, i) => {
+      const day = todayStart() - (days - 1 - i) * DAY;
+      const occupied = Math.min(total, db.reservations.filter((r) => live(r) && (r.checkedIn || r.checkedOut) && Date.parse(r.arrivalDate) <= day && Date.parse(r.departureDate) > day).length);
+      return { date: ymd(day), occupied, total, rate: total ? Math.round((occupied / total) * 100) : 0 };
+    }),
+  };
+});
+
+get('/api/analytics/revenue-trend', ({ query }) => {
+  const days = periodDays(query);
+  return {
+    trend: Array.from({ length: days }, (_, i) => {
+      const day = todayStart() - (days - 1 - i) * DAY;
+      const rows = db.reservations.filter((r) => live(r) && sameDay(r.arrivalDate, day));
+      return { date: ymd(day), revenue: rows.reduce((s, r) => s + revenueOf(r), 0), bookings: rows.length };
+    }),
+  };
+});
+
+get('/api/analytics/kpis', ({ query }) => {
+  const period = query.get('period');
+  const days = period === 'all' ? null : periodDays(query);
+  const rows = db.reservations.filter((r) => live(r) && (days === null || Date.parse(r.arrivalDate) >= todayStart() - days * DAY));
+  const rooms = db.rooms.filter((r) => !r.isDeleted);
+  const totalRevenue = rows.reduce((s, r) => s + revenueOf(r), 0);
+  const totalNights = rows.reduce((s, r) => s + r.daysOfStay, 0);
+  const occupied = rooms.filter((r) => r.roomStatus === 'Occupied').length;
+  const available = rooms.length * (days ?? 365);
+  return {
+    totalRevenue, totalBookings: rows.length, totalNights,
+    revPAR: available ? +(totalRevenue / available).toFixed(2) : 0,
+    adr: totalNights ? +(totalRevenue / totalNights).toFixed(2) : 0,
+    avgStay: rows.length ? +(totalNights / rows.length).toFixed(1) : 0,
+    occupancyRate: rooms.length ? Math.round((occupied / rooms.length) * 100) : 0,
+    occupiedRooms: occupied, totalRooms: rooms.length, currencySymbol: db.settings.currencySymbol,
+  };
+});
+
+get('/api/analytics/revenue-by-type', () => ({
+  breakdown: db.roomDetails.map((t) => {
+    const rows = db.reservations.filter((r) => live(r) && r.roomType === t._id);
+    return { name: t.name, revenue: rows.reduce((s, r) => s + revenueOf(r), 0), count: rows.length };
+  }).filter((b) => b.count).sort((a, b) => b.revenue - a.revenue),
+}));
+
+get('/api/analytics/booking-channels', () => {
+  const by = new Map<string, { count: number; revenue: number }>();
+  for (const r of db.reservations.filter(live)) {
+    const e = by.get(r.bookingChannel) ?? { count: 0, revenue: 0 };
+    by.set(r.bookingChannel, { count: e.count + 1, revenue: e.revenue + revenueOf(r) });
+  }
+  return { channels: [...by].map(([channel, v]) => ({ channel, ...v })).sort((a, b) => b.count - a.count) };
+});
+
+get('/api/analytics/monthly', () => {
+  const now = new Date();
+  return {
+    summary: Array.from({ length: 12 }, (_, i) => {
+      const d = new Date(Date.UTC(now.getFullYear(), now.getMonth() - (11 - i), 1));
+      const month = d.toISOString().slice(0, 7);
+      const rows = db.reservations.filter((r) => live(r) && String(r.arrivalDate).startsWith(month));
+      return { month, revenue: rows.reduce((s, r) => s + revenueOf(r), 0), bookings: rows.length, nights: rows.reduce((s, r) => s + r.daysOfStay, 0) };
+    }),
+  };
+});
+
+// ─── maintenance ──────────────────────────────────────────────────────────────
+
+get('/api/maintenance/stats', () => ({
+  open: db.tickets.filter((t) => t.status === 'open').length,
+  in_progress: db.tickets.filter((t) => t.status === 'in_progress').length,
+  resolved: db.tickets.filter((t) => t.status === 'resolved').length,
+  urgent: db.tickets.filter((t) => t.priority === 'urgent' && !['resolved', 'closed'].includes(t.status)).length,
+}));
+get('/api/maintenance', ({ query }) => {
+  const rows = db.tickets
+    .filter((t) => (['status', 'priority', 'category', 'roomId'] as const).every((k) => !query.get(k) || t[k] === query.get(k)))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const { rows: page, ...meta } = paginate(rows, query, 20);
+  return { tickets: page.map(hydrateTicket), ...meta };
+});
+post('/api/maintenance', ({ body }) => {
+  const now = new Date().toISOString();
+  const ticket = {
+    _id: uid(), ticketNumber: `MT-${String(Math.max(0, ...db.tickets.map((t) => parseInt(t.ticketNumber.slice(3), 10))) + 1).padStart(4, '0')}`,
+    roomId: body.roomId ?? null, title: body.title, description: body.description ?? '', category: body.category ?? 'other',
+    priority: body.priority ?? 'medium', status: 'open', resolutionNotes: '', resolvedAt: null,
+    reportedBy: { fname: db.currentUser.fname, lname: db.currentUser.lname },
+    assignedTo: body.assignedToId ? person(db.users.find((u) => u._id === body.assignedToId) ?? null) : null,
+    createdAt: now, updatedAt: now,
+  };
+  db.tickets.push(ticket);
+  return { ticket: hydrateTicket(ticket) };
+});
+put('/api/maintenance/:id', ({ params, body }) => {
+  const t = find(db.tickets, params.id, 'Ticket');
+  const { assignedToId, ...rest } = body;
+  Object.assign(t, rest, { _id: t._id, updatedAt: new Date().toISOString() });
+  if (assignedToId !== undefined) t.assignedTo = assignedToId ? person(db.users.find((u) => u._id === assignedToId) ?? null) : null;
+  t.resolvedAt = t.status === 'resolved' ? t.resolvedAt ?? new Date().toISOString() : null;
+  return { ticket: hydrateTicket(t) };
+});
+del('/api/maintenance/:id', ({ params }) => {
+  db.tickets.splice(db.tickets.indexOf(find(db.tickets, params.id, 'Ticket')), 1);
+  return { message: 'Ticket deleted' };
+});
