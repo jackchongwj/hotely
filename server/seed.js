@@ -156,6 +156,7 @@ async function seed() {
   await db.execute(sql`ALTER SEQUENCE customer_id_seq RESTART WITH 11`);
   await db.execute(sql`ALTER SEQUENCE reservation_id_seq RESTART WITH 16`);
   await db.execute(sql`ALTER SEQUENCE invoice_id_seq RESTART WITH 1`);
+  await db.execute(sql`ALTER SEQUENCE maintenance_ticket_id_seq RESTART WITH 1`);
 
   console.log('\n✓ Seed complete.');
   console.log('  Admin login : admin@hotely.com  / Admin@123');

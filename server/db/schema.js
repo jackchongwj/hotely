@@ -16,6 +16,7 @@ import {
 export const customerIdSeq = pgSequence('customer_id_seq', { startWith: 10 });
 export const reservationIdSeq = pgSequence('reservation_id_seq', { startWith: 15 });
 export const invoiceIdSeq = pgSequence('invoice_id_seq', { startWith: 1 });
+export const maintenanceTicketIdSeq = pgSequence('maintenance_ticket_id_seq', { startWith: 1 });
 
 // ─── Users / auth ──────────────────────────────────────────────────────────────
 

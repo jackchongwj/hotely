@@ -1,6 +1,7 @@
 import { alias } from 'drizzle-orm/pg-core';
 import { and, count, desc, eq, inArray } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
+import { nextTicketNumber } from '../db/sequences.js';
 import { maintenanceTickets, rooms, users } from '../db/schema.js';
 import { toClient } from '../utils/serialize.js';
 import { errorHandler } from '../helpers/error.handler.js';
@@ -8,22 +9,6 @@ import { errorHandler } from '../helpers/error.handler.js';
 const db = getDb();
 const reportedByUser = alias(users, 'reported_by_user');
 const assignedToUser = alias(users, 'assigned_to_user');
-
-// Informal, non-atomic in-memory counter: no Postgres sequence backs ticket
-// numbers, so they can collide after a restart or under concurrency.
-let _ticketSeq = 0;
-
-const nextTicketNumber = async () => {
-  if (_ticketSeq === 0) {
-    const [last] = await db.select({ ticketNumber: maintenanceTickets.ticketNumber }).from(maintenanceTickets)
-      .orderBy(desc(maintenanceTickets.ticketNumber)).limit(1);
-    if (last?.ticketNumber) {
-      _ticketSeq = parseInt(last.ticketNumber.replace('MT-', ''), 10) || 0;
-    }
-  }
-  _ticketSeq += 1;
-  return `MT-${String(_ticketSeq).padStart(4, '0')}`;
-};
 
 const TICKET_WITH_JOINS_COLUMNS = {
   id: maintenanceTickets.id,

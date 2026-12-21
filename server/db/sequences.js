@@ -23,3 +23,8 @@ export async function nextInvoiceNumber() {
   const n = await nextval('invoice_id_seq');
   return `INV-${String(n).padStart(4, '0')}`;
 }
+
+export async function nextTicketNumber() {
+  const n = await nextval('maintenance_ticket_id_seq');
+  return `MT-${String(n).padStart(4, '0')}`;
+}

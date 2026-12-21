@@ -121,4 +121,6 @@ hotely/
 - Every `/api` route needs a signed-in user. Administrators alone can manage users, room types, shifts and hotel
   settings, void invoices and delete maintenance tickets. Signing in is limited to 10 attempts per 15 minutes,
   and all refresh tokens are cleared at midnight.
-- There is no automated test suite yet.
+- `npm test --prefix server` runs a few API tests against `DATABASE_URL`, so point it at a development database. They
+  remove the rows they create.
+- Only administrators can create accounts through `/auth/register`, and uploaded guest documents need a signed-in user.

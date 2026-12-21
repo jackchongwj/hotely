@@ -24,7 +24,7 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-router.post('/register', authLimiter, validate(registerSchema), validateRegister, register)
+router.post('/register', authLimiter, requireAdminAuth, validate(registerSchema), validateRegister, register)
 router.post('/login', loginLimiter, validate(loginSchema), login)
 router.post('/logout', logout)
 router.post('/refresh', authLimiter, refreshAccessToken)

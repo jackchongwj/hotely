@@ -16,6 +16,7 @@ import { refreshTokens } from './db/schema.js';
 
 import authRoutes from './routes/auth.routes.js';
 import clientRoutes from './routes/client.routes.js';
+import { requireAuth } from './middleware/auth.middleware.js';
 
 dotenv.config();
 
@@ -43,7 +44,7 @@ app.get('/health', (_req, res) => {
 
 app.use('/auth', authRoutes);
 app.use('/api', clientRoutes);
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use('/uploads', requireAuth, express.static(path.join(__dirname, 'uploads')));
 
 app.use((req, res, next) => {
   console.log(`Incoming request: ${req.method} ${req.path}`);

@@ -3,7 +3,6 @@ import { validationResult } from "express-validator";
 import { eq } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { users } from "../db/schema.js";
-import { errorHandler } from "../helpers/error.handler.js";
 import { verifyAccessToken, validateAndRefreshToken, setAccessTokenCookie } from '../services/auth.service.js';
 
 const db = getDb();
@@ -72,8 +71,7 @@ export const validateRegister = async (req, res, next) => {
   const [existingUser] = await db.select().from(users).where(eq(users.email, email));
 
   if (existingUser) {
-    const error = errorHandler(422, "User with this email already exists");
-    return res.status(422).json({ error });
+    return res.status(422).json({ error: { status: 422, message: "User with this email already exists" } });
   }
 
   next();
