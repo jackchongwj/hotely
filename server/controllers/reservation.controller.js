@@ -108,11 +108,6 @@ export const getAllReservations = async (req, res) => {
   }
 };
 
-// leadTime/totalPrice were computed here in the original code but were
-// never actually part of the Mongoose schema, so Mongoose silently
-// stripped them before insert — they never reached the database. Dropped
-// here rather than added to the Postgres insert, since that's the actual
-// net behavior being ported.
 const buildReservationData = (guest, roomType, body) => ({
   customerId:     guest.id,
   numAdults:      Number(body.numAdults),
@@ -135,9 +130,7 @@ export const createReservation = async (req, res) => {
     let reservation;
     try {
       await db.transaction(async (tx) => {
-        // Serializes concurrent booking attempts for the same room type —
-        // the Postgres equivalent of the original Mongo session guard
-        // (which had a standalone-Mongo fallback that Postgres doesn't need).
+        // Serializes concurrent booking attempts for the same room type.
         await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${roomType.id}))`);
 
         const { ok, total, booked } = await checkAvailability(roomType.id, req.body.arrivalDate, req.body.departureDate, null, tx);

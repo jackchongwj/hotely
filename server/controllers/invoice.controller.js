@@ -47,7 +47,7 @@ const buildLineItems = async (reservation, roomType) => {
   return items;
 };
 
-// Reconstructs the same nested shape Mongoose's populate chain produced:
+// Builds the nested shape the client expects:
 // invoice.reservationId.{customerId, roomType} + invoice.guestId, plus
 // re-attaching the two child tables (lineItems ordered by position,
 // payments joined to their recordedBy user and ordered chronologically —

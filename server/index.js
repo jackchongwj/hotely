@@ -27,10 +27,6 @@ app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 app.use(helmet());
 app.use(morgan('common'));
-// express-mongo-sanitize dropped — it stripped $/. from req.body/query/params
-// to block NoSQL injection, which is Mongo-specific; Drizzle's parameterized
-// queries handle injection protection on Postgres.
-
 const ALLOWED_ORIGINS = ['http://localhost:3000', 'http://localhost:5173', 'http://localhost:5174'];
 
 app.use(cors({ origin: ALLOWED_ORIGINS, credentials: true }));

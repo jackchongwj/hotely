@@ -1,5 +1,4 @@
-// Mongoose auto-cast ISO date strings from req.body into Date objects
-// transparently. Drizzle/postgres.js does not — a raw string against a
+// Drizzle/postgres.js does not cast ISO date strings — a raw string against a
 // timestamp column throws ("value.toISOString is not a function"). Any
 // date field taken directly from req.body must be passed through this
 // before an insert/update.

@@ -7,10 +7,7 @@ import { notifyAll } from '../services/notification.service.js';
 
 const db = getDb();
 
-// NOTE: the original Mongoose code did `.populate("assignedTo roomId")` with
-// no field selection, which would include the full User doc — bcrypt hash
-// included — in every housekeeping response. Deliberately not reproducing
-// that leak here (password excluded); nothing else about the response
+// The password hash is excluded from the joined user; nothing else about the response
 // shape changes, since the client never reads assignedTo.password.
 const ASSIGNED_TO_SHAPE = {
   id: users.id, fname: users.fname, lname: users.lname, email: users.email,

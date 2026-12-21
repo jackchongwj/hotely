@@ -16,11 +16,8 @@ const TZ = sql.raw(`'${process.env.TZ ?? 'UTC'}'`);
 const dayStart = (d) => { const x = new Date(d); x.setHours(0,0,0,0); return x; };
 const addDays  = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 
-// Mirrors the original Mongo pipeline's $lookup + $unwind. NOTE: the original
-// used the typo'd option `preserveNullAndEmpty` (the real Mongoose/Mongo
-// option is `preserveNullAndEmptyArrays`), so $unwind silently fell back to
-// its default — dropping reservations with no matching room type. That means
-// it has always behaved as an INNER JOIN, not a LEFT JOIN. Ported faithfully:
+// Behaves as an INNER JOIN: reservations with no matching room type are dropped.
+//
 // switching this to a left join would change every revenue figure below.
 const revenueExpr = sql`(${reservations.daysOfStay} * COALESCE(${roomDetails.price}, 0))`;
 

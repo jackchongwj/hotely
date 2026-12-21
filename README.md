@@ -113,14 +113,11 @@ hotely/
     ├── middleware/         Auth, validation, uploads, errors
     ├── services/           Tokens, email, notifications, sockets
     ├── db/                 Drizzle schema, client and sequences
-    ├── scripts/            One-off data migration from the original MongoDB version
     └── seed.js             Sample data
 ```
 
 ## Notes
 
-- Hotely began as a MongoDB and Mongoose app and now runs on Postgres. `server/scripts/migrate-from-mongo.js`
-  copies data across; it needs `MONGO_URL` in `server/.env`.
 - Every `/api` route needs a signed-in user. Administrators alone can manage users, room types, shifts and hotel
   settings, void invoices and delete maintenance tickets. Signing in is limited to 10 attempts per 15 minutes,
   and all refresh tokens are cleared at midnight.

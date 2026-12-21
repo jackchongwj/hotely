@@ -10,9 +10,9 @@ import {
   index,
 } from 'drizzle-orm/pg-core';
 
-// ─── Sequences (replace the hand-rolled Mongo `Counter` collection) ───────────
+// ─── Sequences ───────────
 // Prefix + zero-padding (e.g. "C0001", "R0001", "INV-0001") is applied in
-// application code at the call site, same as it was with Counter.
+// application code at the call site.
 export const customerIdSeq = pgSequence('customer_id_seq', { startWith: 10 });
 export const reservationIdSeq = pgSequence('reservation_id_seq', { startWith: 15 });
 export const invoiceIdSeq = pgSequence('invoice_id_seq', { startWith: 1 });
@@ -25,7 +25,7 @@ export const users = pgTable('users', {
   lname: text('lname').notNull(),
   email: text('email').notNull().unique(),
   password: text('password').notNull(),
-  role: text('role').notNull(), // 'User' | 'Administrator' — no DB enum, matches Mongoose (no enum was declared either)
+  role: text('role').notNull(), // 'User' | 'Administrator' — no DB enum
   loginAttempts: integer('login_attempts').default(0),
   lockUntil: timestamp('lock_until', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
@@ -40,10 +40,7 @@ export const refreshTokens = pgTable('refresh_tokens', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
 }, (t) => ({
-  // Mongo used a TTL index to auto-expire rows; there's no Postgres equivalent.
-  // The existing midnight cron sweep (index.js) already deletes all refresh
-  // tokens daily, so behavior is preserved without a sweeper. Index kept for
-  // the same query shape Mongo had.
+  // Expired rows are cleared by the midnight cron sweep (index.js).
   expiresIdx: index('refresh_tokens_expires_idx').on(t.expires),
 }));
 
@@ -55,7 +52,7 @@ export const guests = pgTable('guests', {
   firstName: text('first_name').notNull(),
   lastName: text('last_name').notNull(),
   phone: text('phone').notNull(),
-  email: text('email').notNull(), // not unique in Mongo either
+  email: text('email').notNull(), // not unique
   identification: text('identification').notNull(),
   dateOfBirth: timestamp('date_of_birth', { withTimezone: true }).notNull(),
   nationality: text('nationality').notNull(),
@@ -69,7 +66,7 @@ export const guests = pgTable('guests', {
   identificationIdx: index('guests_identification_idx').on(t.identification),
 }));
 
-// Child table for Guest.documents[] (inline embedded array in Mongo)
+// Child table for Guest.documents[]
 export const guestDocuments = pgTable('guest_documents', {
   id: uuid('id').defaultRandom().primaryKey(),
   guestId: uuid('guest_id').notNull().references(() => guests.id, { onDelete: 'cascade' }),
@@ -120,7 +117,7 @@ export const housekeeping = pgTable('housekeeping', {
 
 export const reservations = pgTable('reservations', {
   id: uuid('id').defaultRandom().primaryKey(),
-  reservationId: text('reservation_id').notNull(), // business key "R0001" — NOT unique in Mongo, ported as-is
+  reservationId: text('reservation_id').notNull(), // business key "R0001" — NOT unique
   customerId: uuid('customer_id').notNull().references(() => guests.id),
   numAdults: integer('num_adults').notNull(),
   numChildren: integer('num_children'),
@@ -150,7 +147,7 @@ export const reservations = pgTable('reservations', {
 
 export const invoices = pgTable('invoices', {
   id: uuid('id').defaultRandom().primaryKey(),
-  invoiceNumber: text('invoice_number').unique(), // "INV-0001" — not required in Mongo, ported nullable
+  invoiceNumber: text('invoice_number').unique(), // "INV-0001", nullable
   reservationId: uuid('reservation_id').notNull().unique().references(() => reservations.id),
   guestId: uuid('guest_id').references(() => guests.id),
   subtotal: doublePrecision('subtotal').notNull(),
@@ -169,7 +166,7 @@ export const invoices = pgTable('invoices', {
   statusIdx: index('invoices_status_idx').on(t.status),
 }));
 
-// Invoice.lineItems[] — embedded, `_id: false` in Mongo, no refs inside.
+// Invoice.lineItems[] — no refs inside.
 // `position` preserves the original array order.
 export const invoiceLineItems = pgTable('invoice_line_items', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -210,7 +207,7 @@ export const folios = pgTable('folios', {
 
 export const maintenanceTickets = pgTable('maintenance_tickets', {
   id: uuid('id').defaultRandom().primaryKey(),
-  ticketNumber: text('ticket_number').unique(), // no generator wired up in Mongo either — ported as-is
+  ticketNumber: text('ticket_number').unique(), // generated in maintenance.controller.js
   roomId: uuid('room_id').references(() => rooms.id),
   title: text('title').notNull(),
   description: text('description').default(''),
@@ -242,7 +239,7 @@ export const shifts = pgTable('shifts', {
   id: uuid('id').defaultRandom().primaryKey(),
   userId: uuid('user_id').notNull().references(() => users.id),
   date: timestamp('date', { withTimezone: true }).notNull(),
-  startTime: text('start_time').notNull(), // "HH:MM" string, same as Mongo
+  startTime: text('start_time').notNull(), // "HH:MM" string
   endTime: text('end_time').notNull(),
   department: text('department').default('Front Desk'),
   notes: text('notes').default(''),
@@ -260,7 +257,7 @@ export const activityLogs = pgTable('activity_logs', {
   action: text('action').notNull(),
   description: text('description').notNull(),
   entityType: text('entity_type'),
-  entityId: text('entity_id'), // untyped polymorphic ref (stringified ObjectId in Mongo) — no real FK, ported as text
+  entityId: text('entity_id'), // untyped polymorphic ref — no real FK
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
 }, (t) => ({

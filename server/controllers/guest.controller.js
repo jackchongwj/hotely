@@ -11,10 +11,9 @@ import { toDate } from '../utils/dates.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const db = getDb();
 
-// Guest.documents[] was an embedded array in Mongo (always present inline
-// on every guest response); it's now a child table, so every guest-shaped
-// response here re-attaches it via a second query rather than a join, to
-// keep the pagination/count queries on `guests` simple.
+// Guest documents live in a child table. Every guest-shaped response re-attaches
+// them with a second query rather than a join, to keep the pagination/count
+// queries on `guests` simple.
 async function attachDocuments(guestRows) {
   const list = Array.isArray(guestRows) ? guestRows : [guestRows];
   if (!list.length) return guestRows;

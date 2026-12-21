@@ -3,9 +3,7 @@ import { getDb } from './client.js';
 
 const db = getDb();
 
-// Replaces the hand-rolled Mongo `Counter` collection (previously
-// duplicated across 4 call sites with slightly different semantics).
-// Prefix + zero-padding is applied here, same as it was at the old call sites.
+// Human-readable IDs: a Postgres sequence value with a prefix and zero-padding.
 async function nextval(sequenceName) {
   const [{ nextval: value }] = await db.execute(sql.raw(`SELECT nextval('${sequenceName}') AS nextval`));
   return Number(value);

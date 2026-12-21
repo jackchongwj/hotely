@@ -9,9 +9,8 @@ const db = getDb();
 const reportedByUser = alias(users, 'reported_by_user');
 const assignedToUser = alias(users, 'assigned_to_user');
 
-// Same informal, non-atomic in-memory counter the original code used (no
-// real Postgres sequence backs ticket numbers, same as it had no Mongo
-// Counter wired up either — ported as-is, race conditions and all).
+// Informal, non-atomic in-memory counter: no Postgres sequence backs ticket
+// numbers, so they can collide after a restart or under concurrency.
 let _ticketSeq = 0;
 
 const nextTicketNumber = async () => {

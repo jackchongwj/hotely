@@ -1,6 +1,5 @@
-// Mongoose returned `_id` everywhere (including inside populated sub-objects),
-// and every client/src/services/api.ts interface is written against that
-// contract. Postgres/Drizzle rows use `id`. Rather than alias every single
+// Every client/src/services/api.ts interface expects `_id` (including inside
+// nested objects), while Drizzle rows use `id`. Postgres/Drizzle rows use `id`. Rather than alias every single
 // query, every controller response is passed through this before res.json()
 // so the wire format stays byte-identical to what the client already expects.
 export function toClient(value) {

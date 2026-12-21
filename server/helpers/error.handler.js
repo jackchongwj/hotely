@@ -13,9 +13,6 @@ export class ErrorHandler extends Error {
 
 const logErrorToDatabase = async (err, req) => {
   try {
-    // NOTE: the original code also tried to persist `path`/`user`, but
-    // those were never in the Mongoose ErrorLog schema either, so Mongoose
-    // silently dropped them (strict mode). Same 3 fields ported here.
     await db.insert(errorLogs).values({
       statusCode: err.statusCode || 500,
       message: err.message || "Internal Server Error",
