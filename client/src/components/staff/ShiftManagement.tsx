@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, TrashIcon, XIcon } from 'lucide-react';
 import { shiftApi, staffApi, Shift, StaffMember } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { reportError } from '../../lib/toast';
 
 const inputCls = 'block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 px-3 text-sm';
 
@@ -54,7 +55,7 @@ const ShiftManagement = () => {
     ]).then(([{ shifts }, { staff }]) => {
       setShifts(shifts);
       setStaff(staff);
-    }).catch(() => {}).finally(() => setLoading(false));
+    }).catch(reportError).finally(() => setLoading(false));
   };
 
   useEffect(() => { load(); }, [start]);
@@ -66,13 +67,17 @@ const ShiftManagement = () => {
       const { shift } = await shiftApi.create(form);
       setShifts(ss => [...ss, shift].sort((a, b) => a.date.localeCompare(b.date)));
       setShowModal(false);
-    } catch {} finally {
+    } catch (err) { reportError(err); } finally {
       setSubmitting(false);
     }
   };
 
   const handleDelete = async (id: string) => {
-    await shiftApi.delete(id).catch(() => {});
+    try {
+      await shiftApi.delete(id);
+    } catch (err) {
+      return reportError(err);
+    }
     setShifts(ss => ss.filter(s => s._id !== id));
   };
 
@@ -152,7 +157,7 @@ const ShiftManagement = () => {
       </div>
 
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+        <div className="t-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50">
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-sm p-6">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-medium text-gray-800 dark:text-white">Add Shift</h3>

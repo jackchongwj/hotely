@@ -2,6 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { SearchIcon, CheckCircleIcon, UserPlusIcon, ArrowRightIcon } from 'lucide-react';
 import { guestApi, reservationApi, roomApi, Guest, RoomDetail } from '../../services/api';
 import { useNavigate } from 'react-router-dom';
+import { reportError } from '../../lib/toast';
+import { useCurrency } from '../../context/CurrencyContext';
+import EmptyState from '../common/EmptyState';
+import IdDocumentPicker, { attachIdDocument } from '../common/IdDocumentPicker';
 
 const inputCls = 'block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 px-3 text-sm focus:ring-blue-500 focus:border-blue-500';
 const labelCls = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1';
@@ -14,6 +18,7 @@ interface AvailRoom { _id: string; roomNumber: number; roomStatus: string; }
 const EMPTY_GUEST = { firstName: '', lastName: '', email: '', phone: '', identification: '', nationality: '', dateOfBirth: '', address: '' };
 
 const WalkIn = () => {
+  const { money } = useCurrency();
   const navigate = useNavigate();
 
   // Step: 'guest' | 'stay' | 'done'
@@ -25,6 +30,7 @@ const WalkIn = () => {
   const [guestsLoaded, setGuestsLoaded] = useState(false);
   const [selectedGuest, setSelectedGuest] = useState<Guest | null>(null);
   const [newGuestMode, setNewGuestMode] = useState(false);
+  const [idFile, setIdFile] = useState<File | null>(null);
   const [newGuest, setNewGuest] = useState({ ...EMPTY_GUEST });
   const [guestError, setGuestError] = useState('');
   const [guestSubmitting, setGuestSubmitting] = useState(false);
@@ -40,8 +46,8 @@ const WalkIn = () => {
   const [doneId, setDoneId] = useState('');
 
   useEffect(() => {
-    guestApi.getAll(1, 500).then(({ guests }) => { setAllGuests(guests); setGuestsLoaded(true); }).catch(() => {});
-    roomApi.getTypes().then(({ roomDetails }) => setRoomTypes(roomDetails)).catch(() => {});
+    guestApi.getAll(1, 500).then(({ guests }) => { setAllGuests(guests); setGuestsLoaded(true); }).catch(reportError);
+    roomApi.getTypes().then(({ roomDetails }) => setRoomTypes(roomDetails)).catch(reportError);
   }, []);
 
   useEffect(() => {
@@ -53,7 +59,7 @@ const WalkIn = () => {
       }) as AvailRoom[];
       setAvailRooms(available);
       setStayForm(f => ({ ...f, roomId: available.length === 1 ? available[0]._id : '' }));
-    }).catch(() => {});
+    }).catch(reportError);
   }, [stayForm.roomTypeId]);
 
   const filteredGuests = allGuests.filter(g =>
@@ -72,7 +78,8 @@ const WalkIn = () => {
       }
       setGuestSubmitting(true);
       try {
-        const { guest } = await guestApi.create(newGuest);
+        const created = await guestApi.create(newGuest);
+        const guest = await attachIdDocument(created.guest, idFile);
         setSelectedGuest(guest);
         setStep('stay');
       } catch (err: any) {
@@ -166,7 +173,7 @@ const WalkIn = () => {
               {guestsLoaded && (
                 <div className="max-h-56 overflow-y-auto scrollbar-hide border border-gray-200 dark:border-gray-700 rounded-md divide-y divide-gray-100 dark:divide-gray-700">
                   {filteredGuests.length === 0 ? (
-                    <p className="text-sm text-gray-400 text-center py-6">No guests found.</p>
+                    <EmptyState message="No guests found." sub="Try a different name or ID." />
                   ) : filteredGuests.map(g => (
                     <button key={g._id} onClick={() => setSelectedGuest(g)}
                       className={`w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-gray-50 dark:hover:bg-gray-700/50 ${selectedGuest?._id === g._id ? 'bg-blue-50 dark:bg-blue-900/20' : ''}`}>
@@ -184,6 +191,7 @@ const WalkIn = () => {
               )}
             </>
           ) : (
+            <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               {(['firstName', 'lastName', 'email', 'phone', 'identification', 'nationality', 'dateOfBirth', 'address'] as const).map(f => (
                 <div key={f}>
@@ -197,6 +205,8 @@ const WalkIn = () => {
                   />
                 </div>
               ))}
+            </div>
+            <IdDocumentPicker file={idFile} onChange={setIdFile} />
             </div>
           )}
 
@@ -222,7 +232,7 @@ const WalkIn = () => {
               <label className={labelCls}>Room Type</label>
               <select className={inputCls} value={stayForm.roomTypeId} onChange={e => setStayForm(f => ({ ...f, roomTypeId: e.target.value, roomId: '' }))} required>
                 <option value="">Select room type…</option>
-                {roomTypes.map(rt => <option key={rt._id} value={rt._id}>{rt.name} (${rt.price}/night)</option>)}
+                {roomTypes.map(rt => <option key={rt._id} value={rt._id}>{rt.name} ({money(rt.price)}/night)</option>)}
               </select>
             </div>
 
@@ -294,7 +304,7 @@ const WalkIn = () => {
             <button onClick={() => navigate('/booking/reservations')} className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm text-gray-700 dark:text-gray-300">
               View Reservations
             </button>
-            <button onClick={() => { setStep('guest'); setSelectedGuest(null); setNewGuestMode(false); setGuestSearch(''); setNewGuest({ ...EMPTY_GUEST }); setStayForm({ roomTypeId: '', roomId: '', departureDate: tomorrow(), numAdults: 1, numChildren: 0 }); }}
+            <button onClick={() => { setStep('guest'); setSelectedGuest(null); setNewGuestMode(false); setGuestSearch(''); setNewGuest({ ...EMPTY_GUEST }); setIdFile(null); setStayForm({ roomTypeId: '', roomId: '', departureDate: tomorrow(), numAdults: 1, numChildren: 0 }); }}
               className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-sm font-medium">
               New Walk-In
             </button>

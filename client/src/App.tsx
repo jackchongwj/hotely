@@ -14,16 +14,16 @@ import GuestManagement from './components/guests/GuestManagement';
 import CheckInOut from './components/guests/CheckInOut';
 import BillingSystem from './components/billing/BillingSystem';
 import Reports from './components/reports/Reports';
-import Housekeeping from './components/housekeeping/Housekeeping';
+import RoomOperations from './components/operations/RoomOperations';
 import RoomTypes from './components/rooms/RoomTypes';
 import UserManagement from './components/settings/UserManagement';
 import WalkIn from './components/booking/WalkIn';
 import RoomMatrix from './components/rooms/RoomMatrix';
 import ActivityLog from './components/staff/ActivityLog';
+import Approvals from './components/staff/Approvals';
 import Announcements from './components/staff/Announcements';
 import ShiftManagement from './components/staff/ShiftManagement';
 import HotelSettings from './components/settings/HotelSettings';
-import MaintenancePage from './components/maintenance/MaintenancePage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -60,14 +60,12 @@ function AppRoutes() {
         <ProtectedRoute><DashboardLayout><RoomManagement /></DashboardLayout></ProtectedRoute>
       } />
       <Route path="/rooms/housekeeping" element={
-        <ProtectedRoute><DashboardLayout><Housekeeping /></DashboardLayout></ProtectedRoute>
+        <ProtectedRoute><DashboardLayout><RoomOperations /></DashboardLayout></ProtectedRoute>
       } />
       <Route path="/rooms/inventory" element={
         <ProtectedRoute><DashboardLayout><Inventory /></DashboardLayout></ProtectedRoute>
       } />
-      <Route path="/rooms/maintenance" element={
-        <ProtectedRoute><DashboardLayout><MaintenancePage /></DashboardLayout></ProtectedRoute>
-      } />
+      <Route path="/rooms/maintenance" element={<Navigate to="/rooms/housekeeping?tab=tickets" replace />} />
       <Route path="/rooms" element={<Navigate to="/rooms/management" replace />} />
       <Route path="/housekeeping" element={<Navigate to="/rooms/housekeeping" replace />} />
 
@@ -106,6 +104,9 @@ function AppRoutes() {
 
       <Route path="/staff/activity-log" element={
         <ProtectedRoute><DashboardLayout><ActivityLog /></DashboardLayout></ProtectedRoute>
+      } />
+      <Route path="/staff/approvals" element={
+        <ProtectedRoute><DashboardLayout><Approvals /></DashboardLayout></ProtectedRoute>
       } />
       <Route path="/staff/announcements" element={
         <ProtectedRoute><DashboardLayout><Announcements /></DashboardLayout></ProtectedRoute>

@@ -25,6 +25,10 @@ interface SocketContextValue {
   notifications: NotificationItem[];
   unreadNotifCount: number;
   unreadCounts: Record<string, number>;
+  /** Conversations with at least one unread message. */
+  unreadConversations: number;
+  /** Tell the context which conversation is on screen, or null when chat is closed. */
+  setViewedChannel: (channel: string | null) => void;
   sendMessage: (channel: string, content: string) => void;
   fetchHistory: (channel: string) => void;
   clearUnread: (channel: string) => void;
@@ -42,7 +46,11 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
 
+  const viewedChannel = useRef<string | null>(null);
+  const knownIds = useRef(new Set<string>());
+
   const unreadNotifCount = notifications.filter(n => !n.read).length;
+  const unreadConversations = Object.values(unreadCounts).filter(n => n > 0).length;
 
   useEffect(() => {
     if (!user) return;
@@ -62,12 +70,21 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
       setNotifications(prev => [...prev, notif]);
     });
 
+    socket.on('chat:unread', ({ counts }: { counts: Record<string, number> }) => {
+      setUnreadCounts(counts);
+    });
+
     socket.on('chat:message', (msg: ChatMessage) => {
-      setMessages(prev => ({
-        ...prev,
-        [msg.channel]: [...(prev[msg.channel] ?? []), msg],
-      }));
-      // Increment unread count if not the active channel (tracked externally via clearUnread)
+      // History and the live feed can both deliver a message; show and count it once.
+      if (knownIds.current.has(msg._id)) return;
+      knownIds.current.add(msg._id);
+      setMessages(prev => ({ ...prev, [msg.channel]: [...(prev[msg.channel] ?? []), msg] }));
+      // Your own messages, and ones in the conversation you are looking at, are already read.
+      if (msg.from._id === user._id) return;
+      if (msg.channel === viewedChannel.current) {
+        socket.emit('chat:read', { channel: msg.channel });
+        return;
+      }
       setUnreadCounts(prev => ({
         ...prev,
         [msg.channel]: (prev[msg.channel] ?? 0) + 1,
@@ -75,6 +92,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     });
 
     socket.on('chat:history', ({ channel, messages: msgs }: { channel: string; messages: ChatMessage[] }) => {
+      msgs.forEach(m => knownIds.current.add(m._id));
       setMessages(prev => ({ ...prev, [channel]: msgs }));
     });
 
@@ -92,7 +110,15 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     socketRef.current?.emit('chat:history', { channel });
   };
 
+  const setViewedChannel = (channel: string | null) => {
+    viewedChannel.current = channel;
+    if (!channel) return;
+    socketRef.current?.emit('chat:read', { channel });
+    setUnreadCounts(prev => (prev[channel] ? { ...prev, [channel]: 0 } : prev));
+  };
+
   const clearUnread = (channel: string) => {
+    socketRef.current?.emit('chat:read', { channel });
     setUnreadCounts(prev => ({ ...prev, [channel]: 0 }));
   };
 
@@ -114,6 +140,8 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
       notifications,
       unreadNotifCount,
       unreadCounts,
+      unreadConversations,
+      setViewedChannel,
       sendMessage,
       fetchHistory,
       clearUnread,

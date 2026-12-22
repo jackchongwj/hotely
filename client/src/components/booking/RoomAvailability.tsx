@@ -1,19 +1,28 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FilterIcon, SearchIcon, ChevronLeft, ChevronRight } from 'lucide-react';
+import { FilterIcon, SearchIcon, ChevronLeft, ChevronRight, CalendarDaysIcon, LayersIcon } from 'lucide-react';
 import { roomApi, Room, RoomDetail } from '../../services/api';
 import Pagination from '../common/Pagination';
+import { reportError } from '../../lib/toast';
+import { useCurrency } from '../../context/CurrencyContext';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
+import { floorLabel, groupByFloor, roomTypeOf } from '../../lib/rooms';
+import EmptyState, { EmptyTableRow } from '../common/EmptyState';
+import { SkeletonTableRows } from '../common/Skeleton';
+import { useClientTable } from '../../hooks/useClientTable';
+import SortableTh, { THEAD_CLASS } from '../common/SortableTh';
+
+type RoomSortKey = 'roomNumber' | 'type' | 'price' | 'status';
 
 const RoomAvailability = () => {
+  const [rowsRef] = useAutoAnimate<HTMLTableSectionElement>({ duration: 200 });
+  const { money } = useCurrency();
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('All Types');
   const [statusFilter, setStatusFilter] = useState('All Statuses');
-  const [sortKey, setSortKey] = useState<'roomNumber' | 'type' | 'price' | 'status'>('roomNumber');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [tab, setTab] = useState<'overview' | 'floors'>('overview');
 
   const [calendarYear, setCalendarYear] = useState(new Date().getFullYear());
   const [calendarMonth, setCalendarMonth] = useState(new Date().getMonth());
@@ -21,7 +30,7 @@ const RoomAvailability = () => {
   useEffect(() => {
     roomApi.getAll()
       .then(({ rooms }) => setRooms(rooms))
-      .catch(() => {})
+      .catch(reportError)
       .finally(() => setLoading(false));
   }, []);
 
@@ -33,40 +42,18 @@ const RoomAvailability = () => {
 
   const filteredRooms = rooms.filter(r => {
     const typeName = typeof r.roomType === 'object' ? (r.roomType as RoomDetail).name : '';
-    const price = typeof r.roomType === 'object' ? (r.roomType as RoomDetail).price : 0;
     if (typeFilter !== 'All Types' && typeName !== typeFilter) return false;
     if (statusFilter !== 'All Statuses' && r.roomStatus !== statusFilter) return false;
     if (searchQuery && !String(r.roomNumber).includes(searchQuery)) return false;
     return true;
   });
 
-  const sorted = [...filteredRooms].sort((a, b) => {
-    const dir = sortDir === 'asc' ? 1 : -1;
-    if (sortKey === 'roomNumber') return (a.roomNumber - b.roomNumber) * dir;
-    if (sortKey === 'type') {
-      const at = typeof a.roomType === 'object' ? (a.roomType as RoomDetail).name : '';
-      const bt = typeof b.roomType === 'object' ? (b.roomType as RoomDetail).name : '';
-      return at.localeCompare(bt) * dir;
-    }
-    if (sortKey === 'price') {
-      const ap = typeof a.roomType === 'object' ? (a.roomType as RoomDetail).price : 0;
-      const bp = typeof b.roomType === 'object' ? (b.roomType as RoomDetail).price : 0;
-      return (ap - bp) * dir;
-    }
-    return a.roomStatus.localeCompare(b.roomStatus) * dir;
-  });
-
-  const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
-  const safePage = Math.min(currentPage, totalPages);
-  const paged = sorted.slice((safePage - 1) * pageSize, safePage * pageSize);
-
-  const handleSort = (key: typeof sortKey) => {
-    if (sortKey === key) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
-    else { setSortKey(key); setSortDir('asc'); }
-    setCurrentPage(1);
-  };
-
-  const sortIndicator = (key: typeof sortKey) => sortKey === key ? (sortDir === 'asc' ? ' ▲' : ' ▼') : '';
+  const table = useClientTable<Room, RoomSortKey>(filteredRooms, (r, key) => ({
+    roomNumber: r.roomNumber,
+    type: roomTypeOf(r)?.name ?? '',
+    price: roomTypeOf(r)?.price ?? 0,
+    status: r.roomStatus,
+  }[key]), { key: 'roomNumber', dir: 'asc' });
 
   const statusBadge = (status: Room['roomStatus']) => {
     const map: Record<string, string> = {
@@ -97,91 +84,48 @@ const RoomAvailability = () => {
       return acc;
     }, {});
 
-  const thCls = 'px-4 py-3 bg-gray-50 dark:bg-gray-700 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider cursor-pointer select-none';
+  const floorGroups = groupByFloor(filteredRooms);
+
+  const filterBar = (
+          <div className="flex flex-col sm:flex-row gap-4 mb-6">
+      <div className="relative flex-1">
+        <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+        <input
+          type="text"
+          className="pl-10 block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 text-sm"
+          placeholder="Search room number…"
+          value={searchQuery}
+          onChange={e => { setSearchQuery(e.target.value); table.resetPage(); }}
+        />
+      </div>
+      <div className="relative">
+        <FilterIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+        <select className="pl-10 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 pr-3 text-sm" value={typeFilter} onChange={e => { setTypeFilter(e.target.value); table.resetPage(); }}>
+          <option value="All Types">All Types</option>
+          {roomTypes.map(t => <option key={t} value={t}>{t}</option>)}
+        </select>
+      </div>
+      <div className="relative">
+        <FilterIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+        <select className="pl-10 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 pr-3 text-sm" value={statusFilter} onChange={e => { setStatusFilter(e.target.value); table.resetPage(); }}>
+          {statusOptions.map(s => <option key={s} value={s}>{s}</option>)}
+        </select>
+      </div>
+    </div>
+  );
 
   return (
     <div className="space-y-6">
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow">
-        <div className="px-6 py-4 border-b dark:border-gray-700">
-          <h2 className="text-lg font-medium text-gray-800 dark:text-gray-100">Room Availability</h2>
-        </div>
-        <div className="p-6">
-          <div className="flex flex-col sm:flex-row gap-4 mb-6">
-            <div className="relative flex-1">
-              <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-              <input
-                type="text"
-                className="pl-10 block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 text-sm"
-                placeholder="Search room number…"
-                value={searchQuery}
-                onChange={e => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-              />
-            </div>
-            <div className="relative">
-              <FilterIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-              <select className="pl-10 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 pr-3 text-sm" value={typeFilter} onChange={e => { setTypeFilter(e.target.value); setCurrentPage(1); }}>
-                <option value="All Types">All Types</option>
-                {roomTypes.map(t => <option key={t} value={t}>{t}</option>)}
-              </select>
-            </div>
-            <div className="relative">
-              <FilterIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-              <select className="pl-10 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 pr-3 text-sm" value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setCurrentPage(1); }}>
-                {statusOptions.map(s => <option key={s} value={s}>{s}</option>)}
-              </select>
-            </div>
-          </div>
-
-          {loading ? (
-            <p className="text-center text-sm text-gray-500 py-8">Loading…</p>
-          ) : (
-            <>
-              <div className="overflow-x-auto scrollbar-hide">
-                <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                  <thead><tr>
-                    <th className={thCls} onClick={() => handleSort('roomNumber')}>Room #{sortIndicator('roomNumber')}</th>
-                    <th className={thCls} onClick={() => handleSort('type')}>Type{sortIndicator('type')}</th>
-                    <th className={thCls} onClick={() => handleSort('price')}>Price/Night{sortIndicator('price')}</th>
-                    <th className={thCls} onClick={() => handleSort('status')}>Status{sortIndicator('status')}</th>
-                    <th className="px-4 py-3 bg-gray-50 dark:bg-gray-700 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Action</th>
-                  </tr></thead>
-                  <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                    {paged.length === 0 ? (
-                      <tr><td colSpan={5} className="px-4 py-10 text-center text-sm text-gray-500">No rooms match your filters.</td></tr>
-                    ) : paged.map(room => {
-                      const typeName = typeof room.roomType === 'object' ? (room.roomType as RoomDetail).name : '—';
-                      const price = typeof room.roomType === 'object' ? (room.roomType as RoomDetail).price : 0;
-                      return (
-                        <tr key={room._id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
-                          <td className="px-4 py-4 text-sm font-medium text-gray-900 dark:text-white">{room.roomNumber}</td>
-                          <td className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">{typeName}</td>
-                          <td className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">{price > 0 ? `$${price}` : '—'}</td>
-                          <td className="px-4 py-4">{statusBadge(room.roomStatus)}</td>
-                          <td className="px-4 py-4 text-sm">
-                            {room.roomStatus === 'Vacant'
-                              ? <Link to="/booking/new" className="text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300">Book Now</Link>
-                              : <span className="text-gray-400">Unavailable</span>}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <Pagination
-                page={safePage}
-                pages={totalPages}
-                total={sorted.length}
-                limit={pageSize}
-                onPageChange={setCurrentPage}
-                onLimitChange={(l) => { setPageSize(l); setCurrentPage(1); }}
-              />
-            </>
-          )}
-        </div>
+      <div className="flex border-b dark:border-gray-700" role="tablist">
+        {([['overview', CalendarDaysIcon, 'Calendar & rooms'], ['floors', LayersIcon, 'By floor']] as const).map(([key, Icon, label]) => (
+          <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+            className={`flex items-center gap-1.5 px-5 py-3 text-sm font-medium border-b-2 transition-colors ${tab === key ? 'border-blue-500 text-blue-600 dark:text-blue-400' : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}>
+            <Icon className="h-4 w-4" />{label}
+          </button>
+        ))}
       </div>
-
+      {tab === 'overview' ? (
+        <>
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow">
         <div className="px-6 py-4 border-b dark:border-gray-700">
           <h2 className="text-lg font-medium text-gray-800 dark:text-gray-100">Availability Calendar</h2>
@@ -229,6 +173,101 @@ const RoomAvailability = () => {
           </div>
         </div>
       </div>
+      <div className="bg-white dark:bg-gray-800 rounded-lg shadow">
+        <div className="px-6 py-4 border-b dark:border-gray-700">
+          <h2 className="text-lg font-medium text-gray-800 dark:text-gray-100">All rooms</h2>
+        </div>
+        <div className="p-6">
+          {filterBar}
+
+          {loading ? (
+            <table className="min-w-full"><tbody><SkeletonTableRows rows={6} cols={5} /></tbody></table>
+          ) : (
+            <>
+              <div className="overflow-x-auto scrollbar-hide">
+                <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                  <thead className={THEAD_CLASS}><tr>
+                    <SortableTh<RoomSortKey> label="Room #" sortKey="roomNumber" sort={table.sort} onSort={table.toggle} />
+                    <SortableTh<RoomSortKey> label="Type" sortKey="type" sort={table.sort} onSort={table.toggle} />
+                    <SortableTh<RoomSortKey> label="Price/Night" sortKey="price" sort={table.sort} onSort={table.toggle} />
+                    <SortableTh<RoomSortKey> label="Status" sortKey="status" sort={table.sort} onSort={table.toggle} />
+                    <SortableTh label="Actions" />
+                  </tr></thead>
+                  <tbody ref={rowsRef} className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                    {table.pageRows.length === 0 ? (
+                      <EmptyTableRow colSpan={5} message="No rooms match your filters." sub="Clear a filter to see more rooms." />
+                    ) : table.pageRows.map(room => {
+                      const typeName = typeof room.roomType === 'object' ? (room.roomType as RoomDetail).name : '—';
+                      const price = typeof room.roomType === 'object' ? (room.roomType as RoomDetail).price : 0;
+                      return (
+                        <tr key={room._id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+                          <td className="px-4 py-4 text-sm font-medium text-gray-900 dark:text-white">{room.roomNumber}</td>
+                          <td className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">{typeName}</td>
+                          <td className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">{price > 0 ? money(price) : '—'}</td>
+                          <td className="px-4 py-4">{statusBadge(room.roomStatus)}</td>
+                          <td className="px-4 py-4 text-sm">
+                            {room.roomStatus === 'Vacant'
+                              ? <Link to={`/booking/new?roomType=${typeof room.roomType === 'object' ? (room.roomType as RoomDetail)._id : room.roomType}&room=${room._id}&roomNumber=${room.roomNumber}`} className="text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300">Book Now</Link>
+                              : <span className="text-gray-400">Unavailable</span>}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <Pagination {...table.pagination} />
+            </>
+          )}
+        </div>
+      </div>
+
+        </>
+      ) : (
+      <div className="space-y-6">
+        <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+          {filterBar}
+          {loading ? (
+            <p className="text-center text-sm text-gray-500 py-8">Loading…</p>
+          ) : floorGroups.length === 0 ? (
+            <EmptyState message="No rooms match your filters." sub="Clear a filter to see more rooms." />
+          ) : (
+            <div className="space-y-8">
+              {floorGroups.map(([floor, floorRooms]) => (
+                <section key={floor} aria-label={floorLabel(floor)}>
+                  <h3 className="flex items-baseline gap-2 mb-3 text-sm font-semibold text-gray-800 dark:text-gray-100">
+                    {floorLabel(floor)}
+                    <span className="text-xs font-normal text-gray-500 dark:text-gray-400">
+                      {floorRooms.filter(r => r.roomStatus === 'Vacant').length} of {floorRooms.length} vacant
+                    </span>
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                    {floorRooms.map(room => {
+                      const rt = roomTypeOf(room);
+                      return (
+                        <div key={room._id} className="border border-gray-200 dark:border-gray-700 rounded-lg p-4 flex flex-col gap-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="text-lg font-semibold text-gray-900 dark:text-white">Room {room.roomNumber}</p>
+                              <p className="text-sm text-gray-600 dark:text-gray-400">{rt?.name ?? '—'}{rt && rt.price > 0 ? ` · ${money(rt.price)}/night` : ''}</p>
+                            </div>
+                            {statusBadge(room.roomStatus)}
+                          </div>
+                          {room.roomStatus === 'Vacant'
+                            ? <Link to={`/booking/new?roomType=${rt?._id ?? ''}&room=${room._id}&roomNumber=${room.roomNumber}`} className="mt-1 text-sm font-medium text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300">Book now →</Link>
+                            : <span className="mt-1 text-sm text-gray-400">Unavailable</span>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+      )}
     </div>
   );
 };

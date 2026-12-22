@@ -7,7 +7,9 @@ import {
   doublePrecision,
   boolean,
   timestamp,
+  jsonb,
   index,
+  primaryKey,
 } from 'drizzle-orm/pg-core';
 
 // ─── Sequences ───────────
@@ -236,6 +238,42 @@ export const inventory = pgTable('inventory', {
   price: doublePrecision('price').notNull(),
 });
 
+// Every change to a stock quantity, so a shortfall can be traced to who moved what.
+export const inventoryMovements = pgTable('inventory_movements', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  inventoryId: uuid('inventory_id').notNull().references(() => inventory.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(), // received | used | adjusted | count
+  quantity: doublePrecision('quantity').notNull(), // signed change
+  balanceAfter: doublePrecision('balance_after').notNull(),
+  reason: text('reason').default(''),
+  userId: uuid('user_id').references(() => users.id),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+}, (t) => ({
+  itemIdx: index('inventory_movements_item_idx').on(t.inventoryId, t.createdAt),
+}));
+
+// A physical count of shelf stock. Applying it moves the system quantities to match.
+export const stockCounts = pgTable('stock_counts', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  note: text('note').default(''),
+  status: text('status').notNull().default('open'), // open | applied
+  countedById: uuid('counted_by_id').references(() => users.id),
+  appliedById: uuid('applied_by_id').references(() => users.id),
+  appliedAt: timestamp('applied_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+});
+
+export const stockCountLines = pgTable('stock_count_lines', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  countId: uuid('count_id').notNull().references(() => stockCounts.id, { onDelete: 'cascade' }),
+  inventoryId: uuid('inventory_id').notNull().references(() => inventory.id, { onDelete: 'cascade' }),
+  expected: doublePrecision('expected').notNull(),
+  counted: doublePrecision('counted').notNull(),
+  unitPrice: doublePrecision('unit_price').notNull(),
+}, (t) => ({
+  countIdx: index('stock_count_lines_count_idx').on(t.countId),
+}));
+
 export const shifts = pgTable('shifts', {
   id: uuid('id').defaultRandom().primaryKey(),
   userId: uuid('user_id').notNull().references(() => users.id),
@@ -252,6 +290,31 @@ export const shifts = pgTable('shifts', {
 
 // ─── Logging / messaging ─────────────────────────────────────────────────────
 
+// A staff change held until an administrator approves it. `action` keys the
+// handler that is replayed on approval (see middleware/approval.middleware.js).
+export const approvalRequests = pgTable('approval_requests', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  requestedById: uuid('requested_by_id').notNull().references(() => users.id),
+  action: text('action').notNull(),
+  label: text('label').notNull(),
+  summary: text('summary').notNull(),
+  method: text('method').notNull(),
+  path: text('path').notNull(),
+  params: jsonb('params').notNull().default({}),
+  query: jsonb('query').notNull().default({}),
+  body: jsonb('body').notNull().default({}),
+  status: text('status').notNull().default('pending'), // pending | approved | rejected | failed
+  reviewedById: uuid('reviewed_by_id').references(() => users.id),
+  reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+  reviewNote: text('review_note'),
+  resultStatus: integer('result_status'),
+  resultMessage: text('result_message'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+}, (t) => ({
+  statusIdx: index('approval_requests_status_idx').on(t.status, t.createdAt),
+  requesterIdx: index('approval_requests_requester_idx').on(t.requestedById),
+}));
+
 export const activityLogs = pgTable('activity_logs', {
   id: uuid('id').defaultRandom().primaryKey(),
   userId: uuid('user_id').references(() => users.id),
@@ -259,6 +322,11 @@ export const activityLogs = pgTable('activity_logs', {
   description: text('description').notNull(),
   entityType: text('entity_type'),
   entityId: text('entity_id'), // untyped polymorphic ref — no real FK
+  method: text('method'),
+  path: text('path'),
+  statusCode: integer('status_code'),
+  ip: text('ip'),
+  approvalId: uuid('approval_id').references(() => approvalRequests.id),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
 }, (t) => ({
@@ -290,6 +358,13 @@ export const messages = pgTable('messages', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
 });
+
+// How far each person has read each conversation; anything newer from someone else is unread.
+export const chatReads = pgTable('chat_reads', {
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  channel: text('channel').notNull(),
+  lastReadAt: timestamp('last_read_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.userId, t.channel] })]);
 
 export const notifications = pgTable('notifications', {
   id: uuid('id').defaultRandom().primaryKey(),

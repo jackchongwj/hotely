@@ -4,19 +4,15 @@ import useEscapeKey from '../../hooks/useEscapeKey';
 import React, { useState, useEffect } from 'react';
 import { SearchIcon, PlusIcon, FilterIcon, TrashIcon, XIcon } from 'lucide-react';
 import { roomApi, Room, RoomDetail, Reservation, Guest } from '../../services/api';
+import { reportError } from '../../lib/toast';
+import { useCurrency } from '../../context/CurrencyContext';
+import EmptyState from '../common/EmptyState';
 
 const STATUS_BAR: Record<string, string> = {
   'Vacant':       'border-l-green-500',
   'Occupied':     'border-l-blue-500',
   'Maintenance':  'border-l-amber-500',
   'Out Of Order': 'border-l-red-500',
-};
-
-const STATUS_BADGE: Record<string, string> = {
-  'Vacant':       'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300',
-  'Occupied':     'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300',
-  'Maintenance':  'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300',
-  'Out Of Order': 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-300',
 };
 
 const STATUS_DOT: Record<string, string> = {
@@ -38,6 +34,7 @@ const inputCls = 'block w-full border border-gray-300 dark:border-gray-600 dark:
 const STATUSES = ['Vacant', 'Occupied', 'Maintenance', 'Out Of Order'] as const;
 
 const RoomManagement = () => {
+  const { money } = useCurrency();
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('all');
@@ -54,7 +51,7 @@ const RoomManagement = () => {
     setLoading(true);
     roomApi.getAll()
       .then(({ rooms }) => setRooms(rooms))
-      .catch(() => {})
+      .catch(reportError)
       .finally(() => setLoading(false));
   };
 
@@ -86,13 +83,21 @@ const RoomManagement = () => {
   };
 
   const handleStatusUpdate = async (id: string, status: Room['roomStatus']) => {
-    await roomApi.update(id, { roomStatus: status }).catch(() => {});
+    try {
+      await roomApi.update(id, { roomStatus: status });
+    } catch (err) {
+      return reportError(err);
+    }
     setRooms(rs => rs.map(r => r._id === id ? { ...r, roomStatus: status } : r));
   };
 
   const handleDelete = async (id: string, num: number) => {
     if (!(await confirmDialog(`Delete room ${num}? This cannot be undone.`))) return;
-    await roomApi.delete(id).catch(() => {});
+    try {
+      await roomApi.delete(id);
+    } catch (err) {
+      return reportError(err);
+    }
     setRooms(rs => rs.filter(r => r._id !== id));
   };
 
@@ -183,7 +188,7 @@ const RoomManagement = () => {
                     {/* Room type + price */}
                     <div>
                       <p className="text-xs font-medium text-gray-700 dark:text-gray-300 truncate">{typeName}</p>
-                      {price > 0 && <p className="text-xs text-gray-500 dark:text-gray-400">${price}/night</p>}
+                      {price > 0 && <p className="text-xs text-gray-500 dark:text-gray-400">{money(price)}/night</p>}
                     </div>
 
                     {/* Current guest */}
@@ -214,7 +219,7 @@ const RoomManagement = () => {
                 );
               })}
               {filtered.length === 0 && (
-                <p className="col-span-full text-center text-sm text-gray-500 py-8">No rooms match your filters.</p>
+                <div className="col-span-full"><EmptyState message="No rooms match your filters." sub="Clear a filter to see more rooms." /></div>
               )}
             </div>
           )}
@@ -244,7 +249,7 @@ const RoomManagement = () => {
 
       {/* Add Room Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+        <div className="t-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50">
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-sm p-6">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-medium text-gray-800 dark:text-white">Add Room</h3>
@@ -271,7 +276,7 @@ const RoomManagement = () => {
                   onChange={e => setAddForm(f => ({ ...f, roomType: e.target.value }))}>
                   <option value="">Select type…</option>
                   {roomTypes.map(rt => (
-                    <option key={rt._id} value={rt._id}>{rt.name} (${rt.price}/night)</option>
+                    <option key={rt._id} value={rt._id}>{rt.name} ({money(rt.price)}/night)</option>
                   ))}
                 </select>
                 {roomTypes.length === 0 && (

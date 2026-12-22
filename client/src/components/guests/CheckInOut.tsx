@@ -1,10 +1,22 @@
 import { confirm as confirmDialog } from '../../lib/confirm';
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { SearchIcon, LogInIcon, LogOutIcon, UserXIcon } from 'lucide-react';
 import { reservationApi, roomApi, reservationTotal, Reservation, Guest, RoomDetail, Room } from '../../services/api';
-import { toastSuccess, toastError } from '../../lib/toast';
+import { toastSuccess, toastError, reportError } from '../../lib/toast';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
+import { useClientTable } from '../../hooks/useClientTable';
+import { useCurrency } from '../../context/CurrencyContext';
+import SortableTh, { THEAD_CLASS } from '../common/SortableTh';
+import Pagination from '../common/Pagination';
+import { EmptyTableRow } from '../common/EmptyState';
+import { SkeletonTableRows } from '../common/Skeleton';
+
+type StaySortKey = 'reservationId' | 'guest' | 'roomType' | 'arrival' | 'departure' | 'nights' | 'total';
 
 const CheckInOut = () => {
+  const { money } = useCurrency();
+  const [rowsRef1] = useAutoAnimate<HTMLTableSectionElement>({ duration: 200 });
+  const [rowsRef2] = useAutoAnimate<HTMLTableSectionElement>({ duration: 200 });
   const [activeTab, setActiveTab] = useState<'check-in' | 'check-out'>('check-in');
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [vacantRooms, setVacantRooms] = useState<Room[]>([]);
@@ -34,7 +46,7 @@ const CheckInOut = () => {
         if (match) autoSelect[res._id] = match._id;
       }
       setSelectedRoom(autoSelect);
-    }).catch(() => {}).finally(() => setLoading(false));
+    }).catch(reportError).finally(() => setLoading(false));
   };
 
   useEffect(() => { load(); }, []);
@@ -52,6 +64,19 @@ const CheckInOut = () => {
       return name.includes(searchQuery.toLowerCase()) || r.reservationId.toLowerCase().includes(searchQuery.toLowerCase());
     });
   };
+
+  const guestSortName = (r: Reservation) => {
+    const g = typeof r.customerId === 'object' ? r.customerId as Guest : null;
+    return g ? `${g.lastName} ${g.firstName}` : '';
+  };
+  const stayValue = (r: Reservation, key: StaySortKey) => ({
+    reservationId: r.reservationId, guest: guestSortName(r), roomType: typeof r.roomType === 'object' ? (r.roomType as RoomDetail).name : '',
+    arrival: r.arrivalDate, departure: r.departureDate, nights: r.daysOfStay, total: reservationTotal(r),
+  }[key]);
+  const arrivalList = useMemo(() => search(arrivals), [arrivals, searchQuery]);
+  const departureList = useMemo(() => search(departures), [departures, searchQuery]);
+  const arrivalTable = useClientTable<Reservation, StaySortKey>(arrivalList, stayValue, { key: 'arrival', dir: 'asc' });
+  const departureTable = useClientTable<Reservation, StaySortKey>(departureList, stayValue, { key: 'departure', dir: 'asc' });
 
   const handleCheckIn = async (r: Reservation) => {
     const roomId = selectedRoom[r._id];
@@ -89,7 +114,7 @@ const CheckInOut = () => {
       toastSuccess(`${r.reservationId} marked as no-show`);
       load();
     } catch (err: any) {
-      toastError(err.message ?? 'Failed');
+      reportError(err);
     } finally {
       setActionId(null);
     }
@@ -103,7 +128,6 @@ const CheckInOut = () => {
   const roomTypeName = (r: Reservation) =>
     typeof r.roomType === 'object' ? (r.roomType as RoomDetail).name : '—';
 
-  const thCls = 'px-4 py-3 bg-gray-50 dark:bg-gray-700 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider';
   const tdCls = 'px-4 py-4 text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap';
 
   return (
@@ -134,23 +158,23 @@ const CheckInOut = () => {
           </div>
 
           {loading ? (
-            <p className="text-center text-sm text-gray-500 py-8">Loading…</p>
+            <table className="min-w-full"><tbody><SkeletonTableRows rows={6} cols={7} /></tbody></table>
           ) : activeTab === 'check-in' ? (
             <div className="overflow-x-auto scrollbar-hide">
               <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                <thead><tr>
-                  <th className={thCls}>Reservation ID</th>
-                  <th className={thCls}>Guest</th>
-                  <th className={thCls}>Room Type</th>
-                  <th className={thCls}>Arrival</th>
-                  <th className={thCls}>Nights</th>
-                  <th className={thCls}>Assign Room</th>
-                  <th className={thCls}>Action</th>
+                <thead className={THEAD_CLASS}><tr>
+                  <SortableTh<StaySortKey> label="Reservation ID" sortKey="reservationId" sort={arrivalTable.sort} onSort={arrivalTable.toggle} />
+                  <SortableTh<StaySortKey> label="Guest" sortKey="guest" sort={arrivalTable.sort} onSort={arrivalTable.toggle} />
+                  <SortableTh<StaySortKey> label="Room Type" sortKey="roomType" sort={arrivalTable.sort} onSort={arrivalTable.toggle} />
+                  <SortableTh<StaySortKey> label="Arrival" sortKey="arrival" sort={arrivalTable.sort} onSort={arrivalTable.toggle} />
+                  <SortableTh<StaySortKey> label="Nights" sortKey="nights" sort={arrivalTable.sort} onSort={arrivalTable.toggle} />
+                  <SortableTh label="Assign Room" />
+                  <SortableTh label="Actions" />
                 </tr></thead>
-                <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                  {search(arrivals).length === 0 ? (
-                    <tr><td colSpan={7} className="px-4 py-10 text-center text-sm text-gray-500">No pending arrivals.</td></tr>
-                  ) : search(arrivals).map(r => (
+                <tbody ref={rowsRef1} className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                  {arrivalTable.pageRows.length === 0 ? (
+                    <EmptyTableRow colSpan={7} message="No pending arrivals." />
+                  ) : arrivalTable.pageRows.map(r => (
                     <tr key={r._id}>
                       <td className={`${tdCls} font-medium text-gray-900 dark:text-white`}>{r.reservationId}</td>
                       <td className={tdCls}>{guestName(r)}</td>
@@ -199,24 +223,25 @@ const CheckInOut = () => {
                   ))}
                 </tbody>
               </table>
+              <Pagination {...arrivalTable.pagination} />
             </div>
           ) : (
             <div className="overflow-x-auto scrollbar-hide">
               <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                <thead><tr>
-                  <th className={thCls}>Reservation ID</th>
-                  <th className={thCls}>Guest</th>
-                  <th className={thCls}>Room Type</th>
-                  <th className={thCls}>Arrival</th>
-                  <th className={thCls}>Departure</th>
-                  <th className={thCls}>Nights</th>
-                  <th className={thCls}>Total</th>
-                  <th className={thCls}>Action</th>
+                <thead className={THEAD_CLASS}><tr>
+                  <SortableTh<StaySortKey> label="Reservation ID" sortKey="reservationId" sort={departureTable.sort} onSort={departureTable.toggle} />
+                  <SortableTh<StaySortKey> label="Guest" sortKey="guest" sort={departureTable.sort} onSort={departureTable.toggle} />
+                  <SortableTh<StaySortKey> label="Room Type" sortKey="roomType" sort={departureTable.sort} onSort={departureTable.toggle} />
+                  <SortableTh<StaySortKey> label="Arrival" sortKey="arrival" sort={departureTable.sort} onSort={departureTable.toggle} />
+                  <SortableTh<StaySortKey> label="Departure" sortKey="departure" sort={departureTable.sort} onSort={departureTable.toggle} />
+                  <SortableTh<StaySortKey> label="Nights" sortKey="nights" sort={departureTable.sort} onSort={departureTable.toggle} />
+                  <SortableTh<StaySortKey> label="Total" sortKey="total" sort={departureTable.sort} onSort={departureTable.toggle} />
+                  <SortableTh label="Actions" />
                 </tr></thead>
-                <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                  {search(departures).length === 0 ? (
-                    <tr><td colSpan={8} className="px-4 py-10 text-center text-sm text-gray-500">No pending departures.</td></tr>
-                  ) : search(departures).map(r => {
+                <tbody ref={rowsRef2} className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                  {departureTable.pageRows.length === 0 ? (
+                    <EmptyTableRow colSpan={8} message="No pending departures." />
+                  ) : departureTable.pageRows.map(r => {
                     const total = reservationTotal(r);
                     return (
                       <tr key={r._id}>
@@ -226,7 +251,7 @@ const CheckInOut = () => {
                         <td className={tdCls}>{r.arrivalDate.slice(0, 10)}</td>
                         <td className={tdCls}>{r.departureDate.slice(0, 10)}</td>
                         <td className={tdCls}>{r.daysOfStay}</td>
-                        <td className={`${tdCls} font-medium text-gray-900 dark:text-white`}>{total > 0 ? `$${total.toLocaleString()}` : '—'}</td>
+                        <td className={`${tdCls} font-medium text-gray-900 dark:text-white`}>{total > 0 ? money(total) : '—'}</td>
                         <td className="px-4 py-4">
                           <button
                             onClick={() => handleCheckOut(r)}
@@ -242,6 +267,7 @@ const CheckInOut = () => {
                   })}
                 </tbody>
               </table>
+              <Pagination {...departureTable.pagination} />
             </div>
           )}
         </div>

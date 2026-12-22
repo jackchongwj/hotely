@@ -4,6 +4,14 @@ import useEscapeKey from '../../hooks/useEscapeKey';
 import React, { useState, useEffect } from 'react';
 import { SearchIcon, PlusIcon, PencilIcon, TrashIcon, ShieldIcon, UserIcon, LogOutIcon } from 'lucide-react';
 import { userApi, StaffUser } from '../../services/api';
+import { reportError } from '../../lib/toast';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
+import { useClientTable } from '../../hooks/useClientTable';
+import SortableTh, { THEAD_CLASS } from '../common/SortableTh';
+import Pagination from '../common/Pagination';
+import { SkeletonTableRows } from '../common/Skeleton';
+
+type UserSortKey = 'name' | 'email' | 'role';
 
 const inputCls = 'block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 px-3 text-sm';
 const labelCls = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1';
@@ -16,6 +24,7 @@ const RoleBadge = ({ role }: { role: string }) => (
 );
 
 const UserManagement = () => {
+  const [rowsRef] = useAutoAnimate<HTMLTableSectionElement>({ duration: 200 });
   const [users, setUsers] = useState<StaffUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -30,7 +39,7 @@ const UserManagement = () => {
     setLoading(true);
     userApi.getAll()
       .then(({ users }) => setUsers(users))
-      .catch(() => {})
+      .catch(reportError)
       .finally(() => setLoading(false));
   };
 
@@ -41,6 +50,7 @@ const UserManagement = () => {
     `${u.fname} ${u.lname}`.toLowerCase().includes(searchQuery.toLowerCase()) ||
     u.email.toLowerCase().includes(searchQuery.toLowerCase())
   );
+  const table = useClientTable(filtered, (u, key: UserSortKey) => ({ name: `${u.lname} ${u.fname}`, email: u.email, role: u.role }[key]), { key: 'name', dir: 'asc' });
 
   const openAdd = () => { setEditing(null); setForm({ ...EMPTY_FORM }); setError(''); setShowModal(true); };
   const openEdit = (u: StaffUser) => {
@@ -74,18 +84,30 @@ const UserManagement = () => {
 
   const handleDelete = async (u: StaffUser) => {
     if (!(await confirmDialog(`Delete user ${u.fname} ${u.lname}? This cannot be undone.`))) return;
-    await userApi.delete(u._id).catch(() => {});
+    try {
+      await userApi.delete(u._id);
+    } catch (err) {
+      return reportError(err);
+    }
     load();
   };
 
   const handleInvalidate = async (u: StaffUser) => {
     if (!(await confirmDialog(`Force log out ${u.fname} ${u.lname}? Their current session will end immediately.`))) return;
-    await userApi.invalidateSessions(u._id).catch(() => {});
+    try {
+      await userApi.invalidateSessions(u._id);
+    } catch (err) {
+      return reportError(err);
+    }
   };
 
   const handleInvalidateAll = async () => {
     if (!(await confirmDialog('Revoke all active sessions for every user? Everyone will be logged out immediately.'))) return;
-    await userApi.invalidateAllSessions().catch(() => {});
+    try {
+      await userApi.invalidateAllSessions();
+    } catch (err) {
+      return reportError(err);
+    }
   };
 
   return (
@@ -114,21 +136,22 @@ const UserManagement = () => {
           </div>
 
           {loading ? (
-            <p className="text-center text-sm text-gray-500 py-8">Loading…</p>
+            <table className="min-w-full"><tbody><SkeletonTableRows rows={6} cols={4} /></tbody></table>
           ) : (
             <div className="overflow-x-auto scrollbar-hide">
               <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                <thead className="bg-gray-50 dark:bg-gray-700 sticky top-0 z-10">
+                <thead className={THEAD_CLASS}>
                   <tr>
-                    {['User', 'Email', 'Role', 'Actions'].map(h => (
-                      <th key={h} className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">{h}</th>
-                    ))}
+                    <SortableTh<UserSortKey> label="User" sortKey="name" sort={table.sort} onSort={table.toggle} />
+                    <SortableTh<UserSortKey> label="Email" sortKey="email" sort={table.sort} onSort={table.toggle} />
+                    <SortableTh<UserSortKey> label="Role" sortKey="role" sort={table.sort} onSort={table.toggle} />
+                    <SortableTh label="Actions" />
                   </tr>
                 </thead>
-                <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                  {filtered.length === 0 ? (
+                <tbody ref={rowsRef} className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                  {table.pageRows.length === 0 ? (
                     <EmptyTableRow colSpan={4} message="No users found." />
-                  ) : filtered.map(u => (
+                  ) : table.pageRows.map(u => (
                     <tr key={u._id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
                       <td className="px-4 py-4">
                         <div className="flex items-center gap-3">
@@ -151,13 +174,14 @@ const UserManagement = () => {
                   ))}
                 </tbody>
               </table>
+              <Pagination {...table.pagination} />
             </div>
           )}
         </div>
       </div>
 
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+        <div className="t-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50">
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-md p-6">
             <h3 className="text-lg font-medium text-gray-800 dark:text-gray-200 mb-4">{editing ? 'Edit User' : 'Add Staff User'}</h3>
             {error && <p className="mb-4 text-sm text-red-500">{error}</p>}

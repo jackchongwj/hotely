@@ -6,6 +6,7 @@ import React, { useState, useEffect } from 'react';
 import { PlusIcon, PinIcon, TrashIcon, PencilIcon, XIcon } from 'lucide-react';
 import { announcementApi, Announcement } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { reportError } from '../../lib/toast';
 
 const inputCls = 'block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 px-3 text-sm';
 
@@ -32,7 +33,7 @@ const Announcements = () => {
     setLoading(true);
     announcementApi.getAll()
       .then(({ announcements }) => setAnnouncements(announcements))
-      .catch(() => {})
+      .catch(reportError)
       .finally(() => setLoading(false));
   };
 
@@ -63,7 +64,11 @@ const Announcements = () => {
 
   const handleDelete = async (id: string) => {
     if (!(await confirmDialog('Delete this announcement?'))) return;
-    await announcementApi.delete(id).catch(() => {});
+    try {
+      await announcementApi.delete(id);
+    } catch (err) {
+      return reportError(err);
+    }
     setAnnouncements(as => as.filter(a => a._id !== id));
   };
 
@@ -107,7 +112,7 @@ const Announcements = () => {
       </div>
 
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+        <div className="t-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50">
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-lg p-6">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-medium text-gray-800 dark:text-white">{editing ? 'Edit Announcement' : 'New Announcement'}</h3>

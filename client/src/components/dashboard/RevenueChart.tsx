@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts';
 import { reservationApi, reservationTotal, Reservation } from '../../services/api';
+import { reportError } from '../../lib/toast';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -29,7 +30,7 @@ export function RevenueChart() {
   useEffect(() => {
     reservationApi.getAll(1, 200)
       .then(({ reservations }) => setData(buildWeeklyData(reservations)))
-      .catch(() => {});
+      .catch(reportError);
   }, []);
 
   return (

@@ -10,6 +10,7 @@ declare global {
 }
 
 const history: Record<string, Rec[]> = {};
+const read = new Set<string>();
 const message = (channel: string, from: Rec, content: string, minutesAgo = 0) => ({
   _id: uid(), channel, content, from: { _id: from._id, fname: from.fname, lname: from.lname },
   createdAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
@@ -42,7 +43,7 @@ function createDemoSocket() {
     },
     emit(event: string, payload?: any) {
       if (event === 'chat:history') {
-        fire('chat:history', { channel: payload.channel, messages: history[payload.channel] ?? [] });
+        fire('chat:history', { channel: payload.channel, messages: [...(history[payload.channel] ?? [])] });
       } else if (event === 'chat:send') {
         const text = String(payload.content ?? '').trim();
         if (!text) return;
@@ -56,6 +57,8 @@ function createDemoSocket() {
             fire('chat:message', reply);
           }, 1200);
         }
+      } else if (event === 'chat:read') {
+        read.add(payload.channel);
       } else if (event === 'notification:read') {
         const n = db.notifications.find((x) => x._id === payload.id);
         if (n) n.read = true;
@@ -68,6 +71,12 @@ function createDemoSocket() {
   };
 
   later(() => {
+    const counts: Record<string, number> = {};
+    for (const [channel, list] of Object.entries(history)) {
+      const n = read.has(channel) ? 0 : list.filter((m) => m.from._id !== me._id).length;
+      if (n) counts[channel] = n;
+    }
+    fire('chat:unread', { counts });
     fire('users:online', other ? [person(other)] : []);
     fire('notification:history', db.notifications);
   }, 0);

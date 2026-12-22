@@ -4,10 +4,12 @@
   "main": "index.js",
   "type": "module",
   "scripts": {
-    "test": "node --test",
+    "test": "node --test --test-concurrency=1 test/*.test.js",
     "start": "node index.js",
     "dev": "nodemon index.js",
-    "seed": "node seed.js"
+    "seed": "node seed.js",
+    "db:push": "drizzle-kit push && node db/secure.js",
+    "db:secure": "node db/secure.js"
   },
   "keywords": [],
   "author": "",

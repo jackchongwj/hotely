@@ -30,7 +30,8 @@ It runs the real UI against sample data in your browser (details [below](#try-it
 
 **Platform**
 - Administrator and staff roles, user management and hotel settings
-- Real-time notifications and chat over Socket.IO
+- Real-time notifications over Socket.IO
+- Team chat with unread badges: a shared channel and direct messages between staff
 - Light and dark themes
 
 ## Screenshots
@@ -65,7 +66,7 @@ npm run start:demo        # signs in as admin@hotely.com / Admin@123
 
 - The mock lives in [`client/src/demo`](client/src/demo) and mirrors the endpoints in `server/controllers`.
 - Its data comes from the seed script (plus a few extra tickets, shifts and announcements), with every date shifted so it is centred on today.
-- Changes stay in memory and reset on reload. Chat replies are canned, and invoice PDFs and emails are not available.
+- Changes stay in memory and reset on reload. Chat replies are canned (a couple of conversations start unread so you can see the badge), and invoice PDFs and emails are not available.
 - `npm run build:demo` makes a static build. The demo code is not part of the normal `npm run build`.
 
 ## Run it locally
@@ -81,7 +82,7 @@ cp server/.env.example server/.env       # then set DATABASE_URL and JWT_SECRET
 ```
 
 1. **Create the tables.** The schema is in [`server/db/schema.js`](server/db/schema.js) and the Drizzle config is
-   [`server/drizzle.config.js`](server/drizzle.config.js). For example, from `server/`: `npx drizzle-kit push`.
+   [`server/drizzle.config.js`](server/drizzle.config.js). From `server/`, run `npm run db:push`. It pushes the schema and then turns on row-level security for every table, which Supabase needs so the public API can't read your data (`drizzle-kit push` alone leaves new tables open). `npm run db:secure` does just the second part.
 2. **Load sample data.** `npm run seed --prefix server` empties every table, then adds two users, 15 rooms in
    four types, ten guests and a spread of reservations, housekeeping tasks and inventory. It refuses to run with
    `NODE_ENV=production` unless you pass `--force`.
@@ -96,6 +97,22 @@ Sign in with the seeded accounts:
 | Staff | `jack@hotely.com` | `Staff@123` |
 
 These are sample credentials for local use. Change the seed before pointing the app at real data.
+
+## Team chat
+
+The chat bubble at the bottom right opens a panel with an **All staff** channel and a direct-message channel for
+each colleague, with online status and search. Messages travel over Socket.IO and are stored in the `messages` table.
+
+- **Unread badge.** The bubble shows how many *conversations* have new messages, not how many messages. Inside the
+  panel, conversations with unread messages are bold with a count, and the header shows "N new".
+- **What counts as unread.** Messages from other people that arrived after you last read that conversation. Your own
+  messages never count, and the conversation you are looking at is read as soon as a message lands in it.
+- **Read state lives on the server** (`chat_reads`, one row per person and conversation), so the badge is right after
+  a refresh or on another device. A conversation you have never opened counts from the day your account was created.
+- **Direct messages** are delivered to the recipient even if they have not opened the conversation yet.
+
+Socket events: the client sends `chat:send`, `chat:history` and `chat:read`; the server sends `chat:message`,
+`chat:history` and `chat:unread` (the counts per conversation, sent when a socket connects).
 
 ## Project structure
 

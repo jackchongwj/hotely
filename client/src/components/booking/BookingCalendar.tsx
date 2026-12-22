@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeftIcon, ChevronRightIcon, XIcon, LogInIcon, LogOutIcon } from 'lucide-react';
 import { calendarApi, reservationApi, roomApi, CalendarReservation, CalendarRoom, RoomDetail } from '../../services/api';
-import { toastSuccess, toastError } from '../../lib/toast';
+import { toastSuccess, toastError, reportError } from '../../lib/toast';
 import { confirm as confirmDialog } from '../../lib/confirm';
 
 const DAYS   = 14;
@@ -361,7 +361,7 @@ const BookingCalendar = ({ embedded = false }: BookingCalendarProps) => {
     setLoading(true);
     calendarApi.get(isoDate(rangeStart), isoDate(rangeEnd))
       .then(({ rooms, unassigned }) => { setRooms(rooms); setUnassigned(unassigned); })
-      .catch(() => {})
+      .catch(reportError)
       .finally(() => setLoading(false));
   }, [rangeStart]);
 

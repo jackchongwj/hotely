@@ -3,13 +3,21 @@ import { confirm as confirmDialog } from '../../lib/confirm';
 import { SkeletonTableRows } from '../common/Skeleton';
 import useEscapeKey from '../../hooks/useEscapeKey';
 import React, { useState, useEffect, useCallback } from 'react';
-import { toastSuccess, toastError } from '../../lib/toast';
+import { toastSuccess, toastError, reportError } from '../../lib/toast';
 import { SearchIcon, FilterIcon, CalendarDaysIcon, ListIcon, CheckCircleIcon, XCircleIcon, ClockIcon, InfoIcon, XIcon, SunriseIcon, SunsetIcon, LogInIcon, LogOutIcon, MoreHorizontalIcon, EyeIcon, PencilIcon, CalendarPlusIcon, BanIcon, ScanIcon } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import QRScanModal from '../common/QRScanModal';
-import { reservationApi, guestApi, roomApi, reservationStatus, reservationTotal, Reservation, Guest, RoomDetail, Room } from '../../services/api';
+import { reservationApi, guestApi, roomApi, reservationStatus, reservationTotal, Reservation, Guest, RoomDetail, Room, PendingApprovalError } from '../../services/api';
 import Pagination from '../common/Pagination';
 import BookingCalendar from './BookingCalendar';
+import { useCurrency } from '../../context/CurrencyContext';
+import QuickDeskModal from './QuickDeskModal';
+import { useSort } from '../../hooks/useSort';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import SortableTh, { THEAD_CLASS } from '../common/SortableTh';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
+
+type ReservationSortKey = 'reservationId' | 'guest' | 'roomType' | 'arrival' | 'departure' | 'nights' | 'status';
 
 const STATUSES = ['All', 'Confirmed', 'Checked In', 'Checked Out', 'Cancelled'];
 const CHANNELS = ['Direct', 'Online', 'Phone', 'Walk-in', 'OTA', 'Other'];
@@ -118,6 +126,8 @@ interface EditForm {
 }
 
 const ReservationList = () => {
+  const [rowsRef] = useAutoAnimate<HTMLTableSectionElement>({ duration: 200 });
+  const { money } = useCurrency();
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -126,6 +136,8 @@ const ReservationList = () => {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  const debouncedSearch = useDebouncedValue(searchQuery);
+  const { sort, toggle } = useSort<ReservationSortKey>(null, () => setPage(1));
 
   const [viewReservation, setViewReservation] = useState<Reservation | null>(null);
   const [extendReservation, setExtendReservation] = useState<Reservation | null>(null);
@@ -142,6 +154,8 @@ const ReservationList = () => {
   const [editLoading, setEditLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'list' | 'calendar'>('list');
   const [showScanModal, setShowScanModal] = useState(false);
+  const [deskMode, setDeskMode] = useState<'check-in' | 'check-out' | null>(null);
+  const [deskVersion, setDeskVersion] = useState(0);
 
   // Check-in flow
   const [checkInTarget, setCheckInTarget] = useState<Reservation | null>(null);
@@ -149,7 +163,6 @@ const ReservationList = () => {
   const [vacantLoading, setVacantLoading] = useState(false);
   const [selectedCheckInRoom, setSelectedCheckInRoom] = useState('');
   const [checkInSubmitting, setCheckInSubmitting] = useState(false);
-  const [actionId, setActionId] = useState<string | null>(null);
 
   const anyModalOpen = !!(editReservation || extendReservation || viewReservation || checkInTarget);
   const closeTopModal = useCallback(() => {
@@ -162,33 +175,24 @@ const ReservationList = () => {
 
   const load = (p: number, l: number) => {
     setLoading(true);
-    reservationApi.getAll(p, l)
+    reservationApi.getAll(p, l, debouncedSearch, statusFilter === 'All' ? '' : statusFilter, sort)
       .then(({ reservations, total, pages }) => {
         setReservations(reservations);
         setTotal(total);
         setPages(pages);
       })
-      .catch(() => {})
+      .catch(reportError)
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { load(page, limit); }, [page, limit]);
-
-  const filtered = reservations.filter((r) => {
-    const guest = typeof r.customerId === 'object' ? r.customerId as Guest : null;
-    const name = guest ? `${guest.firstName} ${guest.lastName}`.toLowerCase() : '';
-    const matchSearch = !searchQuery || name.includes(searchQuery.toLowerCase()) || r.reservationId.toLowerCase().includes(searchQuery.toLowerCase());
-    const status = reservationStatus(r);
-    const matchStatus = statusFilter === 'All' || status === statusFilter;
-    return matchSearch && matchStatus;
-  });
+  useEffect(() => { load(page, limit); }, [page, limit, debouncedSearch, statusFilter, sort]);
 
   const handleCancel = async (r: Reservation) => {
     if (!(await confirmDialog(`Cancel reservation ${r.reservationId}? This cannot be undone.`))) return;
     try {
       await reservationApi.cancel(r._id);
       toastSuccess(`${r.reservationId} cancelled`);
-    } catch { toastError('Cancel failed'); }
+    } catch (err) { reportError(err); }
     load(page, limit);
   };
 
@@ -209,8 +213,13 @@ const ReservationList = () => {
       setExtendReservation(null);
       load(page, limit);
     } catch (err: any) {
-      setExtendError(err.message);
-      toastError(err.message ?? 'Extend failed');
+      if (err instanceof PendingApprovalError) {
+        reportError(err);
+        setExtendReservation(null);
+      } else {
+        setExtendError(err.message);
+        toastError(err.message ?? 'Extend failed');
+      }
     } finally {
       setExtendSubmitting(false);
     }
@@ -261,8 +270,13 @@ const ReservationList = () => {
       setEditReservation(null);
       load(page, limit);
     } catch (err: any) {
-      setEditError(err.message);
-      toastError(err.message ?? 'Update failed');
+      if (err instanceof PendingApprovalError) {
+        reportError(err);
+        setEditReservation(null);
+      } else {
+        setEditError(err.message);
+        toastError(err.message ?? 'Update failed');
+      }
     } finally {
       setEditSubmitting(false);
     }
@@ -295,6 +309,7 @@ const ReservationList = () => {
       await reservationApi.checkIn(checkInTarget._id, selectedCheckInRoom);
       toastSuccess(`${checkInTarget.reservationId} checked in`);
       setCheckInTarget(null);
+      setDeskVersion(v => v + 1);
       load(page, limit);
     } catch (err: any) {
       toastError(err.message ?? 'Check-in failed');
@@ -307,15 +322,13 @@ const ReservationList = () => {
     const guest = typeof r.customerId === 'object' ? r.customerId as Guest : null;
     const name = guest ? `${guest.firstName} ${guest.lastName}` : r.reservationId;
     if (!(await confirmDialog(`Check out ${name}? This will mark the room as vacant and create a cleaning task.`, { title: 'Check Out', confirmLabel: 'Check Out', danger: false }))) return;
-    setActionId(r._id);
     try {
       await reservationApi.checkOut(r._id);
       toastSuccess(`${name} checked out — cleaning task created`);
+      setDeskVersion(v => v + 1);
       load(page, limit);
     } catch (err: any) {
       toastError(err.message ?? 'Check-out failed');
-    } finally {
-      setActionId(null);
     }
   };
 
@@ -343,6 +356,18 @@ const ReservationList = () => {
               <span className="text-sm text-gray-500 dark:text-gray-400">{total} total</span>
             )}
             <button
+              onClick={() => setDeskMode('check-in')}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700"
+            >
+              <LogInIcon className="w-4 h-4" />Check in
+            </button>
+            <button
+              onClick={() => setDeskMode('check-out')}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700"
+            >
+              <LogOutIcon className="w-4 h-4" />Check out
+            </button>
+            <button
               onClick={() => setShowScanModal(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md bg-blue-600 hover:bg-blue-700 text-white"
               title="QR Check-In Scanner"
@@ -356,10 +381,10 @@ const ReservationList = () => {
           <BookingCalendar embedded />
         ) : (
         <div className="p-6">
-          <div className="flex items-start gap-2 mb-4 px-3 py-2 bg-blue-50 dark:bg-blue-900/20 rounded-md text-xs text-blue-700 dark:text-blue-300">
+          {!sort && <div className="flex items-start gap-2 mb-4 px-3 py-2 bg-blue-50 dark:bg-blue-900/20 rounded-md text-xs text-blue-700 dark:text-blue-300">
             <InfoIcon className="h-3.5 w-3.5 mt-0.5 shrink-0" />
             <span>Sorted by: <strong>today's arrivals &amp; departures</strong> → <strong>currently checked in</strong> → <strong>confirmed upcoming</strong> → checked out &amp; cancelled</span>
-          </div>
+          </div>}
           <div className="flex flex-col sm:flex-row justify-between space-y-3 sm:space-y-0 sm:space-x-4 mb-6">
             <div className="relative flex-1">
               <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
@@ -385,19 +410,24 @@ const ReservationList = () => {
 
           <div className="overflow-x-auto scrollbar-hide">
             <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-              <thead className="bg-gray-50 dark:bg-gray-700">
+              <thead className={THEAD_CLASS}>
                 <tr>
-                  {['Reservation ID', 'Guest', 'Room Type', 'Arrival', 'Departure', 'Days', 'Status', ''].map(h => (
-                    <th key={h} className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">{h}</th>
-                  ))}
+                  <SortableTh<ReservationSortKey> label="Reservation ID" sortKey="reservationId" sort={sort} onSort={toggle} />
+                  <SortableTh<ReservationSortKey> label="Guest" sortKey="guest" sort={sort} onSort={toggle} />
+                  <SortableTh<ReservationSortKey> label="Room Type" sortKey="roomType" sort={sort} onSort={toggle} />
+                  <SortableTh<ReservationSortKey> label="Arrival" sortKey="arrival" sort={sort} onSort={toggle} />
+                  <SortableTh<ReservationSortKey> label="Departure" sortKey="departure" sort={sort} onSort={toggle} />
+                  <SortableTh<ReservationSortKey> label="Nights" sortKey="nights" sort={sort} onSort={toggle} />
+                  <SortableTh<ReservationSortKey> label="Status" sortKey="status" sort={sort} onSort={toggle} />
+                  <SortableTh label="Actions" />
                 </tr>
               </thead>
-              <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+              <tbody ref={rowsRef} className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                 {loading ? (
                   <SkeletonTableRows rows={6} cols={8} />
-                ) : filtered.length === 0 ? (
+                ) : reservations.length === 0 ? (
                   <EmptyTableRow colSpan={8} message="No reservations found." sub="Try adjusting your search or filters." />
-                ) : filtered.map((r) => {
+                ) : reservations.map((r) => {
                   const guest = typeof r.customerId === 'object' ? r.customerId as Guest : null;
                   const guestName = guest ? `${guest.firstName} ${guest.lastName}` : '—';
                   const roomType = typeof r.roomType === 'object' ? (r.roomType as RoomDetail).name : '—';
@@ -464,7 +494,7 @@ const ReservationList = () => {
         const total = reservationTotal(r);
         const status = reservationStatus(r);
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="t-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50">
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-md p-6">
               <div className="flex justify-between items-start mb-4">
                 <div>
@@ -509,7 +539,11 @@ const ReservationList = () => {
                 <div className="mt-4 pt-4 border-t dark:border-gray-700 flex gap-3">
                   <button
                     onClick={async () => {
-                      await reservationApi.setFlags(r._id, { earlyCheckIn: !r.earlyCheckIn }).catch(() => {});
+                      try {
+                        await reservationApi.setFlags(r._id, { earlyCheckIn: !r.earlyCheckIn });
+                      } catch (err) {
+                        return reportError(err);
+                      }
                       setViewReservation({ ...r, earlyCheckIn: !r.earlyCheckIn });
                       load(page, limit);
                     }}
@@ -519,7 +553,11 @@ const ReservationList = () => {
                   </button>
                   <button
                     onClick={async () => {
-                      await reservationApi.setFlags(r._id, { lateCheckOut: !r.lateCheckOut }).catch(() => {});
+                      try {
+                        await reservationApi.setFlags(r._id, { lateCheckOut: !r.lateCheckOut });
+                      } catch (err) {
+                        return reportError(err);
+                      }
                       setViewReservation({ ...r, lateCheckOut: !r.lateCheckOut });
                       load(page, limit);
                     }}
@@ -540,7 +578,7 @@ const ReservationList = () => {
 
       {/* Edit modal */}
       {editReservation && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+        <div className="t-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50">
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto scrollbar-hide">
             <div className="flex justify-between items-center mb-2">
               <h3 className="text-lg font-semibold text-gray-800 dark:text-white">Edit Reservation</h3>
@@ -566,7 +604,7 @@ const ReservationList = () => {
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Room Type</label>
                   <select className={inputCls} value={editForm.roomType} onChange={e => setEditForm(f => ({ ...f, roomType: e.target.value }))} required>
                     {editRoomTypes.map(rt => (
-                      <option key={rt._id} value={rt._id}>{rt.name} (${rt.price}/night)</option>
+                      <option key={rt._id} value={rt._id}>{rt.name} ({money(rt.price)}/night)</option>
                     ))}
                   </select>
                 </div>
@@ -615,7 +653,7 @@ const ReservationList = () => {
 
       {/* Extend modal */}
       {extendReservation && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+        <div className="t-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50">
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-sm p-6">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-semibold text-gray-800 dark:text-white">Extend Stay</h3>
@@ -654,12 +692,22 @@ const ReservationList = () => {
         <QRScanModal onClose={() => { setShowScanModal(false); load(page, limit); }} />
       )}
 
+      {deskMode && (
+        <QuickDeskModal
+          mode={deskMode}
+          version={deskVersion}
+          onClose={() => setDeskMode(null)}
+          onCheckIn={(r) => { setDeskMode(null); openCheckIn(r); }}
+          onCheckOut={handleCheckOut}
+        />
+      )}
+
       {/* Check-in room picker modal */}
       {checkInTarget && (() => {
         const guest = typeof checkInTarget.customerId === 'object' ? checkInTarget.customerId as Guest : null;
         const rt    = typeof checkInTarget.roomType === 'object'   ? checkInTarget.roomType   as RoomDetail : null;
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="t-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-sm flex flex-col">
               <div className="flex items-center justify-between px-6 py-4 border-b dark:border-gray-700">
                 <div>

@@ -161,7 +161,7 @@ export const recordPayment = async (req, res) => {
     if (invoice.status === 'void')  return res.status(400).json({ message: 'Cannot record payment on a voided invoice' });
 
     const payAmt = Math.min(+Number(amount).toFixed(2), +invoice.balance.toFixed(2));
-    if (payAmt <= 0) return res.status(400).json({ message: 'Payment amount must be greater than 0' });
+    if (!(payAmt > 0)) return res.status(400).json({ message: 'Payment amount must be greater than 0' });
 
     const [payment] = await db.insert(invoicePayments).values({
       invoiceId: id,
@@ -237,7 +237,7 @@ async function buildPDFBuffer(invoice, settings) {
     doc.on('end',  () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
-    const sym  = settings.currencySymbol ?? 'RM';
+    const sym  = settings.currencySymbol ?? '$';
     const fmt  = (n) => `${sym}${Number(n).toLocaleString('en-MY', { minimumFractionDigits: 2 })}`;
     const line = (y) => doc.moveTo(50, y).lineTo(545, y).stroke('#e5e7eb');
     const W    = 495;

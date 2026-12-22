@@ -40,6 +40,7 @@ export const createGuestSchema = z.object({
 export const createReservationSchema = z.object({
   customerId:     z.string().min(1, 'Guest ID is required'),
   roomType:       z.string().min(1, 'Room type is required'),
+  roomId:         z.string().uuid('Invalid room').optional(),
   arrivalDate:    z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid arrival date'),
   departureDate:  z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid departure date'),
   numAdults:      z.coerce.number().int().min(1, 'At least 1 adult required'),

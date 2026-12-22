@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BedDouble, DollarSign, LogIn, LogOut } from 'lucide-react';
 import { dashboardApi } from '../../services/api';
 import { RevenueChart } from './RevenueChart';
@@ -6,6 +6,7 @@ import { RoomStatusGrid } from './RoomStatusGrid';
 import { RecentReservations } from './RecentReservations';
 import { UpcomingCheckins } from './UpcomingCheckins';
 import { StatCard } from './StatCard';
+import { reportError } from '../../lib/toast';
 
 const Overview = () => {
   const [occupancy, setOccupancy] = useState<{ rate: number } | null>(null);
@@ -14,10 +15,10 @@ const Overview = () => {
   const [departures, setDepartures] = useState<number | null>(null);
 
   useEffect(() => {
-    dashboardApi.getOccupancy().then(setOccupancy).catch(() => {});
-    dashboardApi.getDailyRevenue().then(r => setRevenue(r.revenue)).catch(() => {});
-    dashboardApi.getArrivals().then(r => setArrivals(r.count)).catch(() => {});
-    dashboardApi.getDepartures().then(r => setDepartures(r.count)).catch(() => {});
+    dashboardApi.getOccupancy().then(setOccupancy).catch(reportError);
+    dashboardApi.getDailyRevenue().then(r => setRevenue(r.revenue)).catch(reportError);
+    dashboardApi.getArrivals().then(r => setArrivals(r.count)).catch(reportError);
+    dashboardApi.getDepartures().then(r => setDepartures(r.count)).catch(reportError);
   }, []);
 
   const stats = [

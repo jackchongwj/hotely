@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import { XIcon, CameraIcon, UsbIcon, CheckCircleIcon, AlertCircleIcon, LogInIcon } from 'lucide-react';
 import { reservationApi, Reservation, Guest, RoomDetail, Room } from '../../services/api';
@@ -177,7 +177,7 @@ const QRScanModal = ({ onClose }: Props) => {
     : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+    <div className="t-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl w-full max-w-md flex flex-col overflow-hidden">
 
         {/* Header */}
@@ -242,7 +242,6 @@ const QRScanModal = ({ onClose }: Props) => {
                 ref={hidRef}
                 className="opacity-0 absolute w-0 h-0"
                 onKeyDown={e => { if (e.key === 'Enter' && e.currentTarget.value) { handleScan(e.currentTarget.value); e.currentTarget.value = ''; } }}
-                onChange={() => {}} // controlled just to suppress warning
                 autoFocus
               />
             </div>

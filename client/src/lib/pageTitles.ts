@@ -1,0 +1,23 @@
+// One list for the header and the browser tab, so they cannot drift apart.
+export const PAGE_TITLES: Record<string, string> = {
+  '/dashboard':           'Dashboard',
+  '/booking/reservations':'Reservation List',
+  '/booking/new':         'New Booking',
+  '/booking/walk-in':     'Walk-In Check-In',
+  '/rooms/availability':  'Room Availability',
+  '/rooms/matrix':        'Room Assignment',
+  '/rooms/management':    'Room Management',
+  '/rooms/housekeeping':  'Housekeeping & Maintenance',
+  '/rooms/inventory':     'Inventory',
+  '/rooms/types':         'Room Types',
+  '/guests/check-in-out': 'Check-In / Out',
+  '/guests/management':   'Guest Management',
+  '/finance/billing':     'Billing & Invoicing',
+  '/finance/reports':     'Reports & Analytics',
+  '/staff/announcements': 'Announcements',
+  '/staff/shifts':        'Shift Schedule',
+  '/staff/approvals':     'Approvals',
+  '/staff/activity-log':  'Activity Log',
+  '/settings/users':      'User Management',
+  '/settings/hotel':      'Hotel Settings',
+};

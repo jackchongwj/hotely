@@ -134,6 +134,14 @@ export function reservationTotal(r: Reservation): number {
   return r.daysOfStay * price;
 }
 
+// Staff changes to money, deletions and reservations wait for an administrator (HTTP 202).
+export class PendingApprovalError extends Error {
+  constructor(message = 'Sent for administrator approval') {
+    super(message);
+    this.name = 'PendingApprovalError';
+  }
+}
+
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     credentials: 'include',
@@ -142,9 +150,11 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.message || `Request failed: ${res.status}`);
+    throw new Error(body.message || body.error?.message || body.error || `Request failed: ${res.status}`);
   }
-  return res.json();
+  const body = await res.json();
+  if (res.status === 202 && body.pending) throw new PendingApprovalError(body.message);
+  return body;
 }
 
 // ─── Auth API ─────────────────────────────────────────────────────────────────
@@ -207,10 +217,11 @@ export interface CalendarRoom {
 }
 
 export const reservationApi = {
-  getAll: (page = 1, limit = 20, search = '', status = '') => {
+  getAll: (page = 1, limit = 20, search = '', status = '', sort?: { key: string; dir: 'asc' | 'desc' } | null) => {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) });
     if (search) params.set('search', search);
     if (status) params.set('status', status);
+    if (sort) { params.set('sort', sort.key); params.set('dir', sort.dir); }
     return request<{ reservations: Reservation[]; total: number; page: number; pages: number }>(
       `/api/reservation-list?${params}`
     );
@@ -218,6 +229,8 @@ export const reservationApi = {
 
   create: (data: {
     customerId: string;
+    /** Optional: reserve this specific room of the booked type. */
+    roomId?: string;
     numAdults: number;
     numChildren?: number;
     arrivalDate: string;
@@ -300,9 +313,10 @@ export const roomApi = {
 // ─── Guest API ────────────────────────────────────────────────────────────────
 
 export const guestApi = {
-  getAll: (page = 1, limit = 20, search = '') => {
+  getAll: (page = 1, limit = 20, search = '', sort?: { key: string; dir: 'asc' | 'desc' } | null) => {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) });
     if (search) params.set('search', search);
+    if (sort) { params.set('sort', sort.key); params.set('dir', sort.dir); }
     return request<{ guests: Guest[]; total: number; page: number; pages: number }>(
       `/api/guests?${params}`
     );
@@ -378,10 +392,11 @@ export const housekeepingApi = {
 // ─── Inventory API ────────────────────────────────────────────────────────────
 
 export const inventoryApi = {
-  getAll: (page = 1, limit = 20, search = '', type = '') => {
+  getAll: (page = 1, limit = 20, search = '', type = '', sort?: { key: string; dir: 'asc' | 'desc' } | null) => {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) });
     if (search) params.set('search', search);
     if (type && type !== 'all') params.set('type', type);
+    if (sort) { params.set('sort', sort.key); params.set('dir', sort.dir); }
     return request<{ inventory: InventoryItem[]; total: number; page: number; pages: number }>(
       `/api/inventory?${params}`
     );
@@ -401,7 +416,62 @@ export const inventoryApi = {
 
   delete: (id: string) =>
     request<{ message: string }>(`/api/inventory/${id}`, { method: 'DELETE' }),
+
+  recordMovement: (id: string, data: { kind: 'received' | 'used'; quantity: number; reason?: string }) =>
+    request<{ message: string; inventory: InventoryItem; movement: StockMovement }>(`/api/inventory/${id}/movement`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  getMovements: (id: string) =>
+    request<{ movements: StockMovement[] }>(`/api/inventory/${id}/movements`),
+
+  getCounts: () => request<{ counts: StockCountSummary[] }>('/api/inventory/counts'),
+
+  getCount: (id: string) => request<{ count: StockCountSummary; lines: StockCountLine[] }>(`/api/inventory/counts/${id}`),
+
+  createCount: (data: { note?: string; lines: { inventoryId: string; counted: number }[] }) =>
+    request<{ message: string; count: { _id: string } }>('/api/inventory/counts', { method: 'POST', body: JSON.stringify(data) }),
+
+  applyCount: (id: string) =>
+    request<{ message: string; adjusted: number }>(`/api/inventory/counts/${id}/apply`, { method: 'POST' }),
 };
+
+export interface StockMovement {
+  _id: string;
+  kind: 'received' | 'used' | 'adjusted' | 'count';
+  quantity: number;
+  balanceAfter: number;
+  reason: string;
+  createdAt: string;
+  by: string | null;
+}
+
+export interface StockCountSummary {
+  _id: string;
+  note: string;
+  status: 'open' | 'applied';
+  createdAt: string;
+  appliedAt?: string | null;
+  itemsCounted?: number;
+  itemsWithVariance?: number;
+  netValue?: number;
+  shortValue?: number;
+  countedBy?: string | null;
+}
+
+export interface StockCountLine {
+  _id: string;
+  inventoryId: string;
+  code: string;
+  name: string;
+  type: string;
+  expected: number;
+  counted: number;
+  unitPrice: number;
+  variance: number;
+  varianceValue: number;
+}
 
 // ─── Room Detail API (admin) ───────────────────────────────────────────────────
 
@@ -557,17 +627,54 @@ export interface ActivityLogEntry {
   description: string;
   entityType?: string;
   entityId?: string;
+  method?: string | null;
+  path?: string | null;
+  statusCode?: number | null;
+  approvalId?: string | null;
   createdAt: string;
 }
 
 export const activityApi = {
-  getAll: (page = 1, limit = 50, action = '') => {
+  getAll: (page = 1, limit = 50, filters: { entityType?: string; result?: string } = {}) => {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) });
-    if (action) params.set('action', action);
+    if (filters.entityType) params.set('entityType', filters.entityType);
+    if (filters.result) params.set('result', filters.result);
     return request<{ logs: ActivityLogEntry[]; total: number; page: number; pages: number }>(
       `/api/activity-log?${params}`
     );
   },
+};
+
+// ─── Approvals API ────────────────────────────────────────────────────────────
+
+export interface ApprovalRequest {
+  _id: string;
+  label: string;
+  summary: string;
+  method: string;
+  path: string;
+  body: Record<string, unknown>;
+  status: 'pending' | 'approved' | 'rejected' | 'failed';
+  reviewNote?: string | null;
+  resultStatus?: number | null;
+  resultMessage?: string | null;
+  createdAt: string;
+  reviewedAt?: string | null;
+  requestedBy: { _id: string; fname: string; lname: string };
+  reviewedBy: { _id: string; fname: string; lname: string } | null;
+}
+
+export const approvalApi = {
+  getAll: (status = '', page = 1, limit = 25) => {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (status) params.set('status', status);
+    return request<{ approvals: ApprovalRequest[]; total: number; page: number; pages: number }>(`/api/approvals?${params}`);
+  },
+  pendingCount: () => request<{ count: number }>('/api/approvals/pending-count'),
+  approve: (id: string) =>
+    request<{ approval: ApprovalRequest; result: { status: number; message: string | null } }>(`/api/approvals/${id}/approve`, { method: 'POST' }),
+  reject: (id: string, note: string) =>
+    request<{ approval: ApprovalRequest }>(`/api/approvals/${id}/reject`, { method: 'POST', body: JSON.stringify({ note }) }),
 };
 
 // ─── Hotel Settings API ───────────────────────────────────────────────────────
@@ -739,8 +846,9 @@ export interface TicketStats {
 }
 
 export const maintenanceApi = {
-  getAll: (params?: { status?: string; priority?: string; category?: string; roomId?: string; page?: number; limit?: number }) => {
+  getAll: (params?: { status?: string; priority?: string; category?: string; roomId?: string; page?: number; limit?: number; sort?: { key: string; dir: 'asc' | 'desc' } | null }) => {
     const q = new URLSearchParams();
+    if (params?.sort) { q.set('sort', params.sort.key); q.set('dir', params.sort.dir); }
     if (params?.status)   q.set('status',   params.status);
     if (params?.priority) q.set('priority', params.priority);
     if (params?.category) q.set('category', params.category);

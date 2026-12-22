@@ -3,6 +3,7 @@ import useEscapeKey from '../../hooks/useEscapeKey';
 import React, { useState, useEffect } from 'react';
 import { PlusIcon, TrashIcon, WrenchIcon, SparklesIcon, XIcon } from 'lucide-react';
 import { housekeepingApi, roomApi, HousekeepingTask, Room } from '../../services/api';
+import { reportError } from '../../lib/toast';
 
 const PRIORITY_COLORS: Record<string, string> = {
   High:   'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
@@ -42,7 +43,7 @@ const Housekeeping = () => {
     ]).then(([{ tasks }, { rooms }]) => {
       setTasks(tasks);
       setRooms(rooms);
-    }).catch(() => {}).finally(() => setLoading(false));
+    }).catch(reportError).finally(() => setLoading(false));
   };
 
   useEffect(() => { load(category); }, [category]);
@@ -53,7 +54,11 @@ const Housekeeping = () => {
   };
 
   const handleDelete = async (id: string) => {
-    await housekeepingApi.delete(id);
+    try {
+      await housekeepingApi.delete(id);
+    } catch (err) {
+      return reportError(err);
+    }
     load(category);
   };
 
@@ -65,7 +70,7 @@ const Housekeeping = () => {
       setShowModal(false);
       setForm({ type: '', description: '', priority: 'Medium', roomId: '', dueDate: '' });
       load(category);
-    } catch {} finally {
+    } catch (err) { reportError(err); } finally {
       setSubmitting(false);
     }
   };
@@ -136,7 +141,7 @@ const Housekeeping = () => {
                       </div>
                     );
                   })}
-                  {byStatus(col).length === 0 && <p className="text-xs text-gray-400 text-center py-6">No tasks</p>}
+                  {byStatus(col).length === 0 && <p className="text-xs text-gray-400 text-center py-6">Nothing in this column</p>}
                 </div>
               </div>
             ))}
@@ -147,7 +152,7 @@ const Housekeeping = () => {
 
       {/* Create Task / Maintenance Request Modal */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="t-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-md max-h-[90vh] flex flex-col">
             <div className="flex items-center justify-between px-6 py-4 border-b dark:border-gray-700 shrink-0">
               <h3 className="text-lg font-medium text-gray-800 dark:text-gray-200">

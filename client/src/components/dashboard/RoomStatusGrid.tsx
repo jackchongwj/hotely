@@ -1,12 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CheckCircle2, XCircle, AlertCircle, Clock } from 'lucide-react';
 import { roomApi, Room } from '../../services/api';
+import { reportError } from '../../lib/toast';
 
 export function RoomStatusGrid() {
   const [rooms, setRooms] = useState<Room[]>([]);
 
   useEffect(() => {
-    roomApi.getAll().then(({ rooms }) => setRooms(rooms)).catch(() => {});
+    roomApi.getAll().then(({ rooms }) => setRooms(rooms)).catch(reportError);
   }, []);
 
   const total = rooms.length || 1;

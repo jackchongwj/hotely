@@ -3,12 +3,16 @@ import useEscapeKey from '../../hooks/useEscapeKey';
 import React, { useState, useEffect } from 'react';
 import { PlusIcon, PencilIcon, TrashIcon } from 'lucide-react';
 import { roomDetailApi, RoomDetail } from '../../services/api';
+import { reportError } from '../../lib/toast';
+import { useCurrency } from '../../context/CurrencyContext';
+import EmptyState from '../common/EmptyState';
 
 const inputCls = 'block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 px-3 text-sm';
 const labelCls = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1';
 const EMPTY = { name: '', description: '', price: 0 };
 
 const RoomTypes = () => {
+  const { money } = useCurrency();
   const [types, setTypes] = useState<RoomDetail[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -22,7 +26,7 @@ const RoomTypes = () => {
     setLoading(true);
     roomDetailApi.getAll()
       .then(({ roomDetails }) => setTypes(roomDetails))
-      .catch(() => {})
+      .catch(reportError)
       .finally(() => setLoading(false));
   };
 
@@ -57,7 +61,11 @@ const RoomTypes = () => {
 
   const handleDelete = async (id: string) => {
     if (!(await confirmDialog('Delete this room type? Rooms using it will be unaffected but the type will no longer appear in booking forms.'))) return;
-    await roomDetailApi.delete(id).catch(() => {});
+    try {
+      await roomDetailApi.delete(id);
+    } catch (err) {
+      return reportError(err);
+    }
     load();
   };
 
@@ -78,7 +86,7 @@ const RoomTypes = () => {
           {loading ? (
             <p className="text-center text-sm text-gray-500 py-8">Loading…</p>
           ) : types.length === 0 ? (
-            <p className="text-center text-sm text-gray-500 py-8">No room types yet.</p>
+            <EmptyState message="No room types yet." sub="Add a room type to start creating rooms." />
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {types.map(t => (
@@ -91,7 +99,7 @@ const RoomTypes = () => {
                     </div>
                   </div>
                   {t.description && <p className="text-sm text-gray-500 dark:text-gray-400">{t.description}</p>}
-                  <p className="text-xl font-bold text-blue-600 dark:text-blue-400 mt-auto">${t.price}<span className="text-sm font-normal text-gray-500 dark:text-gray-400">/night</span></p>
+                  <p className="text-xl font-bold text-blue-600 dark:text-blue-400 mt-auto">{money(t.price)}<span className="text-sm font-normal text-gray-500 dark:text-gray-400">/night</span></p>
                 </div>
               ))}
             </div>
@@ -100,7 +108,7 @@ const RoomTypes = () => {
       </div>
 
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+        <div className="t-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50">
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-md p-6">
             <h3 className="text-lg font-medium text-gray-800 dark:text-gray-200 mb-4">{editing ? 'Edit Room Type' : 'Add Room Type'}</h3>
             {error && <p className="mb-4 text-sm text-red-500">{error}</p>}

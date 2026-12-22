@@ -1,8 +1,9 @@
-import { and, asc, count, eq, gt, ilike, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, ilike, lt, ne, or, sql } from 'drizzle-orm';
 import { getDb } from "../db/client.js";
 import { reservations, rooms, guests, roomDetails, housekeeping } from "../db/schema.js";
 import { nextReservationId } from "../db/sequences.js";
 import { toClient } from "../utils/serialize.js";
+import { sortClause } from "../utils/sorting.js";
 import { toDate } from "../utils/dates.js";
 import { notifyAll } from "../services/notification.service.js";
 import { logActivity } from "../services/activityLog.service.js";
@@ -27,6 +28,21 @@ const checkAvailability = async (roomTypeId, arrival, departure, excludeId = nul
   if (excludeId) conditions.push(ne(reservations.id, excludeId));
   const [{ total: booked }] = await conn.select({ total: count() }).from(reservations).where(and(...conditions));
   return { ok: booked < totalRooms, total: totalRooms, booked };
+};
+
+// A booking may name the room it wants. The room must be of the booked type and free on those dates.
+const checkRequestedRoom = async (roomId, roomType, arrival, departure, tx) => {
+  const [room] = await tx.select().from(rooms).where(and(eq(rooms.id, roomId), eq(rooms.isDeleted, false)));
+  if (!room) throw Object.assign(new Error('Room not found'), { status: 404 });
+  if (room.roomTypeId !== roomType.id) throw Object.assign(new Error(`Room ${room.roomNumber} is not a ${roomType.name} room`), { status: 422 });
+  const [{ total: clashes }] = await tx.select({ total: count() }).from(reservations).where(and(
+    eq(reservations.roomId, roomId),
+    eq(reservations.cancelled, false),
+    eq(reservations.checkedOut, false),
+    lt(reservations.arrivalDate, toDate(departure)),
+    gt(reservations.departureDate, toDate(arrival)),
+  ));
+  if (clashes > 0) throw Object.assign(new Error(`Room ${room.roomNumber} is already reserved for these dates`), { status: 409 });
 };
 
 const GUEST_SHAPE = {
@@ -75,7 +91,12 @@ export const getAllReservations = async (req, res) => {
     const status = req.query.status?.trim();
 
     const conditions = [];
-    if (search) conditions.push(ilike(reservations.reservationId, `%${search}%`));
+    if (search) conditions.push(or(
+      ilike(reservations.reservationId, `%${search}%`),
+      ilike(guests.firstName, `%${search}%`),
+      ilike(guests.lastName, `%${search}%`),
+      ilike(sql`${guests.firstName} || ' ' || ${guests.lastName}`, `%${search}%`),
+    ));
     if (status === 'Cancelled')   conditions.push(eq(reservations.cancelled, true));
     else if (status === 'Checked Out') conditions.push(eq(reservations.checkedOut, true));
     else if (status === 'Checked In')  conditions.push(eq(reservations.checkedIn, true), eq(reservations.checkedOut, false), eq(reservations.cancelled, false));
@@ -93,13 +114,23 @@ export const getAllReservations = async (req, res) => {
       ELSE 3
     END`;
 
+    // Desk order unless the user picked a column to sort by.
+    const statusRank = sql`CASE WHEN ${reservations.cancelled} THEN 3 WHEN ${reservations.checkedOut} THEN 2 WHEN ${reservations.checkedIn} THEN 1 ELSE 0 END`;
+    const sortable = {
+      reservationId: reservations.reservationId, guest: guests.lastName, roomType: roomDetails.name, room: rooms.roomNumber,
+      arrival: reservations.arrivalDate, departure: reservations.departureDate, nights: reservations.daysOfStay, status: statusRank,
+    };
+    const order = Object.hasOwn(sortable, req.query.sort)
+      ? sortClause(req.query, sortable, 'arrival', reservations.id)
+      : [sortPriority, asc(reservations.arrivalDate)];
+
     const [rows, [{ total }]] = await Promise.all([
       withJoins(db.select(RESERVATION_WITH_JOINS_COLUMNS).from(reservations))
         .where(where)
-        .orderBy(sortPriority, asc(reservations.arrivalDate))
+        .orderBy(...order)
         .offset(skip)
         .limit(limit),
-      db.select({ total: count() }).from(reservations).where(where),
+      db.select({ total: count() }).from(reservations).leftJoin(guests, eq(reservations.customerId, guests.id)).where(where),
     ]);
 
     res.status(200).json({ reservations: toClient(rows), total, page, pages: Math.ceil(total / limit) });
@@ -139,12 +170,13 @@ export const createReservation = async (req, res) => {
           err.status = 409;
           throw err;
         }
+        if (req.body.roomId) await checkRequestedRoom(req.body.roomId, roomType, req.body.arrivalDate, req.body.departureDate, tx);
         const reservationId = await nextReservationId();
         const data = buildReservationData(guest, roomType, req.body);
-        [reservation] = await tx.insert(reservations).values({ reservationId, ...data }).returning();
+        [reservation] = await tx.insert(reservations).values({ reservationId, ...data, roomId: req.body.roomId || null }).returning();
       });
     } catch (txErr) {
-      if (txErr.status === 409) return res.status(409).json({ message: txErr.message });
+      if (txErr.status) return res.status(txErr.status).json({ message: txErr.message });
       throw txErr;
     }
 
@@ -154,7 +186,7 @@ export const createReservation = async (req, res) => {
     notifyAll('new_booking', 'New Booking',
       `Reservation ${reservation.reservationId} created for ${guest.firstName} ${guest.lastName}`,
       '/booking/reservations').catch(() => {});
-    logActivity(req.user?.id, 'reservation_created', `Reservation ${reservation.reservationId} created for ${guest.firstName} ${guest.lastName}`, 'reservation', reservation.id);
+    logActivity(req, 'reservation_created', `Reservation ${reservation.reservationId} created for ${guest.firstName} ${guest.lastName}`, 'reservation', reservation.id);
     sendBookingConfirmation(guest, reservation, roomType.name).catch(() => {});
 
     res.status(201).json({ message: 'Reservation created successfully', reservation: toClient(populated) });
@@ -220,7 +252,7 @@ export const cancelReservation = async (req, res) => {
     notifyAll('cancelled', 'Reservation Cancelled',
       `Reservation ${reservation.reservationId} for ${g ? `${g.firstName} ${g.lastName}` : 'Guest'} has been cancelled`,
       '/booking/reservations').catch(() => {});
-    logActivity(req.user?.id, 'reservation_cancelled', `Reservation ${reservation.reservationId} cancelled`, 'reservation', id);
+    logActivity(req, 'reservation_cancelled', `Reservation ${reservation.reservationId} cancelled`, 'reservation', id);
     res.status(200).json({ message: "Reservation cancelled successfully" });
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -274,7 +306,7 @@ export const checkInReservation = async (req, res) => {
     notifyAll('check_in', 'Guest Checked In',
       `${g ? `${g.firstName} ${g.lastName}` : 'Guest'} (${reservation.reservationId}) checked into Room #${room?.roomNumber ?? '?'}`,
       '/guests/check-in-out').catch(() => {});
-    logActivity(req.user?.id, 'check_in', `${g ? `${g.firstName} ${g.lastName}` : 'Guest'} checked into Room #${room?.roomNumber ?? '?'} (${reservation.reservationId})`, 'reservation', id);
+    logActivity(req, 'check_in', `${g ? `${g.firstName} ${g.lastName}` : 'Guest'} checked into Room #${room?.roomNumber ?? '?'} (${reservation.reservationId})`, 'reservation', id);
     sendCheckInConfirmation(g, reservation, room?.roomNumber).catch(() => {});
 
     res.status(200).json({ message: "Checked in successfully", reservation: toClient(reservation) });
@@ -315,7 +347,7 @@ export const markNoShow = async (req, res) => {
       return res.status(400).json({ message: 'Only confirmed reservations can be marked as no-show' });
     }
     const [updated] = await db.update(reservations).set({ noShow: true, cancelled: true }).where(eq(reservations.id, id)).returning();
-    logActivity(req.user?.id, 'reservation_cancelled', `Reservation ${updated.reservationId} marked as no-show`, 'reservation', id);
+    logActivity(req, 'reservation_cancelled', `Reservation ${updated.reservationId} marked as no-show`, 'reservation', id);
     res.json({ message: 'Reservation marked as no-show', reservation: toClient(updated) });
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -363,7 +395,7 @@ export const checkOutReservation = async (req, res) => {
     notifyAll('check_out', 'Guest Checked Out',
       `${g ? `${g.firstName} ${g.lastName}` : 'Guest'} (${reservation.reservationId}) has checked out`,
       '/guests/check-in-out').catch(() => {});
-    logActivity(req.user?.id, 'check_out', `${g ? `${g.firstName} ${g.lastName}` : 'Guest'} (${reservation.reservationId}) checked out`, 'reservation', id);
+    logActivity(req, 'check_out', `${g ? `${g.firstName} ${g.lastName}` : 'Guest'} (${reservation.reservationId}) checked out`, 'reservation', id);
     sendCheckOutSummary(g, reservation).catch(() => {});
 
     res.status(200).json({ message: "Reservation checked out successfully" });

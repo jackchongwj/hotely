@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { AlertTriangleIcon } from 'lucide-react';
 import { getConfirmState, subscribeConfirm, resolveConfirm } from '../../lib/confirm';
 import useEscapeKey from '../../hooks/useEscapeKey';
@@ -15,7 +15,7 @@ const ConfirmDialog = () => {
   if (!state.isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4">
+    <div className="t-overlay fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4">
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-sm p-6 space-y-4">
         <div className="flex items-start gap-3">
           {state.danger && (

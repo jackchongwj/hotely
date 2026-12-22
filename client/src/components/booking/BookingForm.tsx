@@ -1,7 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { UsersIcon, BedIcon, CheckIcon } from 'lucide-react';
 import { guestApi, roomApi, reservationApi, Guest, RoomDetail } from '../../services/api';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { reportError } from '../../lib/toast';
+import { useCurrency } from '../../context/CurrencyContext';
+import IdDocumentPicker, { attachIdDocument } from '../common/IdDocumentPicker';
 
 const CHANNELS = ['Walk-in', 'Phone', 'Online', 'Travel Agent'];
 
@@ -9,21 +12,28 @@ const inputCls = 'block w-full border border-gray-300 dark:border-gray-600 dark:
 const labelCls = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1';
 
 const BookingForm = () => {
+  const { money } = useCurrency();
   const navigate = useNavigate();
+  // "Book now" on Room Availability links here with the chosen room and its type.
+  const [params] = useSearchParams();
+  const [reservedRoom, setReservedRoom] = useState<{ id: string; number: string } | null>(
+    params.get('room') ? { id: params.get('room')!, number: params.get('roomNumber') ?? '' } : null,
+  );
   const [step, setStep] = useState(1);
   const [guests, setGuests] = useState<Guest[]>([]);
   const [roomTypes, setRoomTypes] = useState<RoomDetail[]>([]);
   const [guestSearch, setGuestSearch] = useState('');
   const [selectedGuest, setSelectedGuest] = useState<Guest | null>(null);
   const [creating, setCreating] = useState(false);
+  const [idFile, setIdFile] = useState<File | null>(null);
   const [newGuest, setNewGuest] = useState({ firstName: '', lastName: '', email: '', phone: '', identification: '', dateOfBirth: '', nationality: '', address: '' });
-  const [booking, setBooking] = useState({ arrivalDate: '', departureDate: '', numAdults: 1, numChildren: 0, roomTypeId: '', bookingChannel: 'Walk-in' });
+  const [booking, setBooking] = useState({ arrivalDate: '', departureDate: '', numAdults: 1, numChildren: 0, roomTypeId: params.get('roomType') ?? '', bookingChannel: 'Walk-in' });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    guestApi.getAll(1, 500).then(({ guests }) => setGuests(guests)).catch(() => {});
-    roomApi.getTypes().then(({ roomDetails }) => setRoomTypes(roomDetails)).catch(() => {});
+    guestApi.getAll(1, 500).then(({ guests }) => setGuests(guests)).catch(reportError);
+    roomApi.getTypes().then(({ roomDetails }) => setRoomTypes(roomDetails)).catch(reportError);
   }, []);
 
   const filteredGuests = guestSearch.trim()
@@ -39,7 +49,8 @@ const BookingForm = () => {
   const handleCreateGuest = async () => {
     setError('');
     try {
-      const { guest } = await guestApi.create(newGuest as any);
+      const created = await guestApi.create(newGuest as any);
+      const guest = await attachIdDocument(created.guest, idFile);
       setSelectedGuest(guest);
       setCreating(false);
       setStep(2);
@@ -64,6 +75,7 @@ const BookingForm = () => {
         departureDate: booking.departureDate,
         daysOfStay,
         roomType: booking.roomTypeId,
+        roomId: reservedRoom?.id,
         bookingChannel: booking.bookingChannel,
       });
       navigate('/booking/reservations');
@@ -141,6 +153,7 @@ const BookingForm = () => {
                       </div>
                     ))}
                   </div>
+                  <IdDocumentPicker file={idFile} onChange={setIdFile} />
                   <div className="flex space-x-3">
                     <button onClick={() => setCreating(false)} className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm text-gray-700 dark:text-gray-300">Cancel</button>
                     <button onClick={handleCreateGuest} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-sm font-medium">Create & Continue</button>
@@ -181,12 +194,18 @@ const BookingForm = () => {
                 </div>
               </div>
 
+              {reservedRoom && (
+                <div className="flex items-center justify-between gap-3 px-3 py-2 rounded-md bg-blue-50 dark:bg-blue-900/20 text-sm text-blue-800 dark:text-blue-200">
+                  <span>Reserving <strong>Room {reservedRoom.number}</strong>{selectedType ? ` (${selectedType.name})` : ''} for this booking.</span>
+                  <button type="button" onClick={() => setReservedRoom(null)} className="text-xs underline">Any room of the type</button>
+                </div>
+              )}
               <h4 className="font-medium text-gray-700 dark:text-gray-300 mt-4">Room Type</h4>
               <div className="space-y-3">
                 {roomTypes.map(rt => (
                   <div
                     key={rt._id}
-                    onClick={() => setBooking(b => ({ ...b, roomTypeId: rt._id }))}
+                    onClick={() => { setBooking(b => ({ ...b, roomTypeId: rt._id })); if (rt._id !== booking.roomTypeId) setReservedRoom(null); }}
                     className={`border rounded-md p-4 cursor-pointer transition-colors ${booking.roomTypeId === rt._id ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'border-gray-200 dark:border-gray-600 hover:border-blue-300'}`}
                   >
                     <div className="flex justify-between items-center">
@@ -195,7 +214,7 @@ const BookingForm = () => {
                         {rt.description && <p className="text-sm text-gray-600 dark:text-gray-400">{rt.description}</p>}
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="text-lg font-bold text-gray-800 dark:text-gray-200">${rt.price}</span>
+                        <span className="text-lg font-bold text-gray-800 dark:text-gray-200">{money(rt.price)}</span>
                         <span className="text-gray-500 text-sm">/night</span>
                         {booking.roomTypeId === rt._id && <CheckIcon className="h-5 w-5 text-blue-500" />}
                       </div>
@@ -243,7 +262,7 @@ const BookingForm = () => {
                 <div className="border-t dark:border-gray-600 pt-2 mt-2 flex justify-between">
                   <span className="font-medium text-gray-800 dark:text-white">Estimated Total</span>
                   <span className="font-bold text-gray-900 dark:text-white">
-                    {selectedType ? `$${(daysOfStay * selectedType.price).toLocaleString()}` : '—'}
+                    {selectedType ? money(daysOfStay * selectedType.price) : '—'}
                   </span>
                 </div>
               </div>

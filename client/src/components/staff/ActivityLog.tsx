@@ -1,9 +1,10 @@
 import EmptyState from '../common/EmptyState';
 import { SkeletonActivityRows } from '../common/Skeleton';
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { RefreshCwIcon, FilterIcon } from 'lucide-react';
 import { activityApi, ActivityLogEntry } from '../../services/api';
 import Pagination from '../common/Pagination';
+import { reportError } from '../../lib/toast';
 
 const ACTION_COLORS: Record<string, string> = {
   reservation_created:  'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300',
@@ -19,7 +20,20 @@ const ACTION_LABELS: Record<string, string> = {
   check_out:            'Check-Out',
 };
 
-const ACTION_OPTIONS = Object.entries(ACTION_LABELS);
+const ENTITY_OPTIONS = ['reservation', 'guest', 'room', 'room type', 'invoice', 'folio', 'housekeeping', 'inventory', 'maintenance', 'announcement', 'shift', 'user', 'settings', 'approval', 'auth', 'export'];
+const RESULT_OPTIONS: [string, string][] = [['', 'Any result'], ['held', 'Held for approval'], ['failed', 'Failed']];
+
+// "guests.delete" -> "Guests · delete"
+const actionLabel = (action: string) =>
+  ACTION_LABELS[action] ?? action.replace(/^./, c => c.toUpperCase()).replace('.', ' · ').replace(/[-_]/g, ' ');
+
+const resultBadge = (log: ActivityLogEntry) => {
+  const code = log.statusCode;
+  if (log.approvalId && code === 202) return { text: 'Held for approval', style: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' };
+  if (log.approvalId && code && code < 400) return { text: 'Approved', style: 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300' };
+  if (code && code >= 400) return { text: `Failed (${code})`, style: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300' };
+  return null;
+};
 
 const timeAgo = (iso: string) => {
   const diff = Date.now() - new Date(iso).getTime();
@@ -36,28 +50,26 @@ const ActivityLog = () => {
   const [total, setTotal] = useState(0);
   const [pages, setPages] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [actionFilter, setActionFilter] = useState('');
+  const [entityFilter, setEntityFilter] = useState('');
+  const [resultFilter, setResultFilter] = useState('');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(50);
 
-  const load = (p: number, l: number, action: string) => {
+  const load = (p: number, l: number, entityType: string, result: string) => {
     setLoading(true);
-    activityApi.getAll(p, l, action)
+    activityApi.getAll(p, l, { entityType, result })
       .then(({ logs, total, pages }) => {
         setLogs(logs);
         setTotal(total);
         setPages(pages);
       })
-      .catch(() => {})
+      .catch(reportError)
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { load(page, limit, actionFilter); }, [page, limit, actionFilter]);
+  useEffect(() => { load(page, limit, entityFilter, resultFilter); }, [page, limit, entityFilter, resultFilter]);
 
-  const handleFilterChange = (action: string) => {
-    setActionFilter(action);
-    setPage(1);
-  };
+  const changeFilter = (set: (v: string) => void) => (value: string) => { set(value); setPage(1); };
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
@@ -71,17 +83,24 @@ const ActivityLog = () => {
             <div className="relative">
               <FilterIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <select
+                aria-label="Filter by record type"
                 className="pl-8 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md py-1.5 text-sm"
-                value={actionFilter}
-                onChange={e => handleFilterChange(e.target.value)}
+                value={entityFilter}
+                onChange={e => changeFilter(setEntityFilter)(e.target.value)}
               >
-                <option value="">All actions</option>
-                {ACTION_OPTIONS.map(([key, label]) => (
-                  <option key={key} value={key}>{label}</option>
-                ))}
+                <option value="">All records</option>
+                {ENTITY_OPTIONS.map(o => <option key={o} value={o}>{o.replace(/^./, c => c.toUpperCase())}</option>)}
               </select>
             </div>
-            <button onClick={() => load(page, limit, actionFilter)}
+            <select
+              aria-label="Filter by result"
+              className="border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md py-1.5 px-2 text-sm"
+              value={resultFilter}
+              onChange={e => changeFilter(setResultFilter)(e.target.value)}
+            >
+              {RESULT_OPTIONS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </select>
+            <button onClick={() => load(page, limit, entityFilter, resultFilter)}
               className="p-1.5 border border-gray-300 dark:border-gray-600 rounded-md text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700">
               <RefreshCwIcon className="w-4 h-4" />
             </button>
@@ -91,7 +110,7 @@ const ActivityLog = () => {
         {loading ? (
           <SkeletonActivityRows n={8} />
         ) : logs.length === 0 ? (
-          <EmptyState message="No activity recorded yet." sub="Actions like check-ins and bookings will appear here." />
+          <EmptyState message="No activity recorded yet." sub="Every change, export and sign-in attempt will appear here." />
         ) : (
           <div className="divide-y divide-gray-100 dark:divide-gray-700">
             {logs.map(log => {
@@ -106,10 +125,12 @@ const ActivityLog = () => {
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-sm font-medium text-gray-800 dark:text-white">{userName}</span>
                       <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${ACTION_COLORS[log.action] ?? 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'}`}>
-                        {ACTION_LABELS[log.action] ?? log.action}
+                        {actionLabel(log.action)}
                       </span>
+                      {(() => { const b = resultBadge(log); return b && <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${b.style}`}>{b.text}</span>; })()}
                     </div>
                     <p className="text-sm text-gray-600 dark:text-gray-400 mt-0.5">{log.description}</p>
+                    {log.method && <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5 font-mono truncate">{log.method} {log.path}</p>}
                   </div>
                   <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0 pt-1">{timeAgo(log.createdAt)}</span>
                 </div>

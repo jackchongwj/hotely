@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, gt, ne, sql } from 'drizzle-orm';
 import { getDb } from './db/client.js';
-import { users, messages, notifications } from './db/schema.js';
+import { users, messages, notifications, chatReads } from './db/schema.js';
 import { toClient } from './utils/serialize.js';
 
 const db = getDb();
@@ -57,6 +57,39 @@ export const initSocket = (io) => {
 
     // ── Chat ──────────────────────────────────────────────────────────────────
 
+    const canUse = (channel) =>
+      channel === 'all' || (typeof channel === 'string' && channel.startsWith('dm_') && channel.replace('dm_', '').split('_').includes(_id));
+
+    // Unread per conversation: messages from other people newer than the last time this person read it
+    // (or, for a conversation never opened, newer than their account).
+    try {
+      const [me] = await db.select({ createdAt: users.createdAt }).from(users).where(eq(users.id, _id));
+      const since = (me?.createdAt ?? new Date(0)).toISOString();
+      const unread = await db.select({ channel: messages.channel, n: sql`count(*)::int` })
+        .from(messages)
+        .leftJoin(chatReads, and(eq(chatReads.userId, _id), eq(chatReads.channel, messages.channel)))
+        .where(and(
+          ne(messages.fromId, _id),
+          sql`(${messages.channel} = 'all' or ${messages.channel} like ${`%${_id}%`})`,
+          gt(messages.createdAt, sql`coalesce(${chatReads.lastReadAt}, ${since}::timestamptz)`),
+        ))
+        .groupBy(messages.channel);
+      socket.emit('chat:unread', { counts: Object.fromEntries(unread.map((r) => [r.channel, r.n])) });
+    } catch (err) {
+      console.error('Could not load unread chat counts:', err.message);
+      socket.emit('chat:unread', { counts: {} });
+    }
+
+    socket.on('chat:read', async ({ channel } = {}) => {
+      if (!canUse(channel)) return;
+      try {
+        await db.insert(chatReads).values({ userId: _id, channel, lastReadAt: new Date() })
+          .onConflictDoUpdate({ target: [chatReads.userId, chatReads.channel], set: { lastReadAt: new Date() } });
+      } catch (err) {
+        console.error('Could not save chat read state:', err.message);
+      }
+    });
+
     socket.on('chat:join', ({ channel }) => {
       if (channel === 'all') return;
       if (channel.startsWith('dm_')) {
@@ -75,7 +108,10 @@ export const initSocket = (io) => {
       }
       const [msg] = await db.insert(messages).values({ fromId: _id, channel, content: content.trim() }).returning();
       const populated = { ...msg, from: { _id, fname, lname } };
-      io.to(channel).emit('chat:message', toClient(populated));
+      // A DM also goes to each participant's personal room, so the other person is told
+      // about it even before they have opened the conversation.
+      const rooms = channel === 'all' ? [channel] : [channel, ...channel.replace('dm_', '').split('_')];
+      io.to(rooms).emit('chat:message', toClient(populated));
     });
 
     socket.on('chat:history', async ({ channel }) => {

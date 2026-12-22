@@ -1,9 +1,10 @@
 import { alias } from 'drizzle-orm/pg-core';
-import { and, count, desc, eq, inArray } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { nextTicketNumber } from '../db/sequences.js';
 import { maintenanceTickets, rooms, users } from '../db/schema.js';
 import { toClient } from '../utils/serialize.js';
+import { sortClause } from '../utils/sorting.js';
 import { errorHandler } from '../helpers/error.handler.js';
 
 const db = getDb();
@@ -45,11 +46,19 @@ export const getAllTickets = async (req, res) => {
     const where = conditions.length ? and(...conditions) : undefined;
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
+    const rank = (column, order) => sql`CASE ${column} ${sql.join(order.map((v, i) => sql`WHEN ${v} THEN ${i}`), sql` `)} ELSE ${order.length} END`;
+    const sortable = {
+      ticketNumber: maintenanceTickets.ticketNumber, title: maintenanceTickets.title, room: rooms.roomNumber, category: maintenanceTickets.category,
+      priority: rank(maintenanceTickets.priority, ['low', 'medium', 'high', 'urgent']), status: rank(maintenanceTickets.status, ['open', 'in_progress', 'resolved', 'closed']),
+      created: maintenanceTickets.createdAt,
+    };
+    const order = sortClause(req.query, sortable, 'created', maintenanceTickets.id);
+    if (!Object.hasOwn(sortable, req.query.sort)) order[0] = desc(maintenanceTickets.createdAt);
     const [[{ total }], tickets] = await Promise.all([
       db.select({ total: count() }).from(maintenanceTickets).where(where),
       withJoins(db.select(TICKET_WITH_JOINS_COLUMNS).from(maintenanceTickets))
         .where(where)
-        .orderBy(desc(maintenanceTickets.createdAt))
+        .orderBy(...order)
         .offset(skip)
         .limit(parseInt(limit)),
     ]);

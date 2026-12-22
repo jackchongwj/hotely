@@ -1,4 +1,4 @@
-import { and, count, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq, gte, isNotNull } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { activityLogs, users } from '../db/schema.js';
 import { toClient } from '../utils/serialize.js';
@@ -18,11 +18,14 @@ export const getActivityLogs = async (req, res) => {
     const page  = Math.max(1, parseInt(req.query.page)  || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 50));
     const skip  = (page - 1) * limit;
-    const { action, userId } = req.query;
+    const { action, userId, entityType, result } = req.query;
 
     const conditions = [];
     if (action) conditions.push(eq(activityLogs.action, action));
     if (userId) conditions.push(eq(activityLogs.userId, userId));
+    if (entityType) conditions.push(eq(activityLogs.entityType, entityType));
+    if (result === 'failed') conditions.push(gte(activityLogs.statusCode, 400));
+    if (result === 'held') conditions.push(eq(activityLogs.statusCode, 202), isNotNull(activityLogs.approvalId));
     const where = conditions.length ? and(...conditions) : undefined;
 
     const columns = {
@@ -32,6 +35,10 @@ export const getActivityLogs = async (req, res) => {
       description: activityLogs.description,
       entityType: activityLogs.entityType,
       entityId: activityLogs.entityId,
+      method: activityLogs.method,
+      path: activityLogs.path,
+      statusCode: activityLogs.statusCode,
+      approvalId: activityLogs.approvalId,
       createdAt: activityLogs.createdAt,
       userFname: users.fname,
       userLname: users.lname,

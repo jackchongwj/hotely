@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { hotelSettingsApi, HotelSettings as HotelSettingsType } from '../../services/api';
 import { CheckCircleIcon } from 'lucide-react';
-import { toastSuccess, toastError } from '../../lib/toast';
+import { toastSuccess, toastError, reportError } from '../../lib/toast';
 
 const inputCls = 'block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 px-3 text-sm focus:ring-blue-500 focus:border-blue-500';
 const labelCls = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1';
@@ -34,7 +34,7 @@ const HotelSettings = () => {
   useEffect(() => {
     hotelSettingsApi.get()
       .then(({ settings }) => setForm({ ...DEFAULTS, ...settings }))
-      .catch(() => {})
+      .catch(reportError)
       .finally(() => setLoading(false));
   }, []);
 

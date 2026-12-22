@@ -182,7 +182,7 @@ export const sendCheckOutSummary = async (guest, reservation) => {
   if (!guest?.email) return;
   const hotel  = await getHotel();
   const nights = reservation.daysOfStay ?? 1;
-  const symbol = hotel.currencySymbol ?? 'RM';
+  const symbol = hotel.currencySymbol ?? '$';
   const total  = reservation.totalPrice ? `${symbol}${Number(reservation.totalPrice).toFixed(2)}` : '—';
 
   await send({
@@ -215,7 +215,7 @@ export const sendCheckOutSummary = async (guest, reservation) => {
 export const sendInvoiceEmail = async (guest, invoice, pdfBuffer) => {
   if (!guest?.email) return;
   const hotel  = await getHotel();
-  const symbol = hotel.currencySymbol ?? 'RM';
+  const symbol = hotel.currencySymbol ?? '$';
   const fmt    = (n) => `${symbol}${Number(n).toFixed(2)}`;
   const res    = typeof invoice.reservationId === 'object' ? invoice.reservationId : null;
 
@@ -262,7 +262,7 @@ export const sendInvoiceEmail = async (guest, invoice, pdfBuffer) => {
 export const sendPaymentReceiptEmail = async (guest, invoice, payment) => {
   if (!guest?.email) return;
   const hotel  = await getHotel();
-  const symbol = hotel.currencySymbol ?? 'RM';
+  const symbol = hotel.currencySymbol ?? '$';
   const fmt    = (n) => `${symbol}${Number(n).toFixed(2)}`;
   const methodLabel = {
     cash: 'Cash', card: 'Debit / Credit Card', ewallet: 'E-Wallet',

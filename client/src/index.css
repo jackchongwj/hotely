@@ -12,3 +12,18 @@
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
 }
+/* Motion — transitions.dev modal and dropdown, as enter animations because
+   these surfaces mount and unmount. Reduced-motion users get none. */
+:root {
+  --motion-open-dur: 250ms;
+  --motion-scale: 0.96;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes t-fade-in  { from { opacity: 0; } to { opacity: 1; } }
+@keyframes t-scale-in { from { opacity: 0; transform: scale(var(--motion-scale)); } to { opacity: 1; transform: scale(1); } }
+.t-overlay { animation: t-fade-in var(--motion-open-dur) var(--motion-ease); }
+.t-overlay > * { animation: t-scale-in var(--motion-open-dur) var(--motion-ease); }
+.t-dropdown-in { transform-origin: top right; animation: t-scale-in var(--motion-open-dur) var(--motion-ease); --motion-scale: 0.97; }
+@media (prefers-reduced-motion: reduce) {
+  .t-overlay, .t-overlay > *, .t-dropdown-in { animation: none; }
+}

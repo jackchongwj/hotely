@@ -5,6 +5,7 @@ import Sidebar from './Sidebar';
 import Header from './Header';
 import { ThemeProvider } from '../context/ThemeContext';
 import { SocketProvider } from '../../context/SocketContext';
+import { CurrencyProvider } from '../../context/CurrencyContext';
 import ChatWidget from '../chat/ChatWidget';
 import ConfirmDialog from '../common/ConfirmDialog';
 
@@ -19,6 +20,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
   return (
     <ThemeProvider>
       <SocketProvider>
+        <CurrencyProvider>
         <div className="flex h-screen bg-gray-100 dark:bg-gray-900">
           <Sidebar
             mobileOpen={mobileSidebarOpen}
@@ -41,6 +43,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
             error:   { iconTheme: { primary: '#ef4444', secondary: '#fff' } },
           }}
         />
+        </CurrencyProvider>
       </SocketProvider>
     </ThemeProvider>
   );

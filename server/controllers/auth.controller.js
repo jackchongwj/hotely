@@ -1,10 +1,10 @@
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
-import { and, eq, gt } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { users, refreshTokens } from "../db/schema.js";
 import { ErrorHandler, errorHandler } from '../helpers/error.handler.js';
-import { setTokenCookies, generateTokens } from "../services/auth.service.js";
+import { setTokenCookies, generateTokens, validateAndRefreshToken, setAccessTokenCookie } from "../services/auth.service.js";
 import { toClient } from "../utils/serialize.js";
 
 const db = getDb();
@@ -57,6 +57,7 @@ export const login = async (req, res) => {
   try {
     const { email, password } = req.body;
     const [user] = await db.select().from(users).where(eq(users.email, email));
+    req.auditUserId = user?.id;
 
     if (!user) {
       // Generic message — don't reveal whether the email exists
@@ -109,6 +110,8 @@ export const logout = async (req, res) => {
     const { refreshToken } = req.cookies || req.body;
 
     if (refreshToken) {
+      const [session] = await db.select().from(refreshTokens).where(eq(refreshTokens.token, refreshToken));
+      req.auditUserId = session?.userId;
       // Set the refresh token to be expired in the database
       await db.update(refreshTokens).set({ expires: new Date(0) }).where(eq(refreshTokens.token, refreshToken));
     }
@@ -185,31 +188,12 @@ export const validateTokens = async (req, res) => {
 
   if (refreshToken) {
     try {
-      // NOTE: this branch never joined to `users` in the original code either
-      // (missing .populate('user')) — refreshTokenDoc.user was a bare
-      // ObjectId, so the JWT below always signed {id: undefined, email:
-      // undefined} and the returned "user" was just that raw id. Ported
-      // as-is: only the refresh_tokens row is fetched, no join to users.
-      const [refreshTokenDoc] = await db.select().from(refreshTokens).where(
-        and(eq(refreshTokens.token, refreshToken), gt(refreshTokens.expires, new Date()))
-      );
+      const isProduction = process.env.NODE_ENV === 'production';
+      const { newAccessToken, user: { id } } = await validateAndRefreshToken(refreshToken, isProduction);
+      setAccessTokenCookie(res, newAccessToken, isProduction);
+      const [user] = await db.select().from(users).where(eq(users.id, id));
 
-      if (!refreshTokenDoc) {
-        return res.status(401).json({ valid: false, message: "Invalid refresh token" });
-      }
-
-      const newAccessToken = jwt.sign({
-        id: refreshTokenDoc.userId?.id,
-        email: refreshTokenDoc.userId?.email
-      }, process.env.JWT_SECRET, { expiresIn: "30m" });
-
-      res.cookie('accessToken', newAccessToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'strict'
-      });
-
-      return res.status(200).json({ valid: true, user: toClient(refreshTokenDoc.userId) });
+      return res.status(200).json({ valid: true, user: toClient({ id: user.id, fname: user.fname, lname: user.lname, email: user.email, role: user.role }) });
 
     } catch (error) {
       res.clearCookie('accessToken');

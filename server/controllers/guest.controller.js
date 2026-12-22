@@ -5,11 +5,16 @@ import { and, asc, count, desc, eq, ilike, inArray, or } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { guests, guestDocuments, reservations, roomDetails, rooms } from '../db/schema.js';
 import { toClient } from '../utils/serialize.js';
+import { sortClause } from '../utils/sorting.js';
 import { nextCustomerId } from '../db/sequences.js';
 import { toDate } from '../utils/dates.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const db = getDb();
+
+const GUEST_SORT = {
+  customerId: guests.customerId, name: guests.lastName, email: guests.email, phone: guests.phone, country: guests.nationality,
+};
 
 // Guest documents live in a child table. Every guest-shaped response re-attaches
 // them with a second query rather than a join, to keep the pagination/count
@@ -44,7 +49,11 @@ export const getAllGuests = async (req, res) => {
     const where = and(...conditions);
 
     const [rows, [{ total }]] = await Promise.all([
-      db.select().from(guests).where(where).orderBy(asc(guests.lastName), asc(guests.firstName)).offset(skip).limit(limit),
+      db.select().from(guests).where(where)
+        .orderBy(...(Object.hasOwn(GUEST_SORT, req.query.sort)
+          ? sortClause(req.query, GUEST_SORT, 'name', guests.id)
+          : [asc(guests.lastName), asc(guests.firstName)]))
+        .offset(skip).limit(limit),
       db.select({ total: count() }).from(guests).where(where),
     ]);
 

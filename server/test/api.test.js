@@ -2,16 +2,12 @@
 // development database) and remove what they create.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import dotenv from 'dotenv';
 import jwt from 'jsonwebtoken';
 import { eq, inArray, like } from 'drizzle-orm';
+import { root, startServer, stopServer, forgetAnonymousLogs } from './server.js';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
-dotenv.config({ path: `${root}.env` });
 
 const { getDb, closeDb } = await import('../db/client.js');
 const { users, maintenanceTickets } = await import('../db/schema.js');
@@ -22,6 +18,7 @@ const uploadName = 'test-document.pdf';
 const uploadPath = `${root}uploads/${uploadName}`;
 const newEmail = 'register-test@example.com';
 const title = 'api-test ticket';
+const startedAt = new Date();
 let server;
 let admin;
 let staff;
@@ -38,22 +35,6 @@ const post = (path, body, user) =>
 
 const account = { fname: 'Test', lname: 'Account', email: newEmail, password: 'Password@123' };
 
-const startServer = async (port) => {
-  const child = spawn('node', ['index.js'], { cwd: root, env: { ...process.env, PORT: String(port) } });
-  child.stderr.resume();
-  await new Promise((resolve, reject) => {
-    child.on('exit', (code) => reject(new Error(`server exited with ${code}`)));
-    child.stdout.on('data', (chunk) => String(chunk).includes('Server started') && resolve());
-  });
-  return child;
-};
-
-const stopServer = async (child) => {
-  if (child.exitCode !== null) return;
-  child.kill();
-  await once(child, 'exit');
-};
-
 before(async () => {
   const all = await getDb().select().from(users);
   admin = all.find((u) => u.role === 'Administrator');
@@ -69,6 +50,7 @@ after(async () => {
   rmSync(uploadPath, { force: true });
   await getDb().delete(users).where(inArray(users.email, [newEmail]));
   await getDb().delete(maintenanceTickets).where(like(maintenanceTickets.title, `${title}%`));
+  await forgetAnonymousLogs(getDb(), startedAt);
   await closeDb();
 });
 

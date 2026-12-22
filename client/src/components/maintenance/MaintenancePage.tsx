@@ -11,8 +11,15 @@ import {
 import { confirm as confirmDialog } from '../../lib/confirm';
 import Pagination from '../common/Pagination';
 import useEscapeKey from '../../hooks/useEscapeKey';
-import { toastSuccess, toastError } from '../../lib/toast';
+import { toastSuccess, toastError, reportError } from '../../lib/toast';
 import { useAuth } from '../../context/AuthContext';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
+import { useSort } from '../../hooks/useSort';
+import SortableTh, { THEAD_CLASS } from '../common/SortableTh';
+import EmptyState from '../common/EmptyState';
+import { SkeletonTableRows } from '../common/Skeleton';
+
+type TicketSortKey = 'ticketNumber' | 'room' | 'category' | 'priority' | 'status' | 'created';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -83,7 +90,7 @@ const CreateModal = ({ onClose, onCreated, staff, rooms }: CreateModalProps) => 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+    <div className="t-overlay fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-lg">
         <div className="px-6 py-4 border-b dark:border-gray-700 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-gray-800 dark:text-white flex items-center gap-2">
@@ -187,7 +194,11 @@ const DetailModal = ({ ticket, onClose, onUpdated, staff, isAdmin }: DetailModal
 
   const handleDelete = async () => {
     if (!(await confirmDialog(`Delete ticket ${ticket.ticketNumber}? This cannot be undone.`, { danger: true }))) return;
-    await maintenanceApi.delete(ticket._id).catch(() => {});
+    try {
+      await maintenanceApi.delete(ticket._id);
+    } catch (err) {
+      return reportError(err);
+    }
     toastSuccess('Ticket deleted');
     onUpdated();
     onClose();
@@ -197,7 +208,7 @@ const DetailModal = ({ ticket, onClose, onUpdated, staff, isAdmin }: DetailModal
   const roomLabel = ticket.roomId ? `Room ${ticket.roomId.roomNumber}` : '—';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+    <div className="t-overlay fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-lg max-h-[90vh] flex flex-col">
         <div className="px-6 py-4 border-b dark:border-gray-700 flex items-start justify-between shrink-0">
           <div>
@@ -274,6 +285,7 @@ const DetailModal = ({ ticket, onClose, onUpdated, staff, isAdmin }: DetailModal
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 const MaintenancePage = () => {
+  const [rowsRef] = useAutoAnimate<HTMLTableSectionElement>({ duration: 200 });
   const { user } = useAuth();
   const isAdmin = user?.role === 'Administrator';
 
@@ -282,12 +294,14 @@ const MaintenancePage = () => {
   const [total, setTotal]         = useState(0);
   const [pages, setPages]         = useState(1);
   const [page, setPage]           = useState(1);
+  const [limit, setLimit]         = useState(25);
   const [loading, setLoading]     = useState(true);
   const [staff, setStaff]         = useState<StaffUser[]>([]);
   const [rooms, setRooms]         = useState<Array<{ _id: string; roomNumber: number }>>([]);
   const [showCreate, setShowCreate] = useState(false);
   const [selected, setSelected]   = useState<MaintenanceTicket | null>(null);
 
+  const { sort, toggle } = useSort<TicketSortKey>(null, () => setPage(1));
   const [filterStatus,   setFilterStatus]   = useState('');
   const [filterPriority, setFilterPriority] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
@@ -295,21 +309,21 @@ const MaintenancePage = () => {
   const load = useCallback(() => {
     setLoading(true);
     Promise.all([
-      maintenanceApi.getAll({ status: filterStatus || undefined, priority: filterPriority || undefined, category: filterCategory || undefined, page, limit: 20 }),
+      maintenanceApi.getAll({ status: filterStatus || undefined, priority: filterPriority || undefined, category: filterCategory || undefined, page, limit, sort }),
       maintenanceApi.getStats(),
     ]).then(([data, s]) => {
       setTickets(data.tickets);
       setTotal(data.total);
       setPages(data.pages);
       setStats(s);
-    }).catch(() => {}).finally(() => setLoading(false));
-  }, [filterStatus, filterPriority, filterCategory, page]);
+    }).catch(reportError).finally(() => setLoading(false));
+  }, [filterStatus, filterPriority, filterCategory, page, limit, sort]);
 
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
-    roomApi.getAll().then(({ rooms }) => setRooms(rooms.map(r => ({ _id: r._id, roomNumber: r.roomNumber })))).catch(() => {});
-    userApi.getAll().then(({ users }) => setStaff(users)).catch(() => {});
+    roomApi.getAll().then(({ rooms }) => setRooms(rooms.map(r => ({ _id: r._id, roomNumber: r.roomNumber })))).catch(reportError);
+    userApi.getAll().then(({ users }) => setStaff(users)).catch(reportError);
   }, []);
 
   const handleFilterChange = (setter: (v: string) => void) => (v: string) => {
@@ -374,24 +388,24 @@ const MaintenancePage = () => {
         </div>
 
         {loading ? (
-          <div className="p-8 text-center text-sm text-gray-400">Loading…</div>
+          <table className="min-w-full"><tbody><SkeletonTableRows rows={6} cols={7} /></tbody></table>
         ) : tickets.length === 0 ? (
-          <div className="p-12 text-center">
-            <WrenchIcon className="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
-            <p className="text-gray-500 dark:text-gray-400">No tickets found.</p>
-            <p className="text-sm text-gray-400 dark:text-gray-500 mt-1">Create one when something needs fixing.</p>
-          </div>
+          <EmptyState message="No tickets found." sub="Create one when something needs fixing." icon={<WrenchIcon className="w-6 h-6" />} />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b dark:border-gray-700 text-left">
-                  {['Ticket', 'Room', 'Category', 'Priority', 'Status', 'Assigned To', 'Created'].map(h => (
-                    <th key={h} className="px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{h}</th>
-                  ))}
+              <thead className={THEAD_CLASS}>
+                <tr>
+                  <SortableTh<TicketSortKey> label="Ticket" sortKey="ticketNumber" sort={sort} onSort={toggle} />
+                  <SortableTh<TicketSortKey> label="Room" sortKey="room" sort={sort} onSort={toggle} />
+                  <SortableTh<TicketSortKey> label="Category" sortKey="category" sort={sort} onSort={toggle} />
+                  <SortableTh<TicketSortKey> label="Priority" sortKey="priority" sort={sort} onSort={toggle} />
+                  <SortableTh<TicketSortKey> label="Status" sortKey="status" sort={sort} onSort={toggle} />
+                  <SortableTh label="Assigned To" />
+                  <SortableTh<TicketSortKey> label="Created" sortKey="created" sort={sort} onSort={toggle} />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+              <tbody ref={rowsRef} className="divide-y divide-gray-100 dark:divide-gray-700">
                 {tickets.map(t => (
                   <tr key={t._id}
                     onClick={() => setSelected(t)}
@@ -428,8 +442,8 @@ const MaintenancePage = () => {
         )}
 
         <div className="px-6 pb-4">
-          <Pagination page={page} pages={pages} total={total} limit={20}
-            onPageChange={setPage} onLimitChange={() => {}} />
+          <Pagination page={page} pages={pages} total={total} limit={limit}
+            onPageChange={setPage} onLimitChange={setLimit} />
         </div>
       </div>
 

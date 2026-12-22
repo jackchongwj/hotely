@@ -17,7 +17,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     authApi.validate()
       .then(({ valid, user: u }) => { if (valid && u) setUser(u); })
-      .catch(() => {})
+      .catch(() => { /* not signed in: show the login page */ })
       .finally(() => setLoading(false));
   }, []);
 
@@ -27,7 +27,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    await authApi.logout().catch(() => {});
+    await authApi.logout().catch(() => { /* sign out locally even if the server is unreachable */ });
     setUser(null);
   }, []);
 

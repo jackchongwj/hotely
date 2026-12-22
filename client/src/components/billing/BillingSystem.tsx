@@ -1,19 +1,27 @@
 import { EmptyTableRow } from '../common/EmptyState';
 import { SkeletonTableRows } from '../common/Skeleton';
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { SearchIcon, FilterIcon, DollarSignIcon, CreditCardIcon, TrendingUpIcon, FileTextIcon } from 'lucide-react';
 import { reservationApi, reservationStatus, reservationTotal, Reservation, Guest, RoomDetail } from '../../services/api';
 import Pagination from '../common/Pagination';
 import FolioModal from './FolioModal';
 import InvoiceModal from './InvoiceModal';
+import { reportError } from '../../lib/toast';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
+import { useSort } from '../../hooks/useSort';
+import SortableTh, { THEAD_CLASS } from '../common/SortableTh';
+
+type BillingSortKey = 'reservationId' | 'guest' | 'roomType' | 'arrival' | 'departure' | 'nights' | 'status';
 
 const BillingSystem = () => {
+  const [rowsRef] = useAutoAnimate<HTMLTableSectionElement>({ duration: 200 });
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [total, setTotal] = useState(0);
   const [pages, setPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const { sort, toggle } = useSort<BillingSortKey>(null, () => setPage(1));
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -24,17 +32,17 @@ const BillingSystem = () => {
 
   const load = (p: number, l: number, search: string, status: string) => {
     setLoading(true);
-    reservationApi.getAll(p, l, search, status)
+    reservationApi.getAll(p, l, search, status, sort)
       .then(({ reservations, total, pages }) => {
         setReservations(reservations);
         setTotal(total);
         setPages(pages);
       })
-      .catch(() => {})
+      .catch(reportError)
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { load(page, limit, searchQuery, statusFilter); }, [page, limit, statusFilter]);
+  useEffect(() => { load(page, limit, searchQuery, statusFilter); }, [page, limit, statusFilter, sort]);
 
   useEffect(() => {
     reservationApi.getAll(1, 1000)
@@ -46,7 +54,7 @@ const BillingSystem = () => {
           pending:      all.filter(r => !r.checkedIn && !r.cancelled).reduce((s, r) => s + reservationTotal(r), 0),
           totalRevenue: checkedOut.reduce((s, r) => s + reservationTotal(r), 0),
         });
-      }).catch(() => {});
+      }).catch(reportError);
   }, []);
 
   const handleSearch = (value: string) => {
@@ -75,7 +83,6 @@ const BillingSystem = () => {
     }
   };
 
-  const thCls = 'px-4 py-3 bg-gray-50 dark:bg-gray-700 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider';
 
   return (
     <>
@@ -100,7 +107,7 @@ const BillingSystem = () => {
 
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow">
         <div className="px-6 py-4 border-b dark:border-gray-700 flex items-center justify-between">
-          <h2 className="text-lg font-medium text-gray-800 dark:text-gray-200">Billing & Invoices</h2>
+          <h2 className="text-lg font-medium text-gray-800 dark:text-gray-200">Billing & Invoicing</h2>
           <span className="text-sm text-gray-500 dark:text-gray-400">{total} records</span>
         </div>
         <div className="p-6">
@@ -136,12 +143,18 @@ const BillingSystem = () => {
           ) : (
             <div className="overflow-x-auto scrollbar-hide">
               <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                <thead><tr>
-                  {['Reservation ID', 'Guest', 'Room Type', 'Check-In', 'Check-Out', 'Nights', 'Amount', 'Status', ''].map(h => (
-                    <th key={h} className={thCls}>{h}</th>
-                  ))}
+                <thead className={THEAD_CLASS}><tr>
+                  <SortableTh<BillingSortKey> label="Reservation ID" sortKey="reservationId" sort={sort} onSort={toggle} />
+                  <SortableTh<BillingSortKey> label="Guest" sortKey="guest" sort={sort} onSort={toggle} />
+                  <SortableTh<BillingSortKey> label="Room Type" sortKey="roomType" sort={sort} onSort={toggle} />
+                  <SortableTh<BillingSortKey> label="Arrival" sortKey="arrival" sort={sort} onSort={toggle} />
+                  <SortableTh<BillingSortKey> label="Departure" sortKey="departure" sort={sort} onSort={toggle} />
+                  <SortableTh<BillingSortKey> label="Nights" sortKey="nights" sort={sort} onSort={toggle} />
+                  <SortableTh label="Amount" />
+                  <SortableTh<BillingSortKey> label="Status" sortKey="status" sort={sort} onSort={toggle} />
+                  <SortableTh label="Actions" />
                 </tr></thead>
-                <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                <tbody ref={rowsRef} className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                   {reservations.length === 0 ? (
                     <EmptyTableRow colSpan={9} message="No billing records found." sub="Try a different status filter." />
                   ) : reservations.map(r => {

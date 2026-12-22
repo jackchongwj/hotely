@@ -1,0 +1,35 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+
+export const root = fileURLToPath(new URL('..', import.meta.url));
+dotenv.config({ path: `${root}.env` });
+
+// Blank email settings so tests never send mail (dotenv does not override these).
+const noEmail = { RESEND_API_KEY: '', SMTP_HOST: '' };
+
+export const startServer = async (port) => {
+  const child = spawn('node', ['index.js'], { cwd: root, env: { ...process.env, ...noEmail, PORT: String(port) } });
+  child.stderr.resume();
+  await new Promise((resolve, reject) => {
+    child.on('exit', (code) => reject(new Error(`server exited with ${code}`)));
+    child.stdout.on('data', (chunk) => String(chunk).includes('Server started') && resolve());
+  });
+  return child;
+};
+
+export const stopServer = async (child) => {
+  if (child.exitCode !== null) return;
+  child.kill();
+  await once(child, 'exit');
+};
+
+// Tests act as the real administrator and as anonymous visitors, which leaves log
+// rows no fixture owns. Remove everything logged since the test file started
+// (run tests against a development database, not one people are using).
+export const forgetAnonymousLogs = async (db, since) => {
+  const { activityLogs } = await import('../db/schema.js');
+  const { gte } = await import('drizzle-orm');
+  await db.delete(activityLogs).where(gte(activityLogs.createdAt, since));
+};

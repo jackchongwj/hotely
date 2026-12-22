@@ -494,6 +494,10 @@ get('/api/activity-log', ({ query }) => {
   return { logs: page, ...meta };
 });
 
+// The demo signs in as an administrator, so nothing is ever held for approval.
+get('/api/approvals', () => ({ approvals: [], total: 0, page: 1, pages: 0 }));
+get('/api/approvals/pending-count', () => ({ count: 0 }));
+
 get('/api/settings/hotel', () => ({ settings: db.settings }));
 put('/api/settings/hotel', ({ body }) => {
   Object.assign(db.settings, body, { _id: db.settings._id });

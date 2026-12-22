@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  TrendingUpIcon, BarChart2Icon, CalendarDaysIcon, UsersIcon,
+  TrendingUpIcon, BarChart2Icon, CalendarDaysIcon, 
   DownloadIcon, BedDoubleIcon, RefreshCwIcon, ZapIcon,
 } from 'lucide-react';
 import {
@@ -8,6 +8,8 @@ import {
   ResponsiveContainer, PieChart, Pie, Cell, Legend,
 } from 'recharts';
 import { analyticsApi, dashboardApi } from '../../services/api';
+import { reportError } from '../../lib/toast';
+import EmptyState from '../common/EmptyState';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -79,7 +81,7 @@ const PeriodToggle = ({ value, onChange }: { value: Period; onChange: (p: Period
 // ─── Tab: Overview ────────────────────────────────────────────────────────────
 
 const OverviewTab = ({ kpis, period }: { kpis: KPIs | null; period: Period }) => {
-  const sym = kpis?.currencySymbol ?? 'RM';
+  const sym = kpis?.currencySymbol ?? '$';
   const [trend, setTrend] = useState<{ date: string; revenue: number; bookings: number }[]>([]);
   const [occ,   setOcc]   = useState<{ date: string; rate: number }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -92,7 +94,7 @@ const OverviewTab = ({ kpis, period }: { kpis: KPIs | null; period: Period }) =>
     ]).then(([r, o]) => {
       setTrend(r.trend);
       setOcc(o.trend);
-    }).catch(() => {}).finally(() => setLoading(false));
+    }).catch(reportError).finally(() => setLoading(false));
   }, [period]);
 
   if (!kpis) return <Spinner />;
@@ -164,7 +166,7 @@ const OverviewTab = ({ kpis, period }: { kpis: KPIs | null; period: Period }) =>
 // ─── Tab: Revenue ─────────────────────────────────────────────────────────────
 
 const RevenueTab = ({ kpis, period }: { kpis: KPIs | null; period: Period }) => {
-  const sym = kpis?.currencySymbol ?? 'RM';
+  const sym = kpis?.currencySymbol ?? '$';
   const [trend,    setTrend]    = useState<{ date: string; revenue: number; bookings: number }[]>([]);
   const [byType,   setByType]   = useState<{ name: string; revenue: number; count: number }[]>([]);
   const [monthly,  setMonthly]  = useState<{ month: string; revenue: number; bookings: number }[]>([]);
@@ -180,7 +182,7 @@ const RevenueTab = ({ kpis, period }: { kpis: KPIs | null; period: Period }) => 
       setTrend(r.trend);
       setByType(t.breakdown);
       setMonthly(m.summary);
-    }).catch(() => {}).finally(() => setLoading(false));
+    }).catch(reportError).finally(() => setLoading(false));
   }, [period]);
 
   if (loading) return <Spinner />;
@@ -273,7 +275,7 @@ const OccupancyTab = ({ kpis, period }: { kpis: KPIs | null; period: Period }) =
       setTrend(o.trend);
       setArrivals(arr.count);
       setDepartures(dep.count);
-    }).catch(() => {}).finally(() => setLoading(false));
+    }).catch(reportError).finally(() => setLoading(false));
   }, [period]);
 
   if (loading) return <Spinner />;
@@ -327,7 +329,7 @@ const OccupancyTab = ({ kpis, period }: { kpis: KPIs | null; period: Period }) =
 // ─── Tab: Bookings ────────────────────────────────────────────────────────────
 
 const BookingsTab = ({ kpis }: { kpis: KPIs | null }) => {
-  const sym = kpis?.currencySymbol ?? 'RM';
+  const sym = kpis?.currencySymbol ?? '$';
   const [channels, setChannels] = useState<{ channel: string; count: number; revenue: number }[]>([]);
   const [monthly,  setMonthly]  = useState<{ month: string; bookings: number }[]>([]);
   const [loading,  setLoading]  = useState(true);
@@ -340,7 +342,7 @@ const BookingsTab = ({ kpis }: { kpis: KPIs | null }) => {
     ]).then(([c, m]) => {
       setChannels(c.channels);
       setMonthly(m.summary);
-    }).catch(() => {}).finally(() => setLoading(false));
+    }).catch(reportError).finally(() => setLoading(false));
   }, []);
 
   if (loading) return <Spinner />;
@@ -365,7 +367,7 @@ const BookingsTab = ({ kpis }: { kpis: KPIs | null }) => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <SectionCard title="Booking Channels">
           {channels.length === 0 ? (
-            <p className="text-sm text-gray-400 text-center py-8">No data yet.</p>
+            <EmptyState message="No bookings in this period." />
           ) : (
             <div className="space-y-4">
               <ResponsiveContainer width="100%" height={200}>
@@ -427,7 +429,7 @@ const Reports = () => {
     setKpiLoading(true);
     analyticsApi.getKPIs(period)
       .then(setKpis)
-      .catch(() => {})
+      .catch(reportError)
       .finally(() => setKpiLoading(false));
   }, [period]);
 

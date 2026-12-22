@@ -17,6 +17,7 @@ import { refreshTokens } from './db/schema.js';
 import authRoutes from './routes/auth.routes.js';
 import clientRoutes from './routes/client.routes.js';
 import { requireAuth } from './middleware/auth.middleware.js';
+import { auditTrail } from './middleware/audit.middleware.js';
 
 dotenv.config();
 
@@ -28,6 +29,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 app.use(helmet());
 app.use(morgan('common'));
+app.use(auditTrail);
 const ALLOWED_ORIGINS = ['http://localhost:3000', 'http://localhost:5173', 'http://localhost:5174'];
 
 app.use(cors({ origin: ALLOWED_ORIGINS, credentials: true }));

@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { XIcon, PlusIcon, TrashIcon, ReceiptIcon } from 'lucide-react';
-import { folioApi, FolioCharge, Reservation, Guest, RoomDetail } from '../../services/api';
-import { toastSuccess, toastError } from '../../lib/toast';
+import { folioApi, FolioCharge, Reservation, Guest, RoomDetail, PendingApprovalError } from '../../services/api';
+import { toastSuccess, reportError } from '../../lib/toast';
 import useEscapeKey from '../../hooks/useEscapeKey';
+import { useCurrency } from '../../context/CurrencyContext';
 
 const CATEGORIES = ['Room Service', 'Minibar', 'Laundry', 'Parking', 'Phone', 'Spa', 'Other'];
 
@@ -14,6 +15,7 @@ interface Props {
 }
 
 const FolioModal = ({ reservation, onClose }: Props) => {
+  const { money } = useCurrency();
   const [charges, setCharges] = useState<FolioCharge[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -28,7 +30,7 @@ const FolioModal = ({ reservation, onClose }: Props) => {
   useEffect(() => {
     folioApi.getAll(reservation._id)
       .then(({ charges, total }) => { setCharges(charges); setTotal(total); })
-      .catch(() => {})
+      .catch(reportError)
       .finally(() => setLoading(false));
   }, [reservation._id]);
 
@@ -49,14 +51,19 @@ const FolioModal = ({ reservation, onClose }: Props) => {
       setForm({ description: '', amount: '', category: 'Other' });
       toastSuccess('Charge added');
     } catch (err: any) {
-      toastError(err.message ?? 'Failed to add charge');
+      if (err instanceof PendingApprovalError) setForm({ description: '', amount: '', category: 'Other' });
+      reportError(err);
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleDelete = async (id: string, amount: number) => {
-    await folioApi.delete(id).catch(() => {});
+    try {
+      await folioApi.delete(id);
+    } catch (err) {
+      return reportError(err);
+    }
     setCharges(cs => cs.filter(c => c._id !== id));
     setTotal(t => +(t - amount).toFixed(2));
   };
@@ -65,7 +72,7 @@ const FolioModal = ({ reservation, onClose }: Props) => {
   const grandTotal = roomCharges + total;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="t-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-lg max-h-[90vh] flex flex-col">
         <div className="flex items-center justify-between px-6 py-4 border-b dark:border-gray-700 shrink-0">
           <div>
@@ -86,7 +93,7 @@ const FolioModal = ({ reservation, onClose }: Props) => {
           {/* Room charge summary */}
           <div className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-3 text-sm">
             <div className="flex justify-between text-gray-700 dark:text-gray-300">
-              <span>Room × {reservation.daysOfStay}n @ ${roomType?.price ?? 0}</span>
+              <span>Room × {reservation.daysOfStay}n @ {money(roomType?.price ?? 0)}</span>
               <span className="font-medium">${roomCharges.toLocaleString()}</span>
             </div>
           </div>

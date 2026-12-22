@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import EmptyState from '../common/EmptyState';
+import { useEffect, useState } from 'react';
 import { Clock } from 'lucide-react';
 import { reservationApi, Reservation, Guest, RoomDetail } from '../../services/api';
+import { reportError } from '../../lib/toast';
 
 export function UpcomingCheckins() {
   const [arrivals, setArrivals] = useState<Reservation[]>([]);
@@ -14,7 +16,7 @@ export function UpcomingCheckins() {
         );
         setArrivals(todayArrivals.slice(0, 5));
       })
-      .catch(() => {});
+      .catch(reportError);
   }, []);
 
   return (
@@ -55,7 +57,7 @@ export function UpcomingCheckins() {
           );
         })}
         {arrivals.length === 0 && (
-          <p className="text-sm text-gray-400 text-center py-4">No arrivals scheduled for today.</p>
+          <EmptyState message="No arrivals scheduled for today." />
         )}
       </div>
     </div>

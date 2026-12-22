@@ -1,4 +1,3 @@
-import React from 'react';
 
 const p = 'animate-pulse bg-gray-200 dark:bg-gray-700 rounded';
 

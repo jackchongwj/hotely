@@ -8,28 +8,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket } from '../../context/SocketContext';
-
-const PAGE_TITLES: Record<string, string> = {
-  '/dashboard': 'Dashboard',
-  '/booking/reservations': 'Reservation List',
-  '/booking/new': 'New Booking',
-  '/rooms/availability': 'Room Availability',
-  '/rooms/management': 'Room Management',
-  '/rooms/housekeeping': 'Housekeeping',
-  '/rooms/inventory': 'Inventory',
-  '/guests/check-in-out': 'Check-In / Out',
-  '/guests/management': 'Guest Management',
-  '/finance/billing': 'Billing & Invoicing',
-  '/finance/reports': 'Reports & Analytics',
-  '/rooms/types': 'Room Types',
-  '/settings/users': 'User Management',
-  '/booking/walk-in': 'Walk-In Check-In',
-  '/rooms/matrix': 'Room Assignment',
-  '/staff/activity-log': 'Activity Log',
-  '/staff/announcements': 'Announcements',
-  '/staff/shifts': 'Shift Schedule',
-  '/settings/hotel': 'Hotel Settings',
-};
+import { PAGE_TITLES } from '../../lib/pageTitles';
 
 const NOTIF_ICONS: Record<string, React.ReactNode> = {
   new_booking:             <CalendarPlusIcon   className="w-4 h-4 text-blue-500" />,
@@ -97,7 +76,7 @@ const Header = ({ onMobileMenuToggle }: HeaderProps) => {
         <button onClick={onMobileMenuToggle} className="p-1 rounded-md md:hidden hover:bg-gray-100 dark:hover:bg-gray-700">
           <MenuIcon className="h-6 w-6 text-gray-500 dark:text-gray-400" />
         </button>
-        <h1 className="text-xl font-semibold text-gray-800 dark:text-gray-100 ml-2 md:ml-0">
+        <h1 className="truncate text-lg md:text-xl font-semibold text-gray-800 dark:text-gray-100 ml-2 md:ml-0">
           {title}
         </h1>
       </div>
@@ -128,7 +107,7 @@ const Header = ({ onMobileMenuToggle }: HeaderProps) => {
           </button>
 
           {notifOpen && (
-            <div className="absolute right-0 mt-1 w-80 bg-white dark:bg-gray-800 rounded-xl shadow-xl border border-gray-200 dark:border-gray-700 z-50 overflow-hidden">
+            <div className="t-dropdown-in absolute right-0 mt-1 w-80 bg-white dark:bg-gray-800 rounded-xl shadow-xl border border-gray-200 dark:border-gray-700 z-50 overflow-hidden">
               <div className="flex items-center justify-between px-4 py-3 border-b dark:border-gray-700">
                 <span className="text-sm font-semibold text-gray-800 dark:text-white">Notifications</span>
                 {unreadNotifCount > 0 && (

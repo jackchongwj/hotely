@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { MoreHorizontal, UserIcon } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { MoreHorizontal } from 'lucide-react';
 import { reservationApi, reservationStatus, reservationTotal, Reservation, Guest, RoomDetail } from '../../services/api';
+import { reportError } from '../../lib/toast';
+import EmptyState from '../common/EmptyState';
 
 const STATUS_COLORS: Record<string, string> = {
   'Confirmed':   'bg-emerald-50 text-emerald-700 border-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-200',
@@ -15,7 +17,7 @@ export function RecentReservations() {
   useEffect(() => {
     reservationApi.getAll(1, 5)
       .then(({ reservations }) => setReservations(reservations))
-      .catch(() => {});
+      .catch(reportError);
   }, []);
 
   return (
@@ -77,7 +79,7 @@ export function RecentReservations() {
             })}
             {reservations.length === 0 && (
               <tr>
-                <td colSpan={7} className="py-8 text-center text-sm text-gray-400">No recent reservations.</td>
+                <td colSpan={7}><EmptyState message="No recent reservations." /></td>
               </tr>
             )}
           </tbody>

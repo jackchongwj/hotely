@@ -1,8 +1,5 @@
-import { getDb } from '../db/client.js';
-import { activityLogs } from '../db/schema.js';
-
-const db = getDb();
-
-export const logActivity = (userId, action, description, entityType, entityId) => {
-  db.insert(activityLogs).values({ userId, action, description, entityType, entityId }).catch(() => {});
+// The audit middleware writes one activity_logs row per request. A controller
+// calls this to replace the generic wording with a specific description.
+export const logActivity = (req, action, description, entityType, entityId) => {
+  req.auditDetail = { action, description, entityType, entityId };
 };

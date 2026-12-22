@@ -3,6 +3,7 @@ import { MessageSquareIcon, XIcon, SendIcon, HashIcon, SearchIcon } from 'lucide
 import { useSocket } from '../../context/SocketContext';
 import { useAuth } from '../../context/AuthContext';
 import { staffApi, StaffMember } from '../../services/api';
+import { reportError } from '../../lib/toast';
 
 const initials = (u: { fname: string; lname: string }) =>
   `${u.fname[0]}${u.lname[0]}`.toUpperCase();
@@ -15,7 +16,7 @@ const dmChannel = (a: string, b: string) =>
 
 export default function ChatWidget() {
   const { user } = useAuth();
-  const { onlineUsers, messages, unreadCounts, sendMessage, fetchHistory, clearUnread } = useSocket();
+  const { onlineUsers, messages, unreadCounts, unreadConversations, setViewedChannel, sendMessage, fetchHistory, clearUnread } = useSocket();
 
   const [open, setOpen] = useState(false);
   const [activeChannel, setActiveChannel] = useState('all');
@@ -24,7 +25,6 @@ export default function ChatWidget() {
   const [allStaff, setAllStaff] = useState<StaffMember[]>([]);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  const totalUnread = Object.values(unreadCounts).reduce((a, b) => a + b, 0);
   const activeMessages = messages[activeChannel] ?? [];
   const onlineIds = new Set(onlineUsers.map(u => u._id));
 
@@ -32,14 +32,15 @@ export default function ChatWidget() {
   useEffect(() => {
     staffApi.getList()
       .then(({ staff }) => setAllStaff(staff.filter(s => s._id !== user?._id)))
-      .catch(() => {});
+      .catch(reportError);
   }, [user?._id]);
 
-  // Fetch history when switching channels or opening
+  // Fetch history when switching channels or opening; whatever is on screen counts as read
   useEffect(() => {
     if (!open) return;
     fetchHistory(activeChannel);
-    clearUnread(activeChannel);
+    setViewedChannel(activeChannel);
+    return () => setViewedChannel(null);
   }, [activeChannel, open]);
 
   // Scroll to bottom on new messages
@@ -89,12 +90,14 @@ export default function ChatWidget() {
       <button
         onClick={() => setOpen(o => !o)}
         className="fixed bottom-6 right-6 z-40 w-12 h-12 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-lg flex items-center justify-center transition-colors"
-        aria-label="Toggle chat"
+        aria-label={!open && unreadConversations > 0
+          ? `Open chat, ${unreadConversations} ${unreadConversations === 1 ? 'conversation has' : 'conversations have'} new messages`
+          : 'Toggle chat'}
       >
         {open ? <XIcon className="w-5 h-5" /> : <MessageSquareIcon className="w-5 h-5" />}
-        {!open && totalUnread > 0 && (
-          <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-red-500 text-white text-xs flex items-center justify-center font-bold">
-            {totalUnread > 9 ? '9+' : totalUnread}
+        {!open && unreadConversations > 0 && (
+          <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full bg-red-500 text-white text-xs flex items-center justify-center font-bold ring-2 ring-white dark:ring-gray-900">
+            {unreadConversations > 9 ? '9+' : unreadConversations}
           </span>
         )}
       </button>
@@ -104,7 +107,12 @@ export default function ChatWidget() {
         <div className="fixed bottom-20 right-6 z-40 w-[420px] h-[500px] bg-white dark:bg-gray-800 rounded-xl shadow-2xl border border-gray-200 dark:border-gray-700 flex flex-col overflow-hidden">
           {/* Header */}
           <div className="px-4 py-3 bg-blue-600 text-white flex items-center justify-between shrink-0">
-            <span className="font-semibold text-sm">Team Chat</span>
+            <span className="font-semibold text-sm flex items-center gap-2">
+              Team Chat
+              {unreadConversations > 0 && (
+                <span className="text-xs font-medium bg-white/20 rounded-full px-2 py-0.5">{unreadConversations} new</span>
+              )}
+            </span>
             <button onClick={() => setOpen(false)} className="p-0.5 hover:bg-blue-500 rounded">
               <XIcon className="w-4 h-4" />
             </button>
@@ -140,9 +148,9 @@ export default function ChatWidget() {
                     style={{ width: 'calc(100% - 8px)' }}
                   >
                     <HashIcon className="w-3 h-3 shrink-0" />
-                    <span className="truncate flex-1 text-left">All</span>
+                    <span className={`truncate flex-1 text-left ${(unreadCounts['all'] ?? 0) > 0 ? 'font-bold text-gray-900 dark:text-white' : ''}`}>All</span>
                     {(unreadCounts['all'] ?? 0) > 0 && activeChannel !== 'all' && (
-                      <span className="bg-red-500 text-white text-xs rounded-full w-4 h-4 flex items-center justify-center shrink-0 font-bold">
+                      <span aria-label="unread messages" className="bg-red-500 text-white text-xs rounded-full min-w-4 h-4 px-1 flex items-center justify-center shrink-0 font-bold">
                         {unreadCounts['all']}
                       </span>
                     )}
@@ -171,9 +179,9 @@ export default function ChatWidget() {
                           style={{ width: 'calc(100% - 8px)' }}
                         >
                           <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isOnline ? 'bg-green-400' : 'bg-gray-300 dark:bg-gray-600'}`} />
-                          <span className="truncate flex-1 text-left">{s.fname} {s.lname}</span>
+                          <span className={`truncate flex-1 text-left ${unread > 0 ? 'font-bold text-gray-900 dark:text-white' : ''}`}>{s.fname} {s.lname}</span>
                           {unread > 0 && activeChannel !== ch && (
-                            <span className="bg-red-500 text-white text-xs rounded-full w-4 h-4 flex items-center justify-center shrink-0 font-bold">
+                            <span aria-label="unread messages" className="bg-red-500 text-white text-xs rounded-full min-w-4 h-4 px-1 flex items-center justify-center shrink-0 font-bold">
                               {unread}
                             </span>
                           )}

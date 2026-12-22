@@ -10,7 +10,7 @@ import { createGuest, deleteGuest, updateGuest, getAllGuests, getGuestReservatio
 import { getStaffList, getAllUsers, createUser, getUser, updateUser, deleteUser } from '../controllers/user.controller.js';
 import { createTask, getAllTasks, getTasksByRoomId, updateTask, deleteTask } from '../controllers/housekeeping.controller.js';
 import { createRoomDetail, getAllRoomDetails, updateRoomDetail, deleteRoomDetail } from '../controllers/roomdetail.controller.js';
-import { getAllInventoryItems, createInventoryItem, updateInventoryItem, deleteInventoryItem } from '../controllers/inventory.controller.js';
+import { getAllInventoryItems, createInventoryItem, updateInventoryItem, deleteInventoryItem, recordMovement, getItemMovements, createStockCount, getStockCounts, getStockCount, applyStockCount } from '../controllers/inventory.controller.js';
 import { getNotifications, markRead, markAllRead } from '../controllers/notification.controller.js';
 import { getActivityLogs } from '../controllers/activityLog.controller.js';
 import { getHotelSettings, updateHotelSettings } from '../controllers/hotelSettings.controller.js';
@@ -20,6 +20,9 @@ import { getOccupancyTrend, getRevenueByType, getKPIs, getRevenueTrend, getBooki
 import { getFolioCharges, addFolioCharge, deleteFolioCharge } from '../controllers/folio.controller.js';
 import { exportReservations, exportGuests, exportHousekeeping } from '../controllers/export.controller.js';
 import { getOrCreateInvoice, recordPayment, voidInvoice, sendInvoice, getInvoicePDF } from '../controllers/invoice.controller.js';
+import { approvable } from '../middleware/approval.middleware.js';
+import { getApprovals, getPendingCount, approveRequest, rejectRequest } from '../controllers/approval.controller.js';
+import { describeGuest, describeReservation, describePayment } from '../utils/approvalSummaries.js';
 import { getAllTickets, createTicket, updateTicket, deleteTicket, getTicketStats } from '../controllers/maintenance.controller.js';
 
 const router = express.Router();
@@ -35,14 +38,14 @@ router.get('/dashboard/getDailyRevenue', requireAuth, getDailyRevenue);
 // Reservation routes
 router.get('/reservation-list', requireAuth, getAllReservations);
 router.post('/reservation-list', requireAuth, validate(createReservationSchema), createReservation);
-router.put('/reservation-list/:id', requireAuth, cancelReservation);
-router.patch('/reservation-list/:id', requireAuth, editReservation);
+router.put('/reservation-list/:id', requireAuth, approvable('reservation.cancel', 'Cancel a reservation', cancelReservation, describeReservation('Cancel')));
+router.patch('/reservation-list/:id', requireAuth, approvable('reservation.edit', 'Edit a reservation', editReservation, describeReservation('Edit')));
 router.patch('/reservation-list/:id/flags', requireAuth, setReservationFlags);
-router.put('/reservation-list/:id/extend', requireAuth, extendReservation);
+router.put('/reservation-list/:id/extend', requireAuth, approvable('reservation.extend', 'Extend a stay', extendReservation, describeReservation('Extend')));
 router.get('/calendar', requireAuth, getCalendar);
 router.put('/reservation-list/:id/check-in', requireAuth, checkInReservation);
 router.put('/reservation-list/:id/check-out', requireAuth, checkOutReservation);
-router.patch('/reservation-list/:id/no-show', requireAuth, markNoShow);
+router.patch('/reservation-list/:id/no-show', requireAuth, approvable('reservation.no-show', 'Mark a no-show', markNoShow, describeReservation('Mark no-show')));
 router.get('/reservation-list/scan/:code',   requireAuth, scanReservation);
 
 // Room routes
@@ -50,7 +53,7 @@ router.get('/rooms/available', requireAuth, getAvailableRooms);
 router.get('/room-rack', requireAuth, getAllRooms);
 router.post('/room-rack', requireAuth, createRoom);
 router.put('/room-rack/:id', requireAuth, updateRoom);
-router.delete('/room-rack/:id', requireAuth, deleteRoom);
+router.delete('/room-rack/:id', requireAuth, approvable('room.delete', 'Delete a room', deleteRoom));
 
 // Room types — non-admin read access for booking forms
 router.get('/room-types', requireAuth, getAllRoomDetails);
@@ -66,7 +69,7 @@ router.get('/housekeeping', requireAuth, getAllTasks);
 router.get('/housekeeping/:roomId', requireAuth, getTasksByRoomId);
 router.post('/housekeeping', requireAuth, createTask);
 router.put('/housekeeping/:id', requireAuth, updateTask);
-router.delete('/housekeeping/:id', requireAuth, deleteTask);
+router.delete('/housekeeping/:id', requireAuth, approvable('housekeeping.delete', 'Delete a housekeeping task', deleteTask));
 
 // Guests routes — static sub-paths before /:id param routes
 router.get('/guests/check-duplicates', requireAuth, checkDuplicates);
@@ -74,9 +77,9 @@ router.get('/guests', requireAuth, getAllGuests);
 router.get('/guests/:id/reservations', requireAuth, getGuestReservations);
 router.post('/guests', requireAuth, validate(createGuestSchema), createGuest);
 router.put('/guests/:id', requireAuth, updateGuest);
-router.delete('/guests/:id', requireAuth, deleteGuest);
+router.delete('/guests/:id', requireAuth, approvable('guest.delete', 'Delete a guest', deleteGuest, describeGuest('Delete guest')));
 router.post('/guests/:id/documents', requireAuth, upload.single('document'), uploadDocument);
-router.delete('/guests/:id/documents/:docId', requireAuth, deleteDocument);
+router.delete('/guests/:id/documents/:docId', requireAuth, approvable('guest.delete-document', 'Delete a guest document', deleteDocument, describeGuest('Delete a document of guest')));
 
 // Staff list (all authenticated users)
 router.get('/staff', requireAuth, getStaffList);
@@ -90,9 +93,15 @@ router.delete('/users/:id', requireAdminAuth, deleteUser);
 
 // Inventory routes
 router.get('/inventory', requireAuth, getAllInventoryItems);
+router.get('/inventory/counts', requireAuth, getStockCounts);
+router.post('/inventory/counts', requireAuth, createStockCount);
+router.get('/inventory/counts/:id', requireAuth, getStockCount);
+router.post('/inventory/counts/:id/apply', requireAdminAuth, applyStockCount);
+router.post('/inventory/:id/movement', requireAuth, recordMovement);
+router.get('/inventory/:id/movements', requireAuth, getItemMovements);
 router.post('/inventory', requireAuth, validate(createInventorySchema), createInventoryItem);
 router.put('/inventory/:id', requireAuth, updateInventoryItem);
-router.delete('/inventory/:id', requireAuth, deleteInventoryItem);
+router.delete('/inventory/:id', requireAuth, approvable('inventory.delete', 'Delete an inventory item', deleteInventoryItem));
 
 // Notification routes
 router.get('/notifications', requireAuth, getNotifications);
@@ -100,12 +109,12 @@ router.put('/notifications/read-all', requireAuth, markAllRead);
 router.put('/notifications/:id/read', requireAuth, markRead);
 
 // Activity log
-router.get('/activity-log', requireAuth, getActivityLogs);
+router.get('/activity-log', requireAdminAuth, getActivityLogs);
 
 // Folio / in-stay charges
 router.get('/folio', requireAuth, getFolioCharges);
-router.post('/folio', requireAuth, addFolioCharge);
-router.delete('/folio/:id', requireAuth, deleteFolioCharge);
+router.post('/folio', requireAuth, approvable('folio.add', 'Add a folio charge', addFolioCharge));
+router.delete('/folio/:id', requireAuth, approvable('folio.delete', 'Remove a folio charge', deleteFolioCharge));
 
 // Hotel settings (admin only for write)
 router.get('/settings/hotel', requireAuth, getHotelSettings);
@@ -115,7 +124,7 @@ router.put('/settings/hotel', requireAdminAuth, updateHotelSettings);
 router.get('/announcements', requireAuth, getAnnouncements);
 router.post('/announcements', requireAuth, createAnnouncement);
 router.put('/announcements/:id', requireAuth, updateAnnouncement);
-router.delete('/announcements/:id', requireAuth, deleteAnnouncement);
+router.delete('/announcements/:id', requireAuth, approvable('announcement.delete', 'Delete an announcement', deleteAnnouncement));
 
 // Shifts
 router.get('/shifts', requireAuth, getShifts);
@@ -138,7 +147,7 @@ router.get('/export/housekeeping', requireAuth, exportHousekeeping);
 
 // Invoice management
 router.get( '/invoices/reservation/:reservationId', requireAuth,      getOrCreateInvoice);
-router.post('/invoices/:id/payment',                requireAuth,      recordPayment);
+router.post('/invoices/:id/payment',                requireAuth,      approvable('invoice.payment', 'Record a payment', recordPayment, describePayment));
 router.post('/invoices/:id/send',                   requireAuth,      sendInvoice);
 router.put( '/invoices/:id/void',                   requireAdminAuth, voidInvoice);
 router.get( '/invoices/:id/pdf',                    requireAuth,      getInvoicePDF);
@@ -149,5 +158,11 @@ router.get('/maintenance/stats',    requireAuth,      getTicketStats);
 router.post('/maintenance',         requireAuth,      createTicket);
 router.put('/maintenance/:id',      requireAuth,      updateTicket);
 router.delete('/maintenance/:id',   requireAdminAuth, deleteTicket);
+
+// Approvals: staff see their own requests, administrators see and decide all
+router.get('/approvals', requireAuth, getApprovals);
+router.get('/approvals/pending-count', requireAuth, getPendingCount);
+router.post('/approvals/:id/approve', requireAdminAuth, approveRequest);
+router.post('/approvals/:id/reject', requireAdminAuth, rejectRequest);
 
 export default router;

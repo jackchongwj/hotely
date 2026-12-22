@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { XIcon, DownloadIcon, SendIcon, BanIcon, PlusIcon, CheckCircleIcon, ClockIcon, AlertTriangleIcon } from 'lucide-react';
-import { invoiceApi, Invoice, InvoiceStatus, PaymentMethod, Guest, Reservation } from '../../services/api';
-import { toastSuccess, toastError } from '../../lib/toast';
+import { XIcon, DownloadIcon, SendIcon, BanIcon, PlusIcon, CheckCircleIcon, AlertTriangleIcon } from 'lucide-react';
+import { invoiceApi, Invoice, InvoiceStatus, PaymentMethod, Guest, PendingApprovalError } from '../../services/api';
+import { toastSuccess, toastError, reportError } from '../../lib/toast';
 import useEscapeKey from '../../hooks/useEscapeKey';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 
 const METHODS: { value: PaymentMethod; label: string; refLabel: string }[] = [
   { value: 'cash',          label: 'Cash',                 refLabel: 'Notes (optional)' },
@@ -21,7 +22,7 @@ const STATUS_CONFIG: Record<InvoiceStatus, { label: string; cls: string }> = {
   void:    { label: 'Void',    cls: 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-300' },
 };
 
-const fmt = (n: number, sym = 'RM') =>
+const formatAmount = (n: number, sym: string) =>
   `${sym}${Number(n).toLocaleString('en-MY', { minimumFractionDigits: 2 })}`;
 
 interface Props {
@@ -30,6 +31,8 @@ interface Props {
 }
 
 const InvoiceModal = ({ reservationId, onClose }: Props) => {
+  const { symbol } = useCurrency();
+  const fmt = (n: number) => formatAmount(n, symbol);
   const { user } = useAuth();
   const isAdmin = user?.role === 'Administrator';
 
@@ -74,7 +77,8 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
       setPayRef('');
       toastSuccess(updated.status === 'paid' ? 'Invoice fully paid!' : `Payment of ${fmt(amt)} recorded`);
     } catch (err: any) {
-      toastError(err.message ?? 'Payment failed');
+      if (err instanceof PendingApprovalError) setShowPayForm(false);
+      reportError(err);
     } finally {
       setPaying(false);
     }
@@ -115,7 +119,7 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
   const statusCfg  = invoice ? STATUS_CONFIG[invoice.status] : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="t-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col">
 
         {/* Header */}

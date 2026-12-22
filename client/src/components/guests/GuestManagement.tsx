@@ -1,12 +1,18 @@
-import { EmptyTableRow } from '../common/EmptyState';
+import EmptyState, { EmptyTableRow } from '../common/EmptyState';
 import { confirm as confirmDialog } from '../../lib/confirm';
 import { SkeletonTableRows } from '../common/Skeleton';
 import useEscapeKey from '../../hooks/useEscapeKey';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { toastSuccess, toastError } from '../../lib/toast';
+import { toastSuccess, toastError, reportError } from '../../lib/toast';
 import { SearchIcon, PlusIcon, TrashIcon, PencilIcon, ClockIcon, XIcon, AlertTriangleIcon, UploadIcon, FileIcon, Trash2Icon } from 'lucide-react';
 import { guestApi, Guest, GuestDocument, Reservation, RoomDetail, reservationStatus, reservationTotal } from '../../services/api';
 import Pagination from '../common/Pagination';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
+import IdDocumentPicker, { attachIdDocument } from '../common/IdDocumentPicker';
+import { useSort } from '../../hooks/useSort';
+import SortableTh, { THEAD_CLASS } from '../common/SortableTh';
+
+type GuestSortKey = 'name' | 'customerId' | 'phone' | 'country';
 
 const inputCls = 'block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 px-3 text-sm';
 const labelCls = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1';
@@ -26,6 +32,7 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 const GuestManagement = () => {
+  const [rowsRef] = useAutoAnimate<HTMLTableSectionElement>({ duration: 200 });
   const [guests, setGuests] = useState<Guest[]>([]);
   const [total, setTotal] = useState(0);
   const [pages, setPages] = useState(1);
@@ -33,6 +40,7 @@ const GuestManagement = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
+  const { sort, toggle } = useSort<GuestSortKey>(null, () => setPage(1));
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [showModal, setShowModal] = useState(false);
@@ -48,6 +56,7 @@ const GuestManagement = () => {
   const [historyLoading, setHistoryLoading] = useState(false);
 
   const [docGuest, setDocGuest] = useState<Guest | null>(null);
+  const [idFile, setIdFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -62,17 +71,17 @@ const GuestManagement = () => {
 
   const load = (p: number, l: number, search: string) => {
     setLoading(true);
-    guestApi.getAll(p, l, search)
+    guestApi.getAll(p, l, search, sort)
       .then(({ guests, total, pages }) => {
         setGuests(guests);
         setTotal(total);
         setPages(pages);
       })
-      .catch(() => {})
+      .catch(reportError)
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { load(page, limit, searchQuery); }, [page, limit]);
+  useEffect(() => { load(page, limit, searchQuery); }, [page, limit, sort]);
 
   // Debounce search so typing doesn't fire a request per keystroke
   const handleSearch = (value: string) => {
@@ -107,7 +116,7 @@ const GuestManagement = () => {
     }
   };
 
-  const openAdd = () => { setEditing(null); setForm({ ...EMPTY, notes: '' }); setError(''); setDuplicates([]); setShowModal(true); };
+  const openAdd = () => { setIdFile(null); setEditing(null); setForm({ ...EMPTY, notes: '' }); setError(''); setDuplicates([]); setShowModal(true); };
   const openEdit = (g: Guest) => {
     setEditing(g);
     setForm({ firstName: g.firstName, lastName: g.lastName, email: g.email, phone: g.phone, identification: g.identification, dateOfBirth: g.dateOfBirth?.slice(0, 10) ?? '', nationality: g.nationality, address: g.address, notes: g.notes ?? '' });
@@ -122,7 +131,7 @@ const GuestManagement = () => {
     setHistoryLoading(true);
     guestApi.getReservations(g._id)
       .then(({ reservations }) => setHistory(reservations))
-      .catch(() => {})
+      .catch(reportError)
       .finally(() => setHistoryLoading(false));
   };
 
@@ -140,7 +149,8 @@ const GuestManagement = () => {
         await guestApi.update(editing._id, form);
         toastSuccess('Guest updated');
       } else {
-        await guestApi.create(form);
+        const { guest } = await guestApi.create(form);
+        await attachIdDocument(guest, idFile);
         toastSuccess('Guest added');
       }
       setShowModal(false);
@@ -155,7 +165,11 @@ const GuestManagement = () => {
 
   const handleDelete = async (id: string) => {
     if (!(await confirmDialog('Delete this guest? This cannot be undone.'))) return;
-    await guestApi.delete(id).catch(() => {});
+    try {
+      await guestApi.delete(id);
+    } catch (err) {
+      return reportError(err);
+    }
     toastSuccess('Guest deleted');
     load(page, limit, searchQuery);
   };
@@ -177,7 +191,11 @@ const GuestManagement = () => {
 
   const handleDeleteDoc = async (docId: string) => {
     if (!docGuest) return;
-    await guestApi.deleteDocument(docGuest._id, docId).catch(() => {});
+    try {
+      await guestApi.deleteDocument(docGuest._id, docId);
+    } catch (err) {
+      return reportError(err);
+    }
     const updated = { ...docGuest, documents: (docGuest.documents ?? []).filter(d => d._id !== docId) };
     setDocGuest(updated);
     setGuests(gs => gs.map(g => g._id === updated._id ? updated : g));
@@ -209,14 +227,16 @@ const GuestManagement = () => {
           ) : (
             <div className="overflow-x-auto scrollbar-hide">
               <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                <thead className="bg-gray-50 dark:bg-gray-700 sticky top-0 z-10">
+                <thead className={THEAD_CLASS}>
                   <tr>
-                    {['Guest', 'Customer ID', 'Contact', 'Country', 'Actions'].map(h => (
-                      <th key={h} className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">{h}</th>
-                    ))}
+                    <SortableTh<GuestSortKey> label="Guest" sortKey="name" sort={sort} onSort={toggle} />
+                    <SortableTh<GuestSortKey> label="Customer ID" sortKey="customerId" sort={sort} onSort={toggle} />
+                    <SortableTh<GuestSortKey> label="Contact" sortKey="phone" sort={sort} onSort={toggle} />
+                    <SortableTh<GuestSortKey> label="Country" sortKey="country" sort={sort} onSort={toggle} />
+                    <SortableTh label="Actions" />
                   </tr>
                 </thead>
-                <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                <tbody ref={rowsRef} className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                   {paged.length === 0 ? (
                     <EmptyTableRow colSpan={5} message="No guests found." sub="Try a different search term." />
                   ) : paged.map(g => (
@@ -267,7 +287,7 @@ const GuestManagement = () => {
 
       {/* Guest history modal */}
       {historyGuest && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+        <div className="t-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50">
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-2xl p-6 max-h-[85vh] flex flex-col">
             <div className="flex justify-between items-start mb-4">
               <div>
@@ -321,7 +341,7 @@ const GuestManagement = () => {
 
       {/* Documents modal */}
       {docGuest && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+        <div className="t-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50">
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-md p-6">
             <div className="flex justify-between items-start mb-4">
               <div>
@@ -335,7 +355,7 @@ const GuestManagement = () => {
 
             <div className="space-y-2 mb-4 max-h-48 overflow-y-auto scrollbar-hide">
               {(docGuest.documents ?? []).length === 0 ? (
-                <p className="text-sm text-gray-400 text-center py-4">No documents uploaded yet.</p>
+                <EmptyState message="No documents uploaded yet." />
               ) : (docGuest.documents ?? []).map((doc: GuestDocument) => (
                 <div key={doc._id} className="flex items-center justify-between p-2 border border-gray-200 dark:border-gray-700 rounded-md">
                   <div className="flex items-center gap-2 min-w-0">
@@ -367,7 +387,7 @@ const GuestManagement = () => {
 
       {/* Add/Edit guest modal */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="t-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-lg max-h-[90vh] flex flex-col">
             {/* Sticky header */}
             <div className="flex items-center justify-between px-6 py-4 border-b dark:border-gray-700 shrink-0">
@@ -410,6 +430,7 @@ const GuestManagement = () => {
                     </div>
                   ))}
                 </div>
+                {!editing && <IdDocumentPicker file={idFile} onChange={setIdFile} />}
                 <div>
                   <label className={labelCls}>Notes / Preferences</label>
                   <textarea
