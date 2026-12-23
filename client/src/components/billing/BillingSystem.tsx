@@ -45,16 +45,7 @@ const BillingSystem = () => {
   useEffect(() => { load(page, limit, searchQuery, statusFilter); }, [page, limit, statusFilter, sort]);
 
   useEffect(() => {
-    reservationApi.getAll(1, 1000)
-      .then(({ reservations: all }) => {
-        const today = new Date().toISOString().slice(0, 10);
-        const checkedOut = all.filter(r => r.checkedOut);
-        setSummary({
-          todayRevenue: checkedOut.filter(r => r.departureDate.slice(0, 10) === today).reduce((s, r) => s + reservationTotal(r), 0),
-          pending:      all.filter(r => !r.checkedIn && !r.cancelled).reduce((s, r) => s + reservationTotal(r), 0),
-          totalRevenue: checkedOut.reduce((s, r) => s + reservationTotal(r), 0),
-        });
-      }).catch(reportError);
+    reservationApi.getSummary().then(setSummary).catch(reportError);
   }, []);
 
   const handleSearch = (value: string) => {

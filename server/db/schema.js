@@ -359,6 +359,20 @@ export const messages = pgTable('messages', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
 });
 
+// A named chat group (e.g. "Front Desk"). Its messages use the channel `grp_<id>`.
+export const chatGroups = pgTable('chat_groups', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  name: text('name').notNull(),
+  createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const chatGroupMembers = pgTable('chat_group_members', {
+  groupId: uuid('group_id').notNull().references(() => chatGroups.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.groupId, t.userId] })]);
+
 // How far each person has read each conversation; anything newer from someone else is unread.
 export const chatReads = pgTable('chat_reads', {
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),

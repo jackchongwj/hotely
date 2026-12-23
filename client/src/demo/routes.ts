@@ -120,10 +120,34 @@ get('/api/dashboard/getDailyRevenue', () => ({
   revenue: db.reservations.filter((r) => live(r) && sameDay(r.arrivalDate, todayStart())).reduce((s, r) => s + revenueOf(r), 0),
 }));
 
+get('/api/dashboard/getWeeklyRevenue', () => {
+  const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(today); d.setDate(today.getDate() - (6 - i));
+    const date = localDay(d);
+    return { date, revenue: db.reservations.filter((r) => live(r) && localDay(new Date(r.arrivalDate)) === date).reduce((s, r) => s + revenueOf(r), 0) };
+  });
+  return { days };
+});
+
 // ─── reservations ─────────────────────────────────────────────────────────────
 
 const statusOf = (r: Rec) =>
   r.noShow ? 'No-Show' : r.cancelled ? 'Cancelled' : r.checkedOut ? 'Checked Out' : r.checkedIn ? 'Checked In' : 'Confirmed';
+
+get('/api/reservation-list/summary', () => {
+  const done = db.reservations.filter((r) => r.checkedOut);
+  return {
+    totalRevenue: done.reduce((s, r) => s + revenueOf(r), 0),
+    todayRevenue: done.filter((r) => sameDay(r.departureDate, todayStart())).reduce((s, r) => s + revenueOf(r), 0),
+    pending: db.reservations.filter((r) => !r.checkedIn && !r.cancelled).reduce((s, r) => s + revenueOf(r), 0),
+  };
+});
+get('/api/reservation-list/arrivals-today', () => {
+  const due = db.reservations.filter((r) => !r.checkedIn && !r.cancelled && sameDay(r.arrivalDate, todayStart()));
+  return { reservations: due.slice(0, 5).map(hydrateReservation), count: due.length };
+});
 
 get('/api/reservation-list', ({ query }) => {
   const search = query.get('search')?.trim() ?? '';
@@ -363,6 +387,17 @@ del('/api/housekeeping/:id', ({ params }) => {
 });
 
 // ─── inventory ────────────────────────────────────────────────────────────────
+
+get('/api/inventory/summary', () => {
+  const level = (i: Rec) => (i.amount <= 10 ? 'critical' : i.amount <= 30 ? 'low' : 'inStock');
+  return {
+    total: db.inventory.length,
+    critical: db.inventory.filter((i) => level(i) === 'critical').length,
+    low: db.inventory.filter((i) => level(i) === 'low').length,
+    inStock: db.inventory.filter((i) => level(i) === 'inStock').length,
+    types: [...new Set<string>(db.inventory.map((i) => i.type))].sort(),
+  };
+});
 
 get('/api/inventory', ({ query }) => {
   const search = query.get('search')?.trim() ?? '';

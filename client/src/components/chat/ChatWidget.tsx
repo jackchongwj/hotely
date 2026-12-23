@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MessageSquareIcon, XIcon, SendIcon, HashIcon, SearchIcon } from 'lucide-react';
+import { MessageSquareIcon, XIcon, SendIcon, HashIcon, SearchIcon, UsersIcon, PlusIcon, InfoIcon } from 'lucide-react';
 import { useSocket } from '../../context/SocketContext';
 import { useAuth } from '../../context/AuthContext';
 import { staffApi, StaffMember } from '../../services/api';
 import { reportError } from '../../lib/toast';
+import { NewGroupForm, GroupDetails } from './GroupPanels';
 
 const initials = (u: { fname: string; lname: string }) =>
   `${u.fname[0]}${u.lname[0]}`.toUpperCase();
@@ -16,12 +17,13 @@ const dmChannel = (a: string, b: string) =>
 
 export default function ChatWidget() {
   const { user } = useAuth();
-  const { onlineUsers, messages, unreadCounts, unreadConversations, setViewedChannel, sendMessage, fetchHistory, clearUnread } = useSocket();
+  const { onlineUsers, messages, unreadCounts, unreadConversations, groups, createGroup, updateGroup, leaveGroup, setViewedChannel, sendMessage, fetchHistory, clearUnread } = useSocket();
 
   const [open, setOpen] = useState(false);
   const [activeChannel, setActiveChannel] = useState('all');
   const [input, setInput] = useState('');
   const [search, setSearch] = useState('');
+  const [panel, setPanel] = useState<'new-group' | 'group-details' | null>(null);
   const [allStaff, setAllStaff] = useState<StaffMember[]>([]);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -48,7 +50,18 @@ export default function ChatWidget() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [activeMessages.length]);
 
+  const activeGroup = groups.find(g => `grp_${g._id}` === activeChannel);
+
+  // Leaving (or being removed from) the group you are looking at drops you back to the shared channel.
+  useEffect(() => {
+    if (activeChannel.startsWith('grp_') && !activeGroup) {
+      setActiveChannel('all');
+      setPanel(null);
+    }
+  }, [activeChannel, activeGroup]);
+
   const openChannel = (ch: string) => {
+    setPanel(null);
     setActiveChannel(ch);
     clearUnread(ch);
   };
@@ -62,6 +75,7 @@ export default function ChatWidget() {
 
   const channelLabel = (ch: string) => {
     if (ch === 'all') return '# All Staff';
+    if (ch.startsWith('grp_')) return groups.find(g => `grp_${g._id}` === ch)?.name ?? 'Group';
     const otherId = ch.replace('dm_', '').split('_').find(id => id !== user?._id);
     const other = allStaff.find(s => s._id === otherId);
     return other ? `${other.fname} ${other.lname}` : 'Direct Message';
@@ -70,6 +84,7 @@ export default function ChatWidget() {
   // Filter staff for sidebar search
   const q = search.toLowerCase();
   const showAll = !q || 'all'.includes(q);
+  const filteredGroups = q ? groups.filter(g => g.name.toLowerCase().includes(q)) : groups;
   const filteredStaff = q
     ? allStaff.filter(s => `${s.fname} ${s.lname}`.toLowerCase().includes(q))
     : allStaff;
@@ -157,6 +172,46 @@ export default function ChatWidget() {
                   </button>
                 )}
 
+                {/* Groups */}
+                <div className="flex items-center justify-between pr-2">
+                  <p className="px-2 pt-2 pb-1 text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide">Groups</p>
+                  <button
+                    onClick={() => setPanel('new-group')}
+                    className="mt-1 p-0.5 rounded text-gray-400 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gray-700"
+                    aria-label="New group"
+                    title="New group"
+                  >
+                    <PlusIcon className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                {filteredGroups.map(g => {
+                  const ch = `grp_${g._id}`;
+                  const unread = unreadCounts[ch] ?? 0;
+                  return (
+                    <button
+                      key={g._id}
+                      onClick={() => openChannel(ch)}
+                      className={`w-full flex items-center gap-1.5 px-2 py-1.5 text-xs rounded-md mx-1 transition-colors ${
+                        activeChannel === ch && !panel
+                          ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300'
+                          : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
+                      }`}
+                      style={{ width: 'calc(100% - 8px)' }}
+                    >
+                      <UsersIcon className="w-3 h-3 shrink-0" />
+                      <span className={`truncate flex-1 text-left ${unread > 0 ? 'font-bold text-gray-900 dark:text-white' : ''}`}>{g.name}</span>
+                      {unread > 0 && activeChannel !== ch && (
+                        <span aria-label="unread messages" className="bg-red-500 text-white text-xs rounded-full min-w-4 h-4 px-1 flex items-center justify-center shrink-0 font-bold">
+                          {unread}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+                {groups.length === 0 && !q && (
+                  <p className="px-2 pb-1 text-xs text-gray-400 dark:text-gray-500">None yet. Use + to start one.</p>
+                )}
+
                 {/* Staff list */}
                 {sortedStaff.length > 0 && (
                   <>
@@ -200,11 +255,45 @@ export default function ChatWidget() {
             {/* Message area */}
             <div className="flex-1 flex flex-col min-h-0 min-w-0">
               {/* Channel title */}
-              <div className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 shrink-0">
-                <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 truncate">
-                  {channelLabel(activeChannel)}
+              <div className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 shrink-0 flex items-center gap-2">
+                <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 truncate flex-1">
+                  {panel === 'new-group' ? 'New group' : channelLabel(activeChannel)}
+                  {activeGroup && !panel && <span className="font-normal text-gray-400"> · {activeGroup.members.length} members</span>}
                 </p>
+                {activeGroup && !panel && (
+                  <button
+                    onClick={() => setPanel('group-details')}
+                    className="p-1 rounded text-gray-400 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gray-700"
+                    aria-label="Group details"
+                    title="Members and settings"
+                  >
+                    <InfoIcon className="w-4 h-4" />
+                  </button>
+                )}
               </div>
+
+              {panel === 'new-group' && (
+                <NewGroupForm
+                  staff={allStaff}
+                  onCancel={() => setPanel(null)}
+                  onCreate={async (name, memberIds) => {
+                    const res = await createGroup(name, memberIds);
+                    if (res.ok && res.group) { setActiveChannel(`grp_${res.group._id}`); setPanel(null); }
+                    return res;
+                  }}
+                />
+              )}
+              {panel === 'group-details' && activeGroup && (
+                <GroupDetails
+                  group={activeGroup}
+                  staff={allStaff}
+                  myId={user._id}
+                  onUpdate={changes => updateGroup(activeGroup._id, changes)}
+                  onLeave={() => leaveGroup(activeGroup._id)}
+                  onClose={() => setPanel(null)}
+                />
+              )}
+              {!panel && (<>
 
               {/* Messages */}
               <div className="flex-1 overflow-y-auto scrollbar-hide overflow-x-hidden px-3 py-2 space-y-3">
@@ -261,6 +350,7 @@ export default function ChatWidget() {
                   <SendIcon className="w-3.5 h-3.5" />
                 </button>
               </form>
+              </>)}
             </div>
           </div>
         </div>

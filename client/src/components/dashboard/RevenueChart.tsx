@@ -2,34 +2,20 @@ import { useEffect, useState } from 'react';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts';
-import { reservationApi, reservationTotal, Reservation } from '../../services/api';
+import { dashboardApi } from '../../services/api';
 import { reportError } from '../../lib/toast';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-function buildWeeklyData(reservations: Reservation[]) {
-  const today = new Date();
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(today);
-    d.setDate(today.getDate() - (6 - i));
-    return d;
-  });
-
-  return days.map((d) => {
-    const key = d.toISOString().slice(0, 10);
-    const revenue = reservations
-      .filter((r) => r.arrivalDate.slice(0, 10) === key && !r.cancelled)
-      .reduce((sum, r) => sum + reservationTotal(r), 0);
-    return { name: DAY_LABELS[d.getDay()], revenue };
-  });
-}
+// The server sends local calendar days as YYYY-MM-DD; read them as local, not UTC, so the weekday label is right.
+const weekdayOf = (date: string) => DAY_LABELS[new Date(`${date}T00:00:00`).getDay()];
 
 export function RevenueChart() {
   const [data, setData] = useState<{ name: string; revenue: number }[]>([]);
 
   useEffect(() => {
-    reservationApi.getAll(1, 200)
-      .then(({ reservations }) => setData(buildWeeklyData(reservations)))
+    dashboardApi.getWeeklyRevenue()
+      .then(({ days }) => setData(days.map((d) => ({ name: weekdayOf(d.date), revenue: d.revenue }))))
       .catch(reportError);
   }, []);
 

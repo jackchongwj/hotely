@@ -18,12 +18,17 @@ import authRoutes from './routes/auth.routes.js';
 import clientRoutes from './routes/client.routes.js';
 import { requireAuth } from './middleware/auth.middleware.js';
 import { auditTrail } from './middleware/audit.middleware.js';
+import { apiLimiter, parseTrustProxy } from './middleware/rateLimit.middleware.js';
 
 dotenv.config();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const app = express();
+// Behind a reverse proxy or load balancer every request seems to come from the proxy. Set TRUST_PROXY to the
+// number of proxies in front of the server (usually 1) so rate limits and logs see the real client address.
+// Leave it unset when clients connect directly: trusting a forwarded address that nothing set lets anyone fake one.
+app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
@@ -45,7 +50,7 @@ app.get('/health', (_req, res) => {
 });
 
 app.use('/auth', authRoutes);
-app.use('/api', clientRoutes);
+app.use('/api', apiLimiter, clientRoutes);
 app.use('/uploads', requireAuth, express.static(path.join(__dirname, 'uploads')));
 
 app.use((req, res, next) => {

@@ -3,7 +3,6 @@ export const PAGE_TITLES: Record<string, string> = {
   '/dashboard':           'Dashboard',
   '/booking/reservations':'Reservation List',
   '/booking/new':         'New Booking',
-  '/booking/walk-in':     'Walk-In Check-In',
   '/rooms/availability':  'Room Availability',
   '/rooms/matrix':        'Room Assignment',
   '/rooms/management':    'Room Management',

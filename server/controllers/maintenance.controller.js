@@ -37,7 +37,9 @@ function withJoins(query) {
 
 export const getAllTickets = async (req, res) => {
   try {
-    const { status, priority, category, roomId, page = 1, limit = 20 } = req.query;
+    const { status, priority, category, roomId } = req.query;
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 20));
     const conditions = [];
     if (status)   conditions.push(eq(maintenanceTickets.status, status));
     if (priority) conditions.push(eq(maintenanceTickets.priority, priority));
@@ -45,7 +47,7 @@ export const getAllTickets = async (req, res) => {
     if (roomId)   conditions.push(eq(maintenanceTickets.roomId, roomId));
     const where = conditions.length ? and(...conditions) : undefined;
 
-    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const skip = (page - 1) * limit;
     const rank = (column, order) => sql`CASE ${column} ${sql.join(order.map((v, i) => sql`WHEN ${v} THEN ${i}`), sql` `)} ELSE ${order.length} END`;
     const sortable = {
       ticketNumber: maintenanceTickets.ticketNumber, title: maintenanceTickets.title, room: rooms.roomNumber, category: maintenanceTickets.category,
@@ -60,10 +62,10 @@ export const getAllTickets = async (req, res) => {
         .where(where)
         .orderBy(...order)
         .offset(skip)
-        .limit(parseInt(limit)),
+        .limit(limit),
     ]);
 
-    res.json({ tickets: toClient(tickets), total, pages: Math.ceil(total / parseInt(limit)), page: parseInt(page) });
+    res.json({ tickets: toClient(tickets), total, pages: Math.ceil(total / limit), page });
   } catch (err) {
     errorHandler(res, err, req);
   }

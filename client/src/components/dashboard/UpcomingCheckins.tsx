@@ -6,16 +6,11 @@ import { reportError } from '../../lib/toast';
 
 export function UpcomingCheckins() {
   const [arrivals, setArrivals] = useState<Reservation[]>([]);
+  const [count, setCount] = useState(0);
 
   useEffect(() => {
-    const today = new Date().toISOString().slice(0, 10);
-    reservationApi.getAll(1, 100)
-      .then(({ reservations }) => {
-        const todayArrivals = reservations.filter(
-          r => r.arrivalDate.slice(0, 10) === today && !r.checkedIn && !r.cancelled
-        );
-        setArrivals(todayArrivals.slice(0, 5));
-      })
+    reservationApi.getArrivalsToday()
+      .then(({ reservations, count }) => { setArrivals(reservations); setCount(count); })
       .catch(reportError);
   }, []);
 
@@ -24,7 +19,7 @@ export function UpcomingCheckins() {
       <div className="flex justify-between items-center mb-6">
         <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Today's Check-ins</h3>
         <span className="bg-blue-600 text-white text-xs font-bold px-2 py-1 rounded-full">
-          {arrivals.length}
+          {count}
         </span>
       </div>
 

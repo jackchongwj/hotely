@@ -15,7 +15,7 @@ It runs the real UI against sample data in your browser (details [below](#try-it
 
 **Front desk**
 - Reservation list with search and status filters, plus a calendar view of every room
-- New bookings and walk-ins, with duplicate-guest detection and extend, edit, cancel and no-show actions
+- One New Booking page for advance bookings and walk-ins (a walk-in is booked and checked in at once), with duplicate-guest detection and extend, edit, cancel and no-show actions
 - Check-in and check-out with room assignment, early check-in and late check-out flags, and QR codes for reservations
 
 **Rooms and operations**
@@ -31,7 +31,7 @@ It runs the real UI against sample data in your browser (details [below](#try-it
 **Platform**
 - Administrator and staff roles, user management and hotel settings
 - Real-time notifications over Socket.IO
-- Team chat with unread badges: a shared channel and direct messages between staff
+- Team chat with unread badges: a shared channel, direct messages and named staff groups
 - Light and dark themes
 
 ## Screenshots
@@ -100,8 +100,15 @@ These are sample credentials for local use. Change the seed before pointing the 
 
 ## Team chat
 
-The chat bubble at the bottom right opens a panel with an **All staff** channel and a direct-message channel for
-each colleague, with online status and search. Messages travel over Socket.IO and are stored in the `messages` table.
+The chat bubble at the bottom right opens a panel with an **All staff** channel, **groups**, and a direct-message
+channel for each colleague, with online status and search. Messages travel over Socket.IO and are stored in the
+`messages` table.
+
+- **Groups.** Any signed-in staff member can press **+** next to *Groups*, name the group (up to 40 characters, for
+  example *Human Resources*, *Front Desk* or *Managers*) and pick the people in it. Only members can read or write in
+  it. The person who made the group can rename it and add or remove people from the **Group details** panel (the
+  info button in the conversation header). Anyone can leave; if the owner leaves, the longest-standing member takes
+  over, and a group with no members is deleted along with its messages.
 
 - **Unread badge.** The bubble shows how many *conversations* have new messages, not how many messages. Inside the
   panel, conversations with unread messages are bold with a count, and the header shows "N new".
@@ -109,10 +116,13 @@ each colleague, with online status and search. Messages travel over Socket.IO an
   messages never count, and the conversation you are looking at is read as soon as a message lands in it.
 - **Read state lives on the server** (`chat_reads`, one row per person and conversation), so the badge is right after
   a refresh or on another device. A conversation you have never opened counts from the day your account was created.
-- **Direct messages** are delivered to the recipient even if they have not opened the conversation yet.
+- **Direct messages and groups** are delivered to the recipient(s) even if they have not opened the conversation yet.
 
-Socket events: the client sends `chat:send`, `chat:history` and `chat:read`; the server sends `chat:message`,
-`chat:history` and `chat:unread` (the counts per conversation, sent when a socket connects).
+Socket events: the client sends `chat:send`, `chat:history`, `chat:read` and the group requests `chat:group:create`,
+`chat:group:update` and `chat:group:leave` (each answers through an acknowledgement callback with `{ ok, group }` or
+`{ ok: false, error }`). The server sends `chat:message`, `chat:history`, `chat:unread` (counts per conversation) and
+`chat:groups` (your groups and their members). Both lists are sent when a socket connects. Group conversations use
+the channel `grp_<group id>`; the tables are `chat_groups`, `chat_group_members` and `chat_reads`.
 
 ## Project structure
 
@@ -138,6 +148,20 @@ hotely/
 - Every `/api` route needs a signed-in user. Administrators alone can manage users, room types, shifts and hotel
   settings, void invoices and delete maintenance tickets. Signing in is limited to 10 attempts per 15 minutes,
   and all refresh tokens are cleared at midnight.
+- The client keeps data that many pages reuse (guests, room types, staff list, hotel settings, reports, dashboard
+  figures, the room rack and calendar) for a short time, from 15 seconds for room status up to 5 minutes for reports
+  and settings, so moving between pages does not refetch it. Any change you save, and signing in or out, empties
+  that cache, so your own edits show up straight away; other people's changes can take up to the cache time to
+  appear. The lifetimes are the `TTL` table in `client/src/services/api.ts`.
+- **Rate limits.** Signing in is limited to 10 attempts per 15 minutes per address, and `/auth/register` and
+  `/auth/refresh` to 30. Every `/api` route allows 300 requests a minute per signed-in person (per address when not
+  signed in), and exports, invoice PDFs and document uploads allow 20 a minute (`API_RATE_LIMIT_MAX` and
+  `HEAVY_RATE_LIMIT_MAX` change them). Over the limit the API answers `429` with a message and a `Retry-After`
+  header. In chat, each person can send 20 messages per 10 seconds (up to 500 characters each) and make 20 group
+  changes a minute.
+- **Behind a proxy.** Set `TRUST_PROXY` to the number of proxies in front of the server (usually `1`), otherwise every
+  visitor looks like the proxy and the sign-in limit applies to everyone at once. Leave it empty for direct
+  connections: trusting a forwarded address that no proxy set would let anyone fake their address.
 - `npm test --prefix server` runs a few API tests against `DATABASE_URL`, so point it at a development database. They
   remove the rows they create.
 - Only administrators can create accounts through `/auth/register`, and uploaded guest documents need a signed-in user.

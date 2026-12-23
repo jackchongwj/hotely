@@ -21,6 +21,29 @@ export const dashboard = async (req, res) => {
   }
 };
 
+const localDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+// Booked revenue per arrival day for the last seven days, today last.
+export const getWeeklyRevenue = async (req, res) => {
+  try {
+    const end = new Date(); end.setHours(0, 0, 0, 0); end.setDate(end.getDate() + 1);
+    const start = new Date(end); start.setDate(start.getDate() - 7);
+    const rows = await db.select({ arrival: reservations.arrivalDate, nights: reservations.daysOfStay, price: roomDetails.price })
+      .from(reservations)
+      .leftJoin(roomDetails, eq(reservations.roomTypeId, roomDetails.id))
+      .where(and(gte(reservations.arrivalDate, start), lt(reservations.arrivalDate, end), eq(reservations.cancelled, false)));
+
+    const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return { date: localDay(d), revenue: 0 }; });
+    for (const r of rows) {
+      const day = days.find((d) => d.date === localDay(new Date(r.arrival)));
+      if (day) day.revenue += r.nights * (r.price ?? 0);
+    }
+    res.status(200).json({ days });
+  } catch (error) {
+    res.status(500).json({ error: 'Error fetching weekly revenue.' });
+  }
+};
+
 export const getOccupancy = async (req, res) => {
   try {
     const [{ total: totalRooms }] = await db.select({ total: count() }).from(rooms);

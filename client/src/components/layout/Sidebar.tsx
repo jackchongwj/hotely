@@ -146,9 +146,6 @@ const Sidebar = ({ mobileOpen, onMobileClose }: SidebarProps) => {
               <NavLink to="/booking/new" className={childNavLinkClass}>
                 New Booking
               </NavLink>
-              <NavLink to="/booking/walk-in" className={childNavLinkClass}>
-                Walk-In
-              </NavLink>
             </div>
           }
         </div>

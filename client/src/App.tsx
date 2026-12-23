@@ -6,7 +6,6 @@ import DashboardLayout from './components/layout/DashboardLayout';
 import Login from './components/auth/Login';
 import Overview from './components/dashboard/Overview';
 import RoomAvailability from './components/booking/RoomAvailability';
-import BookingForm from './components/booking/BookingForm';
 import ReservationList from './components/booking/ReservationList';
 import RoomManagement from './components/rooms/RoomManagement';
 import Inventory from './components/rooms/Inventory';
@@ -17,7 +16,7 @@ import Reports from './components/reports/Reports';
 import RoomOperations from './components/operations/RoomOperations';
 import RoomTypes from './components/rooms/RoomTypes';
 import UserManagement from './components/settings/UserManagement';
-import WalkIn from './components/booking/WalkIn';
+import NewBooking from './components/booking/NewBooking';
 import RoomMatrix from './components/rooms/RoomMatrix';
 import ActivityLog from './components/staff/ActivityLog';
 import Approvals from './components/staff/Approvals';
@@ -46,7 +45,7 @@ function AppRoutes() {
         <ProtectedRoute><DashboardLayout><ReservationList /></DashboardLayout></ProtectedRoute>
       } />
       <Route path="/booking/new" element={
-        <ProtectedRoute><DashboardLayout><BookingForm /></DashboardLayout></ProtectedRoute>
+        <ProtectedRoute><DashboardLayout><NewBooking /></DashboardLayout></ProtectedRoute>
       } />
       <Route path="/booking/availability" element={<Navigate to="/rooms/availability" replace />} />
 
@@ -88,9 +87,7 @@ function AppRoutes() {
       <Route path="/reports" element={<Navigate to="/finance/reports" replace />} />
 
       <Route path="/booking/calendar" element={<Navigate to="/booking/reservations" replace />} />
-      <Route path="/booking/walk-in" element={
-        <ProtectedRoute><DashboardLayout><WalkIn /></DashboardLayout></ProtectedRoute>
-      } />
+      <Route path="/booking/walk-in" element={<Navigate to="/booking/new?mode=walk-in" replace />} />
 
       <Route path="/rooms/types" element={
         <ProtectedRoute><DashboardLayout><RoomTypes /></DashboardLayout></ProtectedRoute>

@@ -8,6 +8,24 @@ import { notifyAll } from '../services/notification.service.js';
 const db = getDb();
 const LOW_STOCK_THRESHOLD = 10;
 
+// Stock levels for the whole inventory (the list endpoint is paged). Keep the thresholds in step with the client badges.
+export const getInventorySummary = async (req, res) => {
+  try {
+    const [counts, types] = await Promise.all([
+      db.select({
+        total: count(),
+        critical: sql`count(*) filter (where ${inventory.amount} <= 10)`.mapWith(Number),
+        low: sql`count(*) filter (where ${inventory.amount} > 10 and ${inventory.amount} <= 30)`.mapWith(Number),
+        inStock: sql`count(*) filter (where ${inventory.amount} > 30)`.mapWith(Number),
+      }).from(inventory),
+      db.selectDistinct({ type: inventory.type }).from(inventory).orderBy(asc(inventory.type)),
+    ]);
+    res.status(200).json({ ...counts[0], types: types.map((t) => t.type) });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
 export const getAllInventoryItems = async (req, res) => {
   try {
     const page   = Math.max(1, parseInt(req.query.page)  || 1);

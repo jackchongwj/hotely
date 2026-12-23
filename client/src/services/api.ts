@@ -142,7 +142,32 @@ export class PendingApprovalError extends Error {
   }
 }
 
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
+// Reads that many pages share (guests, room types, reports, ...) are kept for a short while so moving between
+// pages does not refetch them. Any successful write, sign-in or sign-out empties the whole cache, so what you
+// change yourself is never stale; only other people's changes can lag, by at most the TTL.
+const TTL = { live: 15_000, list: 60_000, reference: 5 * 60_000 } as const;
+const cache = new Map<string, { at: number; ttl: number; value: Promise<unknown> }>();
+
+export const clearApiCache = () => cache.clear();
+
+async function request<T>(url: string, options?: RequestInit, ttl?: number): Promise<T> {
+  const method = options?.method ?? 'GET';
+  if (method !== 'GET') {
+    return send<T>(url, options).then((body) => { clearApiCache(); return body; });
+  }
+  if (!ttl) return send<T>(url, options);
+
+  const hit = cache.get(url);
+  // Callers get their own copy, so one page sorting or editing its list cannot change another's.
+  if (hit && Date.now() - hit.at < hit.ttl) return structuredClone(await hit.value) as T;
+  const value = send<T>(url, options);
+  cache.set(url, { at: Date.now(), ttl, value });
+  // A failed read must not be remembered.
+  value.catch(() => { if (cache.get(url)?.value === value) cache.delete(url); });
+  return structuredClone(await value) as T;
+}
+
+async function send<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...options?.headers },
@@ -183,15 +208,18 @@ export const authApi = {
 
 export const dashboardApi = {
   getOccupancy: () =>
-    request<{ occupied: number; total: number; rate: number }>('/api/dashboard/getOccupancy'),
+    request<{ occupied: number; total: number; rate: number }>('/api/dashboard/getOccupancy', undefined, TTL.live),
   getCurrentGuests: () =>
-    request<{ count: number }>('/api/dashboard/getCurrentGuests'),
+    request<{ count: number }>('/api/dashboard/getCurrentGuests', undefined, TTL.live),
   getArrivals: () =>
-    request<{ count: number }>('/api/dashboard/getArrivals'),
+    request<{ count: number }>('/api/dashboard/getArrivals', undefined, TTL.live),
   getDepartures: () =>
-    request<{ count: number }>('/api/dashboard/getDepartures'),
+    request<{ count: number }>('/api/dashboard/getDepartures', undefined, TTL.live),
   getDailyRevenue: () =>
-    request<{ revenue: number }>('/api/dashboard/getDailyRevenue'),
+    request<{ revenue: number }>('/api/dashboard/getDailyRevenue', undefined, TTL.live),
+  /** Booked revenue per arrival day for the last seven days, today last. */
+  getWeeklyRevenue: () =>
+    request<{ days: { date: string; revenue: number }[] }>('/api/dashboard/getWeeklyRevenue', undefined, TTL.live),
 };
 
 // ─── Reservation API ──────────────────────────────────────────────────────────
@@ -217,6 +245,14 @@ export interface CalendarRoom {
 }
 
 export const reservationApi = {
+  /** Billing totals over every reservation. */
+  getSummary: () =>
+    request<{ todayRevenue: number; pending: number; totalRevenue: number }>('/api/reservation-list/summary', undefined, TTL.live),
+
+  /** The first few arrivals still to check in today, and how many there are in all. */
+  getArrivalsToday: () =>
+    request<{ reservations: Reservation[]; count: number }>('/api/reservation-list/arrivals-today', undefined, TTL.live),
+
   getAll: (page = 1, limit = 20, search = '', status = '', sort?: { key: string; dir: 'asc' | 'desc' } | null) => {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) });
     if (search) params.set('search', search);
@@ -289,10 +325,10 @@ export const reservationApi = {
 
 export const roomApi = {
   getAll: () =>
-    request<{ rooms: Room[] }>('/api/room-rack'),
+    request<{ rooms: Room[] }>('/api/room-rack', undefined, TTL.live),
 
   getTypes: () =>
-    request<{ roomDetails: RoomDetail[] }>('/api/room-types'),
+    request<{ roomDetails: RoomDetail[] }>('/api/room-types', undefined, TTL.reference),
 
   create: (data: { roomNumber: number; roomType: string }) =>
     request<{ message: string; room: Room }>('/api/room-rack', {
@@ -318,7 +354,7 @@ export const guestApi = {
     if (search) params.set('search', search);
     if (sort) { params.set('sort', sort.key); params.set('dir', sort.dir); }
     return request<{ guests: Guest[]; total: number; page: number; pages: number }>(
-      `/api/guests?${params}`
+      `/api/guests?${params}`, undefined, TTL.list,
     );
   },
 
@@ -352,6 +388,7 @@ export const guestApi = {
       body: (() => { const f = new FormData(); f.append('document', file); return f; })(),
     }).then(async r => {
       if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.message || `Upload failed: ${r.status}`); }
+      clearApiCache();
       return r.json();
     }),
 
@@ -392,6 +429,20 @@ export const housekeepingApi = {
 // ─── Inventory API ────────────────────────────────────────────────────────────
 
 export const inventoryApi = {
+  /** Stock-level counts and item types across the whole inventory. */
+  getSummary: () =>
+    request<{ total: number; inStock: number; low: number; critical: number; types: string[] }>('/api/inventory/summary', undefined, TTL.live),
+
+  /** Every item, fetched a page at a time (the server caps a page at 200). */
+  getEvery: async () => {
+    const items: InventoryItem[] = [];
+    for (let page = 1; ; page++) {
+      const res = await inventoryApi.getAll(page, 200);
+      items.push(...res.inventory);
+      if (page >= res.pages) return items;
+    }
+  },
+
   getAll: (page = 1, limit = 20, search = '', type = '', sort?: { key: string; dir: 'asc' | 'desc' } | null) => {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) });
     if (search) params.set('search', search);
@@ -477,7 +528,7 @@ export interface StockCountLine {
 
 export const roomDetailApi = {
   getAll: () =>
-    request<{ roomDetails: RoomDetail[] }>('/api/room-detail'),
+    request<{ roomDetails: RoomDetail[] }>('/api/room-detail', undefined, TTL.reference),
 
   create: (data: Omit<RoomDetail, '_id'>) =>
     request<{ message: string; roomDetail: RoomDetail }>('/api/room-detail', {
@@ -499,7 +550,7 @@ export const roomDetailApi = {
 
 export const userApi = {
   getAll: () =>
-    request<{ users: StaffUser[] }>('/api/users'),
+    request<{ users: StaffUser[] }>('/api/users', undefined, TTL.list),
 
   create: (data: { fname: string; lname: string; email: string; password: string; role: string }) =>
     request<{ message: string; user: StaffUser }>('/api/users', {
@@ -528,7 +579,7 @@ export const userApi = {
 export const calendarApi = {
   get: (start: string, end: string) =>
     request<{ rooms: CalendarRoom[]; unassigned: CalendarReservation[] }>(
-      `/api/calendar?start=${start}&end=${end}`
+      `/api/calendar?start=${start}&end=${end}`, undefined, TTL.live,
     ),
 };
 
@@ -542,7 +593,7 @@ export interface StaffMember {
 }
 
 export const staffApi = {
-  getList: () => request<{ staff: StaffMember[] }>('/api/staff'),
+  getList: () => request<{ staff: StaffMember[] }>('/api/staff', undefined, TTL.reference),
 };
 
 // ─── Notification API ─────────────────────────────────────────────────────────
@@ -697,7 +748,7 @@ export interface HotelSettings {
 }
 
 export const hotelSettingsApi = {
-  get: () => request<{ settings: HotelSettings }>('/api/settings/hotel'),
+  get: () => request<{ settings: HotelSettings }>('/api/settings/hotel', undefined, TTL.reference),
   update: (data: Partial<HotelSettings>) =>
     request<{ message: string; settings: HotelSettings }>('/api/settings/hotel', {
       method: 'PUT',
@@ -762,11 +813,11 @@ export const shiftApi = {
 export const analyticsApi = {
   getOccupancyTrend: (period?: '30d' | '90d') =>
     request<{ trend: Array<{ date: string; occupied: number; total: number; rate: number }> }>(
-      `/api/analytics/occupancy-trend${period ? `?period=${period}` : ''}`
+      `/api/analytics/occupancy-trend${period ? `?period=${period}` : ''}`, undefined, TTL.reference,
     ),
   getRevenueByType: () =>
     request<{ breakdown: Array<{ name: string; revenue: number; count: number }> }>(
-      '/api/analytics/revenue-by-type'
+      '/api/analytics/revenue-by-type', undefined, TTL.reference,
     ),
   getKPIs: (period?: '30d' | '90d' | 'all') =>
     request<{
@@ -774,18 +825,18 @@ export const analyticsApi = {
       revPAR: number; adr: number; avgStay: number;
       occupancyRate: number; occupiedRooms: number; totalRooms: number;
       currencySymbol: string;
-    }>(`/api/analytics/kpis${period ? `?period=${period}` : ''}`),
+    }>(`/api/analytics/kpis${period ? `?period=${period}` : ''}`, undefined, TTL.reference),
   getRevenueTrend: (period?: '30d' | '90d') =>
     request<{ trend: Array<{ date: string; revenue: number; bookings: number }> }>(
-      `/api/analytics/revenue-trend${period ? `?period=${period}` : ''}`
+      `/api/analytics/revenue-trend${period ? `?period=${period}` : ''}`, undefined, TTL.reference,
     ),
   getBookingChannels: () =>
     request<{ channels: Array<{ channel: string; count: number; revenue: number }> }>(
-      '/api/analytics/booking-channels'
+      '/api/analytics/booking-channels', undefined, TTL.reference,
     ),
   getMonthlySummary: () =>
     request<{ summary: Array<{ month: string; revenue: number; bookings: number; nights: number }> }>(
-      '/api/analytics/monthly'
+      '/api/analytics/monthly', undefined, TTL.reference,
     ),
 };
 

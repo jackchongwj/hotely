@@ -11,6 +11,9 @@ declare global {
 
 const history: Record<string, Rec[]> = {};
 const read = new Set<string>();
+
+interface DemoGroup { _id: string; name: string; createdBy: string | null; members: { _id: string; fname: string; lname: string }[] }
+const groups: DemoGroup[] = [];
 const message = (channel: string, from: Rec, content: string, minutesAgo = 0) => ({
   _id: uid(), channel, content, from: { _id: from._id, fname: from.fname, lname: from.lname },
   createdAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
@@ -41,8 +44,35 @@ function createDemoSocket() {
       listeners.set(event, [...(listeners.get(event) ?? []), fn]);
       return socket;
     },
-    emit(event: string, payload?: any) {
-      if (event === 'chat:history') {
+    emit(event: string, payload?: any, ack?: (res: any) => void) {
+      if (event === 'chat:group:create') {
+        const name = String(payload?.name ?? '').trim();
+        const picked: string[] = (payload?.memberIds ?? []).filter((id: string) => id !== me._id);
+        if (!name) return ack?.({ ok: false, error: 'Give the group a name.' }), socket;
+        if (name.length > 40) return ack?.({ ok: false, error: 'Keep the name to 40 characters.' }), socket;
+        if (!picked.length) return ack?.({ ok: false, error: 'Pick at least one other person.' }), socket;
+        const people = [me, ...picked.map((id) => db.users.find((u) => u._id === id)).filter(Boolean) as Rec[]];
+        const group: DemoGroup = { _id: uid(), name, createdBy: me._id, members: people.map((p) => ({ _id: p._id, fname: p.fname, lname: p.lname })) };
+        groups.push(group);
+        fire('chat:groups', { groups: [...groups] });
+        ack?.({ ok: true, group });
+      } else if (event === 'chat:group:update') {
+        const group = groups.find((g) => g._id === payload?.groupId);
+        if (!group) return ack?.({ ok: false, error: 'Group not found.' }), socket;
+        if (typeof payload.name === 'string' && payload.name.trim()) group.name = payload.name.trim().slice(0, 40);
+        for (const id of payload.addIds ?? []) {
+          const u = db.users.find((x) => x._id === id);
+          if (u && !group.members.some((m) => m._id === id)) group.members.push({ _id: u._id, fname: u.fname, lname: u.lname });
+        }
+        group.members = group.members.filter((m) => m._id === me._id || !(payload.removeIds ?? []).includes(m._id));
+        fire('chat:groups', { groups: [...groups] });
+        ack?.({ ok: true, group });
+      } else if (event === 'chat:group:leave') {
+        const at = groups.findIndex((g) => g._id === payload?.groupId);
+        if (at >= 0) groups.splice(at, 1);
+        fire('chat:groups', { groups: [...groups] });
+        ack?.({ ok: true });
+      } else if (event === 'chat:history') {
         fire('chat:history', { channel: payload.channel, messages: [...(history[payload.channel] ?? [])] });
       } else if (event === 'chat:send') {
         const text = String(payload.content ?? '').trim();
@@ -76,6 +106,7 @@ function createDemoSocket() {
       const n = read.has(channel) ? 0 : list.filter((m) => m.from._id !== me._id).length;
       if (n) counts[channel] = n;
     }
+    fire('chat:groups', { groups: [...groups] });
     fire('chat:unread', { counts });
     fire('users:online', other ? [person(other)] : []);
     fire('notification:history', db.notifications);

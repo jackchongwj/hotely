@@ -9,9 +9,9 @@ dotenv.config({ path: `${root}.env` });
 // Blank email settings so tests never send mail (dotenv does not override these).
 const noEmail = { RESEND_API_KEY: '', SMTP_HOST: '' };
 
-export const startServer = async (port) => {
-  const child = spawn('node', ['index.js'], { cwd: root, env: { ...process.env, ...noEmail, PORT: String(port) } });
-  child.stderr.resume();
+export const startServer = async (port, env = {}) => {
+  const child = spawn('node', ['index.js'], { cwd: root, env: { ...process.env, ...noEmail, ...env, PORT: String(port) } });
+  child.stderr.on('data', (d) => process.env.TEST_SERVER_STDERR && process.stderr.write(d));
   await new Promise((resolve, reject) => {
     child.on('exit', (code) => reject(new Error(`server exited with ${code}`)));
     child.stdout.on('data', (chunk) => String(chunk).includes('Server started') && resolve());

@@ -2,15 +2,16 @@ import express from 'express';
 import { requireAuth, requireAdminAuth } from '../middleware/auth.middleware.js';
 import { validate, createReservationSchema, createGuestSchema, createInventorySchema, createUserSchema } from '../middleware/validate.middleware.js';
 import { upload } from '../middleware/upload.middleware.js';
-import { dashboard, getOccupancy, getExpectedArrivals, getCurrentGuests, getExpectedDepartures, getDailyRevenue } from '../controllers/dashboard.controller.js';
-import { createReservation, getAllReservations, cancelReservation, editReservation, extendReservation, checkOutReservation, checkInReservation, setReservationFlags, markNoShow, scanReservation } from '../controllers/reservation.controller.js';
+import { heavyLimiter } from '../middleware/rateLimit.middleware.js';
+import { dashboard, getOccupancy, getExpectedArrivals, getCurrentGuests, getExpectedDepartures, getDailyRevenue, getWeeklyRevenue } from '../controllers/dashboard.controller.js';
+import { createReservation, getAllReservations, getReservationSummary, getArrivalsToday, cancelReservation, editReservation, extendReservation, checkOutReservation, checkInReservation, setReservationFlags, markNoShow, scanReservation } from '../controllers/reservation.controller.js';
 import { getCalendar } from '../controllers/calendar.controller.js';
 import { getAvailableRooms, createRoom, updateRoom, getAllRooms, deleteRoom } from '../controllers/room.controller.js';
 import { createGuest, deleteGuest, updateGuest, getAllGuests, getGuestReservations, checkDuplicates, uploadDocument, deleteDocument } from '../controllers/guest.controller.js';
 import { getStaffList, getAllUsers, createUser, getUser, updateUser, deleteUser } from '../controllers/user.controller.js';
 import { createTask, getAllTasks, getTasksByRoomId, updateTask, deleteTask } from '../controllers/housekeeping.controller.js';
 import { createRoomDetail, getAllRoomDetails, updateRoomDetail, deleteRoomDetail } from '../controllers/roomdetail.controller.js';
-import { getAllInventoryItems, createInventoryItem, updateInventoryItem, deleteInventoryItem, recordMovement, getItemMovements, createStockCount, getStockCounts, getStockCount, applyStockCount } from '../controllers/inventory.controller.js';
+import { getAllInventoryItems, getInventorySummary, createInventoryItem, updateInventoryItem, deleteInventoryItem, recordMovement, getItemMovements, createStockCount, getStockCounts, getStockCount, applyStockCount } from '../controllers/inventory.controller.js';
 import { getNotifications, markRead, markAllRead } from '../controllers/notification.controller.js';
 import { getActivityLogs } from '../controllers/activityLog.controller.js';
 import { getHotelSettings, updateHotelSettings } from '../controllers/hotelSettings.controller.js';
@@ -34,9 +35,12 @@ router.get('/dashboard/getCurrentGuests', requireAuth, getCurrentGuests);
 router.get('/dashboard/getArrivals', requireAuth, getExpectedArrivals);
 router.get('/dashboard/getDepartures', requireAuth, getExpectedDepartures);
 router.get('/dashboard/getDailyRevenue', requireAuth, getDailyRevenue);
+router.get('/dashboard/getWeeklyRevenue', requireAuth, getWeeklyRevenue);
 
 // Reservation routes
 router.get('/reservation-list', requireAuth, getAllReservations);
+router.get('/reservation-list/summary', requireAuth, getReservationSummary);
+router.get('/reservation-list/arrivals-today', requireAuth, getArrivalsToday);
 router.post('/reservation-list', requireAuth, validate(createReservationSchema), createReservation);
 router.put('/reservation-list/:id', requireAuth, approvable('reservation.cancel', 'Cancel a reservation', cancelReservation, describeReservation('Cancel')));
 router.patch('/reservation-list/:id', requireAuth, approvable('reservation.edit', 'Edit a reservation', editReservation, describeReservation('Edit')));
@@ -78,7 +82,7 @@ router.get('/guests/:id/reservations', requireAuth, getGuestReservations);
 router.post('/guests', requireAuth, validate(createGuestSchema), createGuest);
 router.put('/guests/:id', requireAuth, updateGuest);
 router.delete('/guests/:id', requireAuth, approvable('guest.delete', 'Delete a guest', deleteGuest, describeGuest('Delete guest')));
-router.post('/guests/:id/documents', requireAuth, upload.single('document'), uploadDocument);
+router.post('/guests/:id/documents', requireAuth, heavyLimiter, upload.single('document'), uploadDocument);
 router.delete('/guests/:id/documents/:docId', requireAuth, approvable('guest.delete-document', 'Delete a guest document', deleteDocument, describeGuest('Delete a document of guest')));
 
 // Staff list (all authenticated users)
@@ -93,6 +97,7 @@ router.delete('/users/:id', requireAdminAuth, deleteUser);
 
 // Inventory routes
 router.get('/inventory', requireAuth, getAllInventoryItems);
+router.get('/inventory/summary', requireAuth, getInventorySummary);
 router.get('/inventory/counts', requireAuth, getStockCounts);
 router.post('/inventory/counts', requireAuth, createStockCount);
 router.get('/inventory/counts/:id', requireAuth, getStockCount);
@@ -141,16 +146,16 @@ router.get('/analytics/booking-channels', requireAuth, getBookingChannels);
 router.get('/analytics/monthly',          requireAuth, getMonthlySummary);
 
 // Data export
-router.get('/export/reservations', requireAuth, exportReservations);
-router.get('/export/guests', requireAuth, exportGuests);
-router.get('/export/housekeeping', requireAuth, exportHousekeeping);
+router.get('/export/reservations', requireAuth, heavyLimiter, exportReservations);
+router.get('/export/guests', requireAuth, heavyLimiter, exportGuests);
+router.get('/export/housekeeping', requireAuth, heavyLimiter, exportHousekeeping);
 
 // Invoice management
 router.get( '/invoices/reservation/:reservationId', requireAuth,      getOrCreateInvoice);
 router.post('/invoices/:id/payment',                requireAuth,      approvable('invoice.payment', 'Record a payment', recordPayment, describePayment));
 router.post('/invoices/:id/send',                   requireAuth,      sendInvoice);
 router.put( '/invoices/:id/void',                   requireAdminAuth, voidInvoice);
-router.get( '/invoices/:id/pdf',                    requireAuth,      getInvoicePDF);
+router.get( '/invoices/:id/pdf',                    requireAuth,      heavyLimiter, getInvoicePDF);
 
 // Maintenance tickets
 router.get('/maintenance',          requireAuth,      getAllTickets);

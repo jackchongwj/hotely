@@ -26,7 +26,7 @@ const NewCountModal = ({ onClose, onDone }: { onClose: () => void; onDone: () =>
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    inventoryApi.getAll(1, 1000).then(({ inventory }) => setItems(inventory)).catch(reportError);
+    inventoryApi.getEvery().then(setItems).catch(reportError);
   }, []);
 
   const shown = useMemo(() => {

@@ -329,6 +329,12 @@ async function seed() {
     { fromId: maya.id, channel: dm(maya, jack), content: 'Room 203 is ready for inspection.', createdAt: day(0, 3) },
     { fromId: jack.id, channel: dm(maya, jack), content: 'Thanks — I will check it after lunch.', createdAt: day(0, 4) },
   ]);
+  const [frontDesk] = await db.insert(schema.chatGroups).values({ name: 'Front Desk', createdById: admin.id }).returning();
+  await db.insert(schema.chatGroupMembers).values([admin, jack, maya].map((u) => ({ groupId: frontDesk.id, userId: u.id })));
+  await db.insert(schema.messages).values([
+    { fromId: admin.id, channel: `grp_${frontDesk.id}`, content: 'Welcome to the Front Desk group. Shift handovers go here.', createdAt: day(-1, 9) },
+    { fromId: maya.id, channel: `grp_${frontDesk.id}`, content: 'Room 104 key card reader is still being replaced.', createdAt: day(0, 5) },
+  ]);
   await db.insert(schema.notifications).values([
     { userId: admin.id, type: 'new_booking', title: 'New Booking', message: 'Reservation R0017 created for James Carter', link: '/booking/reservations', read: false },
     { userId: admin.id, type: 'low_stock', title: 'Low Stock', message: 'Cola Can (330ml) is down to 6', link: '/rooms/inventory', read: false },

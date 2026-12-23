@@ -83,13 +83,9 @@ const Inventory = () => {
   };
 
   const loadCounts = () => {
-    inventoryApi.getAll(1, 1000)
-      .then(({ inventory: all }) => { setTypes([...new Set(all.map(i => i.type))].sort()); setCounts({
-        total: all.length,
-        inStock: all.filter(i => itemStatus(i.amount) === 'in-stock').length,
-        low:     all.filter(i => itemStatus(i.amount) === 'low').length,
-        critical:all.filter(i => itemStatus(i.amount) === 'critical').length,
-      }); }).catch(reportError);
+    inventoryApi.getSummary()
+      .then(({ types, ...levels }) => { setTypes(types); setCounts(levels); })
+      .catch(reportError);
   };
 
   useEffect(() => { load(page, limit, searchQuery, typeFilter); }, [page, limit, typeFilter, sort]);

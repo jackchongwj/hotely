@@ -82,6 +82,49 @@ function withJoins(query) {
     .leftJoin(rooms, eq(reservations.roomId, rooms.id));
 }
 
+const dayBounds = () => {
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const end = new Date(start); end.setDate(end.getDate() + 1);
+  return { start, end };
+};
+
+// Money on the Billing page, summed over every reservation rather than one page of them.
+export const getReservationSummary = async (req, res) => {
+  try {
+    const { start, end } = dayBounds();
+    const price = sql`${reservations.daysOfStay} * ${roomDetails.price}`;
+    const sum = (condition) => sql`coalesce(sum(${price}) filter (where ${condition}), 0)`.mapWith(Number);
+    const [row] = await db.select({
+      totalRevenue: sum(sql`${reservations.checkedOut}`),
+      todayRevenue: sum(sql`${reservations.checkedOut} and ${reservations.departureDate} >= ${start.toISOString()}::timestamptz and ${reservations.departureDate} < ${end.toISOString()}::timestamptz`),
+      pending: sum(sql`not ${reservations.checkedIn} and not ${reservations.cancelled}`),
+    }).from(reservations).leftJoin(roomDetails, eq(reservations.roomTypeId, roomDetails.id));
+    res.status(200).json(row);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+// The dashboard's "Today's Check-ins": the first few still to arrive, and how many there are in all.
+export const getArrivalsToday = async (req, res) => {
+  try {
+    const { start, end } = dayBounds();
+    const where = and(
+      sql`${reservations.arrivalDate} >= ${start.toISOString()}::timestamptz`,
+      sql`${reservations.arrivalDate} < ${end.toISOString()}::timestamptz`,
+      eq(reservations.checkedIn, false),
+      eq(reservations.cancelled, false),
+    );
+    const [rows, [{ total }]] = await Promise.all([
+      withJoins(db.select(RESERVATION_WITH_JOINS_COLUMNS).from(reservations)).where(where).orderBy(asc(reservations.arrivalDate), asc(reservations.reservationId)).limit(5),
+      db.select({ total: count() }).from(reservations).where(where),
+    ]);
+    res.status(200).json({ reservations: toClient(rows), count: total });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
 export const getAllReservations = async (req, res) => {
   try {
     const page   = Math.max(1, parseInt(req.query.page)  || 1);

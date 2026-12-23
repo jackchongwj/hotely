@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { io, Socket } from 'socket.io-client';
 import { useAuth } from './AuthContext';
 import { NotificationItem } from '../services/api';
+import { toastError } from '../lib/toast';
 
 export interface ChatMessage {
   _id: string;
@@ -10,6 +11,15 @@ export interface ChatMessage {
   content: string;
   createdAt: string;
 }
+
+export interface ChatGroup {
+  _id: string;
+  name: string;
+  createdBy: string | null;
+  members: { _id: string; fname: string; lname: string }[];
+}
+
+export type GroupResult = { ok: true; group?: ChatGroup } | { ok: false; error: string };
 
 export interface OnlineUser {
   _id: string;
@@ -27,6 +37,10 @@ interface SocketContextValue {
   unreadCounts: Record<string, number>;
   /** Conversations with at least one unread message. */
   unreadConversations: number;
+  groups: ChatGroup[];
+  createGroup: (name: string, memberIds: string[]) => Promise<GroupResult>;
+  updateGroup: (groupId: string, changes: { name?: string; addIds?: string[]; removeIds?: string[] }) => Promise<GroupResult>;
+  leaveGroup: (groupId: string) => Promise<GroupResult>;
   /** Tell the context which conversation is on screen, or null when chat is closed. */
   setViewedChannel: (channel: string | null) => void;
   sendMessage: (channel: string, content: string) => void;
@@ -45,6 +59,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
   const [messages, setMessages] = useState<Record<string, ChatMessage[]>>({});
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
+  const [groups, setGroups] = useState<ChatGroup[]>([]);
 
   const viewedChannel = useRef<string | null>(null);
   const knownIds = useRef(new Set<string>());
@@ -68,6 +83,12 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
 
     socket.on('notification:new', (notif: NotificationItem) => {
       setNotifications(prev => [...prev, notif]);
+    });
+
+    socket.on('chat:error', ({ message }: { message: string }) => toastError(message));
+
+    socket.on('chat:groups', ({ groups: list }: { groups: ChatGroup[] }) => {
+      setGroups(list);
     });
 
     socket.on('chat:unread', ({ counts }: { counts: Record<string, number> }) => {
@@ -110,6 +131,17 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     socketRef.current?.emit('chat:history', { channel });
   };
 
+  const groupRequest = (event: string, payload: object) =>
+    new Promise<GroupResult>(resolve => {
+      const socket = socketRef.current;
+      if (!socket) return resolve({ ok: false, error: 'You are offline. Try again in a moment.' });
+      socket.emit(event, payload, (res: GroupResult) => resolve(res));
+    });
+  const createGroup = (name: string, memberIds: string[]) => groupRequest('chat:group:create', { name, memberIds });
+  const updateGroup = (groupId: string, changes: { name?: string; addIds?: string[]; removeIds?: string[] }) =>
+    groupRequest('chat:group:update', { groupId, ...changes });
+  const leaveGroup = (groupId: string) => groupRequest('chat:group:leave', { groupId });
+
   const setViewedChannel = (channel: string | null) => {
     viewedChannel.current = channel;
     if (!channel) return;
@@ -141,6 +173,10 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
       unreadNotifCount,
       unreadCounts,
       unreadConversations,
+      groups,
+      createGroup,
+      updateGroup,
+      leaveGroup,
       setViewedChannel,
       sendMessage,
       fetchHistory,
