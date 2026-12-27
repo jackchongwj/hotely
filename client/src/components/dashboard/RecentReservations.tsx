@@ -3,6 +3,7 @@ import { MoreHorizontal } from 'lucide-react';
 import { reservationApi, reservationStatus, reservationTotal, Reservation, Guest, RoomDetail } from '../../services/api';
 import { reportError } from '../../lib/toast';
 import EmptyState from '../common/EmptyState';
+import { useCurrency } from '../../context/CurrencyContext';
 
 const STATUS_COLORS: Record<string, string> = {
   'Confirmed':   'bg-emerald-50 text-emerald-700 border-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-200',
@@ -12,6 +13,7 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export function RecentReservations() {
+  const { money } = useCurrency();
   const [reservations, setReservations] = useState<Reservation[]>([]);
 
   useEffect(() => {
@@ -67,7 +69,7 @@ export function RecentReservations() {
                     </span>
                   </td>
                   <td className="py-3 text-sm font-medium text-gray-900 dark:text-gray-100 text-right">
-                    {total > 0 ? `$${total.toLocaleString()}` : '—'}
+                    {total > 0 ? money(total) : '—'}
                   </td>
                   <td className="py-3 text-right pr-2">
                     <button className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-100 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700">

@@ -94,7 +94,7 @@ const FolioModal = ({ reservation, onClose }: Props) => {
           <div className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-3 text-sm">
             <div className="flex justify-between text-gray-700 dark:text-gray-300">
               <span>Room × {reservation.daysOfStay}n @ {money(roomType?.price ?? 0)}</span>
-              <span className="font-medium">${roomCharges.toLocaleString()}</span>
+              <span className="font-medium">{money(roomCharges)}</span>
             </div>
           </div>
 
@@ -111,7 +111,7 @@ const FolioModal = ({ reservation, onClose }: Props) => {
                     <p className="text-sm text-gray-800 dark:text-gray-200 truncate">{c.description}</p>
                     <p className="text-xs text-gray-400">{c.category} · {new Date(c.createdAt).toLocaleDateString()}</p>
                   </div>
-                  <span className="text-sm font-medium text-gray-800 dark:text-gray-200 shrink-0">${c.amount.toFixed(2)}</span>
+                  <span className="text-sm font-medium text-gray-800 dark:text-gray-200 shrink-0">{money(c.amount, true)}</span>
                   <button onClick={() => handleDelete(c._id, c.amount)} className="p-1 text-red-400 hover:text-red-600 shrink-0">
                     <TrashIcon className="w-3.5 h-3.5" />
                   </button>
@@ -123,7 +123,7 @@ const FolioModal = ({ reservation, onClose }: Props) => {
           {/* Total */}
           <div className="border-t dark:border-gray-700 pt-3 flex justify-between text-sm font-semibold text-gray-800 dark:text-white">
             <span>Grand Total</span>
-            <span>${grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+            <span>{money(grandTotal, true)}</span>
           </div>
 
           {/* Add charge form */}

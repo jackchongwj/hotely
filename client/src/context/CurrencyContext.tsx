@@ -1,8 +1,6 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useSyncExternalStore, ReactNode } from 'react';
 import { hotelSettingsApi } from '../services/api';
-
-// Matches the default currency in Hotel Settings until the saved one loads.
-const DEFAULT_SYMBOL = '$';
+import { formatMoney, getCurrencySymbol, setCurrencySymbol, subscribeCurrency } from '../lib/money';
 
 interface Currency {
   symbol: string;
@@ -10,23 +8,20 @@ interface Currency {
   money: (amount: number, fixed?: boolean) => string;
 }
 
-const CurrencyContext = createContext<Currency>({ symbol: DEFAULT_SYMBOL, money: (n) => `${DEFAULT_SYMBOL}${n}` });
+const CurrencyContext = createContext<Currency>({ symbol: getCurrencySymbol(), money: formatMoney });
 
 export const CurrencyProvider = ({ children }: { children: ReactNode }) => {
-  const [symbol, setSymbol] = useState(DEFAULT_SYMBOL);
+  const symbol = useSyncExternalStore(subscribeCurrency, getCurrencySymbol);
 
   useEffect(() => {
     hotelSettingsApi.get()
-      .then(({ settings }) => { if (settings.currencySymbol) setSymbol(settings.currencySymbol); })
+      .then(({ settings }) => setCurrencySymbol(settings.currencySymbol))
       .catch(() => { /* keep the default symbol */ });
   }, []);
 
-  const money = (amount: number, fixed = false) => {
-    const decimals = fixed || !Number.isInteger(amount) ? 2 : 0;
-    return `${symbol}${Number(amount).toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
-  };
-
-  return <CurrencyContext.Provider value={{ symbol, money }}>{children}</CurrencyContext.Provider>;
+  // A new `money` function each time the symbol changes, so every consumer re-renders with it.
+  const value: Currency = { symbol, money: (amount, fixed) => formatMoney(amount, fixed) };
+  return <CurrencyContext.Provider value={value}>{children}</CurrencyContext.Provider>;
 };
 
 export const useCurrency = () => useContext(CurrencyContext);

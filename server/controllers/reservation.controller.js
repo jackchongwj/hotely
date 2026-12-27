@@ -1,7 +1,8 @@
 import { and, asc, count, eq, gt, ilike, lt, ne, or, sql } from 'drizzle-orm';
 import { getDb } from "../db/client.js";
-import { reservations, rooms, guests, roomDetails, housekeeping } from "../db/schema.js";
+import { reservations, rooms, guests, roomDetails, housekeeping, invoices } from "../db/schema.js";
 import { nextReservationId } from "../db/sequences.js";
+import { settleDepositOnCancel } from "../services/deposits.service.js";
 import { toClient } from "../utils/serialize.js";
 import { sortClause } from "../utils/sorting.js";
 import { toDate } from "../utils/dates.js";
@@ -289,14 +290,26 @@ export const editReservation = async (req, res) => {
 export const cancelReservation = async (req, res) => {
   try {
     const { id } = req.params;
+    const [before] = await db.select().from(reservations).where(eq(reservations.id, id));
     const [reservation] = await db.update(reservations).set({ cancelled: true }).where(eq(reservations.id, id)).returning();
     if (!reservation) return res.status(404).json({ message: "Reservation not found" });
+
+    // Return or keep any deposit under the hotel's cut-off rule. A booking that was already cancelled settles nothing.
+    let deposit = { action: 'none', amount: 0 };
+    if (!before.cancelled) {
+      try {
+        deposit = await settleDepositOnCancel(id, { userId: req.user?.id });
+      } catch (error) {
+        console.error('Deposit settlement failed:', error);
+        deposit = { action: 'error', amount: 0, message: error.message };
+      }
+    }
     const [g] = await db.select().from(guests).where(eq(guests.id, reservation.customerId));
     notifyAll('cancelled', 'Reservation Cancelled',
       `Reservation ${reservation.reservationId} for ${g ? `${g.firstName} ${g.lastName}` : 'Guest'} has been cancelled`,
       '/booking/reservations').catch(() => {});
     logActivity(req, 'reservation_cancelled', `Reservation ${reservation.reservationId} cancelled`, 'reservation', id);
-    res.status(200).json({ message: "Reservation cancelled successfully" });
+    res.status(200).json({ message: "Reservation cancelled successfully", deposit });
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -338,11 +351,32 @@ export const checkInReservation = async (req, res) => {
   try {
     const { id } = req.params;
     const { roomId } = req.body;
+    if (!roomId) return res.status(400).json({ error: "Choose a room to check the guest into." });
 
-    const [reservation] = await db.update(reservations).set({ checkedIn: true, roomId }).where(eq(reservations.id, id)).returning();
-    if (!reservation) return res.status(404).json({ error: "Reservation not found" });
+    // Everything is decided inside one transaction, and the room is claimed with a conditional update,
+    // so two desks checking in at once cannot both get the same room.
+    const outcome = await db.transaction(async (tx) => {
+      const [current] = await tx.select().from(reservations).where(eq(reservations.id, id));
+      if (!current) return { status: 404, error: "Reservation not found" };
+      if (current.cancelled) return { status: 409, error: "This reservation is cancelled and cannot be checked in." };
+      if (current.checkedOut) return { status: 409, error: "This guest has already checked out." };
+      if (current.checkedIn) return { status: 409, error: "This guest is already checked in." };
 
-    await db.update(rooms).set({ roomStatus: "Occupied", currentReservationId: id }).where(eq(rooms.id, roomId));
+      const [target] = await tx.select().from(rooms).where(eq(rooms.id, roomId));
+      if (!target) return { status: 404, error: "Room not found" };
+      if (current.roomTypeId && target.roomTypeId !== current.roomTypeId) {
+        return { status: 422, error: "That room is not of the type that was booked." };
+      }
+
+      const [claimed] = await tx.update(rooms).set({ roomStatus: "Occupied", currentReservationId: id })
+        .where(and(eq(rooms.id, roomId), eq(rooms.roomStatus, "Vacant"))).returning();
+      if (!claimed) return { status: 409, error: `Room ${target.roomNumber} is not vacant (${target.roomStatus}).` };
+
+      const [updated] = await tx.update(reservations).set({ checkedIn: true, roomId }).where(eq(reservations.id, id)).returning();
+      return { reservation: updated };
+    });
+    if (outcome.error) return res.status(outcome.status).json({ error: outcome.error });
+    const { reservation } = outcome;
 
     const [g] = await db.select().from(guests).where(eq(guests.id, reservation.customerId));
     const [room] = await db.select().from(rooms).where(eq(rooms.id, roomId));
@@ -417,6 +451,19 @@ export const checkOutReservation = async (req, res) => {
     const { id } = req.params;
     const [reservation] = await db.select().from(reservations).where(eq(reservations.id, id));
     if (!reservation) return res.status(404).json({ error: "Reservation not found" });
+    if (reservation.checkedOut) return res.status(409).json({ error: "This guest has already checked out." });
+    if (!reservation.checkedIn) return res.status(409).json({ error: "This guest has not checked in yet." });
+
+    // An unpaid balance stops check-out unless staff confirm they want to carry on.
+    if (req.body?.allowUnpaid !== true) {
+      const [invoice] = await db.select().from(invoices).where(eq(invoices.reservationId, id));
+      if (invoice && invoice.status !== 'void' && invoice.balance > 0) {
+        return res.status(409).json({
+          code: 'UNPAID_BALANCE', balance: invoice.balance, invoiceId: invoice.id,
+          error: `This stay has an unpaid balance of ${invoice.balance.toFixed(2)}.`,
+        });
+      }
+    }
 
     const [room] = await db.select().from(rooms).where(eq(rooms.currentReservationId, id));
     if (!room) return res.status(404).json({ error: "Room associated with this reservation not found" });

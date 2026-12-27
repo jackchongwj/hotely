@@ -23,6 +23,7 @@ import Approvals from './components/staff/Approvals';
 import Announcements from './components/staff/Announcements';
 import ShiftManagement from './components/staff/ShiftManagement';
 import HotelSettings from './components/settings/HotelSettings';
+import PayPage from './components/pay/PayPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -35,6 +36,7 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/pay/:token" element={<PayPage />} />
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
 
       <Route path="/dashboard" element={

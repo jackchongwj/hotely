@@ -1,18 +1,24 @@
 import React, { useState, useEffect } from 'react';
-import { XIcon, DownloadIcon, SendIcon, BanIcon, PlusIcon, CheckCircleIcon, AlertTriangleIcon } from 'lucide-react';
-import { invoiceApi, Invoice, InvoiceStatus, PaymentMethod, Guest, PendingApprovalError } from '../../services/api';
+import { XIcon, DownloadIcon, SendIcon, BanIcon, PlusIcon, CheckCircleIcon, AlertTriangleIcon, Undo2Icon } from 'lucide-react';
+import {
+  invoiceApi, paymentApi, Invoice, InvoiceStatus, InvoicePayment, PaymentMethod, Guest, DepositSummary, PendingApprovalError,
+} from '../../services/api';
 import { toastSuccess, toastError, reportError } from '../../lib/toast';
 import useEscapeKey from '../../hooks/useEscapeKey';
 import { useAuth } from '../../context/AuthContext';
 import { useCurrency } from '../../context/CurrencyContext';
+import TakePaymentForm from './TakePaymentForm';
+import PayLinkPanel from './PayLinkPanel';
+import CardHoldsPanel from './CardHoldsPanel';
 
-const METHODS: { value: PaymentMethod; label: string; refLabel: string }[] = [
-  { value: 'cash',          label: 'Cash',                 refLabel: 'Notes (optional)' },
-  { value: 'card',          label: 'Debit / Credit Card',  refLabel: 'Last 4 digits' },
-  { value: 'ewallet',       label: 'E-Wallet',             refLabel: 'Transaction ID' },
-  { value: 'bank_transfer', label: 'Bank Transfer',        refLabel: 'Transaction reference' },
-  { value: 'other',         label: 'Other',                refLabel: 'Reference' },
-];
+const METHOD_LABELS: Record<PaymentMethod, string> = {
+  cash: 'Cash',
+  card: 'Card',
+  wallet: 'Mobile wallet',
+  bank_transfer: 'Bank transfer',
+  online: 'Online',
+  other: 'Other',
+};
 
 const STATUS_CONFIG: Record<InvoiceStatus, { label: string; cls: string }> = {
   draft:   { label: 'Draft',   cls: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300' },
@@ -24,6 +30,16 @@ const STATUS_CONFIG: Record<InvoiceStatus, { label: string; cls: string }> = {
 
 const formatAmount = (n: number, sym: string) =>
   `${sym}${Number(n).toLocaleString('en-MY', { minimumFractionDigits: 2 })}`;
+
+/** What the slip or gateway told us about a payment, in one short line. */
+const paymentDetail = (p: InvoicePayment) => {
+  const parts: string[] = [];
+  if (p.method === 'card') parts.push([p.cardBrand, p.cardLast4 && `····${p.cardLast4}`].filter(Boolean).join(' '));
+  if (p.method === 'wallet' && p.walletType) parts.push(p.walletType);
+  if (p.approvalCode) parts.push(`code ${p.approvalCode}`);
+  if (p.reference) parts.push(p.reference);
+  return parts.filter(Boolean).join(' · ');
+};
 
 interface Props {
   reservationId: string;
@@ -37,52 +53,28 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
   const isAdmin = user?.role === 'Administrator';
 
   const [invoice, setInvoice] = useState<Invoice | null>(null);
+  const [deposit, setDeposit] = useState<DepositSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [sending,   setSending]   = useState(false);
   const [voiding,   setVoiding]   = useState(false);
+  const [payForm, setPayForm] = useState<'payment' | 'deposit' | null>(null);
 
-  // Payment form
-  const [showPayForm, setShowPayForm] = useState(false);
-  const [payMethod,   setPayMethod]   = useState<PaymentMethod>('cash');
-  const [payAmount,   setPayAmount]   = useState('');
-  const [payRef,      setPayRef]      = useState('');
-  const [paying,      setPaying]      = useState(false);
+  const [refunding, setRefunding] = useState<{ id: string; amount: string; reason: string } | null>(null);
+  const [refundBusy, setRefundBusy] = useState(false);
 
   useEscapeKey(true, onClose);
+
+  const loadDeposit = () => paymentApi.deposit(reservationId).then(setDeposit).catch(() => setDeposit(null));
 
   useEffect(() => {
     invoiceApi.getOrCreate(reservationId)
       .then(({ invoice }) => setInvoice(invoice))
       .catch(() => toastError('Failed to load invoice'))
       .finally(() => setLoading(false));
+    loadDeposit();
   }, [reservationId]);
 
-  // Pre-fill payment amount with current balance
-  useEffect(() => {
-    if (invoice && showPayForm) setPayAmount(invoice.balance.toFixed(2));
-  }, [invoice, showPayForm]);
-
-  const handlePayment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!invoice) return;
-    const amt = parseFloat(payAmount);
-    if (isNaN(amt) || amt <= 0) return;
-    setPaying(true);
-    try {
-      const { invoice: updated } = await invoiceApi.recordPayment(invoice._id, {
-        method: payMethod, amount: amt, reference: payRef,
-      });
-      setInvoice(updated);
-      setShowPayForm(false);
-      setPayRef('');
-      toastSuccess(updated.status === 'paid' ? 'Invoice fully paid!' : `Payment of ${fmt(amt)} recorded`);
-    } catch (err: any) {
-      if (err instanceof PendingApprovalError) setShowPayForm(false);
-      reportError(err);
-    } finally {
-      setPaying(false);
-    }
-  };
+  const update = (next: Invoice) => { setInvoice(next); loadDeposit(); };
 
   const handleSend = async () => {
     if (!invoice) return;
@@ -112,11 +104,34 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
     }
   };
 
+  const refundableOf = (p: InvoicePayment) => {
+    if (!invoice || p.kind !== 'payment') return 0;
+    const refunded = invoice.payments.filter(r => r.kind === 'refund' && r.refundOfId === p._id).reduce((sum, r) => sum + r.amount, 0);
+    return Math.round((p.amount - refunded) * 100) / 100;
+  };
+
+  const handleRefund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!invoice || !refunding) return;
+    setRefundBusy(true);
+    try {
+      const { invoice: updated, onlineRefundNeeded } = await invoiceApi.refund(invoice._id, { paymentId: refunding.id, amount: parseFloat(refunding.amount), reason: refunding.reason });
+      update(updated);
+      setRefunding(null);
+      toastSuccess(onlineRefundNeeded ? 'Refund recorded. Return the money from the gateway dashboard too.' : 'Refund recorded');
+    } catch (err) {
+      if (err instanceof PendingApprovalError) setRefunding(null);
+      reportError(err);
+    } finally {
+      setRefundBusy(false);
+    }
+  };
+
   const guest = invoice ? (typeof invoice.guestId === 'object' && invoice.guestId ? invoice.guestId as Guest : null) : null;
-  const refMethod = METHODS.find(m => m.value === payMethod);
   const canPayMore = invoice && invoice.status !== 'paid' && invoice.status !== 'void';
   const canVoid    = invoice && isAdmin && invoice.status !== 'paid' && invoice.status !== 'void';
   const statusCfg  = invoice ? STATUS_CONFIG[invoice.status] : null;
+  const depositDue = deposit && deposit.outstanding > 0 && canPayMore ? deposit.outstanding : 0;
 
   return (
     <div className="t-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -134,7 +149,7 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
               </span>
             )}
           </div>
-          <button onClick={onClose} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+          <button onClick={onClose} aria-label="Close" className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
             <XIcon className="w-5 h-5" />
           </button>
         </div>
@@ -213,80 +228,96 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
                 )}
               </div>
 
+              {/* Deposit */}
+              {deposit && deposit.required > 0 && (
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-3 py-2 text-sm">
+                  <div>
+                    <p className="font-medium text-amber-800 dark:text-amber-300">
+                      Deposit {deposit.outstanding > 0 ? 'due' : 'received'}: {fmt(deposit.outstanding > 0 ? deposit.outstanding : deposit.paid)}
+                    </p>
+                    <p className="text-xs text-amber-700/80 dark:text-amber-300/70">
+                      {deposit.percent}% of the room charge ({fmt(deposit.required)}). Refunded in full if cancelled {deposit.refundDays}+ days before arrival.
+                    </p>
+                  </div>
+                  {depositDue > 0 && payForm !== 'deposit' && (
+                    <button onClick={() => setPayForm('deposit')} className="shrink-0 px-3 py-1.5 text-xs font-medium bg-amber-600 hover:bg-amber-700 text-white rounded-md">Take deposit</button>
+                  )}
+                </div>
+              )}
+
               {/* Payment history */}
               {invoice.payments.length > 0 && (
                 <div>
                   <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">Payment History</p>
                   <div className="space-y-2">
-                    {invoice.payments.map(p => (
-                      <div key={p._id} className="flex items-center justify-between text-sm bg-gray-50 dark:bg-gray-700/50 rounded-lg px-3 py-2">
-                        <div className="flex items-center gap-2">
-                          <CheckCircleIcon className="w-3.5 h-3.5 text-green-500 shrink-0" />
-                          <div>
-                            <span className="font-medium text-gray-700 dark:text-gray-300">
-                              {METHODS.find(m => m.value === p.method)?.label ?? p.method}
-                            </span>
-                            {p.reference && <span className="ml-1.5 text-xs text-gray-400">· {p.reference}</span>}
+                    {invoice.payments.map(p => {
+                      const refund = p.kind === 'refund';
+                      const left = refundableOf(p);
+                      const detail = paymentDetail(p);
+                      return (
+                        <div key={p._id} className="bg-gray-50 dark:bg-gray-700/50 rounded-lg px-3 py-2">
+                          <div className="flex items-center justify-between text-sm">
+                            <div className="flex items-center gap-2 min-w-0">
+                              {refund
+                                ? <Undo2Icon className="w-3.5 h-3.5 text-amber-500 shrink-0" aria-hidden />
+                                : <CheckCircleIcon className="w-3.5 h-3.5 text-green-500 shrink-0" aria-hidden />}
+                              <div className="min-w-0">
+                                <span className="font-medium text-gray-700 dark:text-gray-300">
+                                  {METHOD_LABELS[p.method] ?? p.method}{refund && ' refund'}
+                                </span>
+                                {p.isDeposit && !refund && <span className="ml-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">deposit</span>}
+                                {detail && <p className="text-xs text-gray-400 truncate">{detail}</p>}
+                              </div>
+                            </div>
+                            <div className="text-right shrink-0 pl-3">
+                              <p className={`font-medium ${refund ? 'text-amber-600 dark:text-amber-400' : 'text-gray-800 dark:text-gray-200'}`}>{refund && '−'}{fmt(p.amount)}</p>
+                              <p className="text-xs text-gray-400">{new Date(p.paidAt).toLocaleDateString('en-MY')}</p>
+                            </div>
                           </div>
+                          {left > 0 && invoice.status !== 'void' && refunding?.id !== p._id && (
+                            <button onClick={() => setRefunding({ id: p._id, amount: left.toFixed(2), reason: '' })} className="mt-1 text-xs font-medium text-gray-500 hover:text-amber-600 hover:underline">Refund…</button>
+                          )}
+                          {refunding?.id === p._id && (
+                            <form onSubmit={handleRefund} className="mt-2 grid grid-cols-[7rem_1fr_auto_auto] items-end gap-2">
+                              <div>
+                                <label className="block text-xs text-gray-500 mb-1" htmlFor="refund-amount">Amount</label>
+                                <input id="refund-amount" type="number" min="0.01" step="0.01" max={left} required value={refunding.amount}
+                                  onChange={e => setRefunding({ ...refunding, amount: e.target.value })}
+                                  className="block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md py-1.5 px-2 text-sm" />
+                              </div>
+                              <div>
+                                <label className="block text-xs text-gray-500 mb-1" htmlFor="refund-reason">Reason</label>
+                                <input id="refund-reason" required value={refunding.reason} placeholder="Required"
+                                  onChange={e => setRefunding({ ...refunding, reason: e.target.value })}
+                                  className="block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md py-1.5 px-2 text-sm" />
+                              </div>
+                              <button type="button" onClick={() => setRefunding(null)} className="px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300">Cancel</button>
+                              <button type="submit" disabled={refundBusy} className="px-3 py-1.5 text-sm font-medium bg-amber-600 hover:bg-amber-700 text-white rounded-md disabled:opacity-60">Refund</button>
+                            </form>
+                          )}
                         </div>
-                        <div className="text-right shrink-0">
-                          <p className="font-medium text-gray-800 dark:text-gray-200">{fmt(p.amount)}</p>
-                          <p className="text-xs text-gray-400">{new Date(p.paidAt).toLocaleDateString('en-MY')}</p>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
 
-              {/* Record payment form */}
-              {canPayMore && showPayForm && (
-                <form onSubmit={handlePayment} className="border dark:border-gray-700 rounded-lg p-4 space-y-3 bg-blue-50/40 dark:bg-blue-900/10">
-                  <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">Record Payment</p>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="col-span-2">
-                      <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Method</label>
-                      <select
-                        className="block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md py-2 px-3 text-sm"
-                        value={payMethod}
-                        onChange={e => setPayMethod(e.target.value as PaymentMethod)}
-                      >
-                        {METHODS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Amount (RM)</label>
-                      <input
-                        type="number" min="0.01" step="0.01" max={invoice.balance}
-                        className="block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md py-2 px-3 text-sm"
-                        value={payAmount}
-                        onChange={e => setPayAmount(e.target.value)}
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{refMethod?.refLabel}</label>
-                      <input
-                        type="text"
-                        className="block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md py-2 px-3 text-sm"
-                        value={payRef}
-                        onChange={e => setPayRef(e.target.value)}
-                        placeholder="Optional"
-                      />
-                    </div>
-                  </div>
-                  <div className="flex gap-2 pt-1">
-                    <button type="button" onClick={() => setShowPayForm(false)}
-                      className="px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300">
-                      Cancel
-                    </button>
-                    <button type="submit" disabled={paying}
-                      className="flex-1 py-1.5 text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-md disabled:opacity-60">
-                      {paying ? 'Recording…' : `Record ${fmt(parseFloat(payAmount) || 0)}`}
-                    </button>
-                  </div>
-                </form>
+              {/* Take payment */}
+              {canPayMore && payForm && (
+                <TakePaymentForm
+                  invoice={invoice}
+                  deposit={depositDue > 0 ? { outstanding: depositDue } : null}
+                  asDeposit={payForm === 'deposit'}
+                  onPaid={(updated) => { update(updated); setPayForm(null); }}
+                  onCancel={() => setPayForm(null)}
+                />
               )}
+
+              {/* Pay by link, card holds */}
+              {invoice.status !== 'void' && (
+                <PayLinkPanel invoice={invoice} guest={guest} depositDue={depositDue} onChange={loadDeposit} />
+              )}
+              {invoice.status !== 'void' && <CardHoldsPanel reservationId={reservationId} onCaptured={update} />}
 
               {/* Paid confirmation */}
               {invoice.status === 'paid' && (
@@ -309,10 +340,10 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
             {/* Footer actions */}
             <div className="flex items-center justify-between px-6 py-4 border-t dark:border-gray-700 shrink-0 flex-wrap gap-2">
               <div className="flex gap-2">
-                {canPayMore && !showPayForm && (
-                  <button onClick={() => setShowPayForm(true)}
+                {canPayMore && !payForm && (
+                  <button onClick={() => setPayForm('payment')}
                     className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-md">
-                    <PlusIcon className="w-4 h-4" />Record Payment
+                    <PlusIcon className="w-4 h-4" />Take Payment
                   </button>
                 )}
                 {canVoid && (

@@ -52,7 +52,6 @@ export const requireAuth = async (req, res, next) => {
 
 export const requireAdminAuth = async (req, res, next) => {
     await requireAuth(req, res, async () => {
-        console.log(req.user.role)
         if (req.user && req.user.role === 'Administrator') {
             return next();
         } else {

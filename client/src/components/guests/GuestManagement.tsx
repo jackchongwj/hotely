@@ -11,6 +11,7 @@ import { useAutoAnimate } from '@formkit/auto-animate/react';
 import IdDocumentPicker, { attachIdDocument } from '../common/IdDocumentPicker';
 import { useSort } from '../../hooks/useSort';
 import SortableTh, { THEAD_CLASS } from '../common/SortableTh';
+import { useCurrency } from '../../context/CurrencyContext';
 
 type GuestSortKey = 'name' | 'customerId' | 'phone' | 'country';
 
@@ -32,6 +33,7 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 const GuestManagement = () => {
+  const { money } = useCurrency();
   const [rowsRef] = useAutoAnimate<HTMLTableSectionElement>({ duration: 200 });
   const [guests, setGuests] = useState<Guest[]>([]);
   const [total, setTotal] = useState(0);
@@ -322,7 +324,7 @@ const GuestManagement = () => {
                           <td className="px-3 py-3 text-gray-700 dark:text-gray-300">{r.arrivalDate.slice(0, 10)}</td>
                           <td className="px-3 py-3 text-gray-700 dark:text-gray-300">{r.departureDate.slice(0, 10)}</td>
                           <td className="px-3 py-3 text-gray-700 dark:text-gray-300">{r.daysOfStay}</td>
-                          <td className="px-3 py-3 text-gray-700 dark:text-gray-300">{total > 0 ? `$${total.toLocaleString()}` : '—'}</td>
+                          <td className="px-3 py-3 text-gray-700 dark:text-gray-300">{total > 0 ? money(total) : '—'}</td>
                           <td className="px-3 py-3"><span className={`px-2 py-0.5 text-xs font-medium rounded-full ${STATUS_COLORS[status] ?? ''}`}>{status}</span></td>
                         </tr>
                       );

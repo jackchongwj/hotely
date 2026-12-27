@@ -10,3 +10,17 @@
 
 ## Slices
 - [x] 1 action log  - [x] 2 approvals (server)  - [x] 3 client  - [x] 4 wording  - [x] 5 seed
+
+## Check-in / check-out rules (2026-12-24)
+- [x] Check-in refuses cancelled, already-in or checked-out stays, missing/unknown room, wrong room type, non-Vacant room; room is claimed with a conditional update inside a transaction.
+- [x] Check-out refuses guests not checked in or already out; unpaid invoice balance returns 409 `UNPAID_BALANCE` unless `allowUnpaid: true` is sent. Client: `lib/checkOut.ts` asks the desk, used by the three check-out screens.
+- Not browser-verified against the real server (server tests only; demo API has no unpaid-balance case).
+
+## Payments (built 2026-12-24) - see plan.md "Payments"
+- [x] Currency follows hotel settings (lib/money.ts + CurrencyContext); dev DB and seed set to MYR/RM.
+- [x] Ledger: channels cash|card|wallet|bank_transfer|online|other, card/wallet slip details, refunds, totals rebuilt from ledger (services/payments.service.js).
+- [x] Gateways: payments/{billplz,stripe,sandbox}.js behind payments/index.js; signed webhooks (/api/webhooks/*), idempotent via unique (provider, provider_ref, kind).
+- [x] Pay links + public pay page (/pay/:token), emailed; card holds (place/release/capture); deposits (% of room charge, cut-off refund on cancel).
+- [x] UI: InvoiceModal panels, Hotel Settings deposit card + Online Payments status, demo-mode mocks.
+- Tests: server/test/payments.test.js (46), payment-providers.test.js (13). Real Billplz/Stripe not exercised: no accounts; adapters tested against a fake gateway and signed fake webhooks.
+- Open: Stripe/Billplz-side refunds are manual (ledger flags onlineRefundNeeded); Billplz paid_amount vs link amount mismatch is recorded as paid, not flagged; no admin UI to edit approvals for holds yet.

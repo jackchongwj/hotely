@@ -10,6 +10,7 @@ import {
   jsonb,
   index,
   primaryKey,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
 // ─── Sequences ───────────
@@ -186,12 +187,68 @@ export const invoiceLineItems = pgTable('invoice_line_items', {
 export const invoicePayments = pgTable('invoice_payments', {
   id: uuid('id').defaultRandom().primaryKey(),
   invoiceId: uuid('invoice_id').notNull().references(() => invoices.id, { onDelete: 'cascade' }),
-  method: text('method').notNull(), // cash | card | ewallet | bank_transfer | other
+  method: text('method').notNull(), // the channel: cash | card | wallet | bank_transfer | online | other
+  kind: text('kind').notNull().default('payment'), // payment | refund (refund rows are positive amounts)
+  status: text('status').notNull().default('succeeded'), // succeeded | failed
   amount: doublePrecision('amount').notNull(),
   reference: text('reference').default(''),
+  isDeposit: boolean('is_deposit').notNull().default(false),
+  provider: text('provider'),            // billplz | stripe | sandbox, for online payments
+  providerRef: text('provider_ref'),     // the provider's id for the bill or session
+  cardBrand: text('card_brand'),         // Visa, Mastercard, ... as printed on the terminal slip
+  cardLast4: text('card_last4'),
+  approvalCode: text('approval_code'),
+  walletType: text('wallet_type'),       // Apple Pay | Google Pay | Samsung Pay | other
+  refundOfId: uuid('refund_of_id'),
   paidAt: timestamp('paid_at', { withTimezone: true }).defaultNow(),
   recordedById: uuid('recorded_by_id').references(() => users.id),
-});
+}, (t) => ({
+  // A provider reports each payment once; this makes a replayed webhook harmless.
+  providerPaymentIdx: uniqueIndex('invoice_payments_provider_ref_idx').on(t.provider, t.providerRef, t.kind),
+}));
+
+// A link the guest opens to pay an invoice online. The guest picks the gateway on the pay page, so one link
+// serves local (Billplz) and foreign (Stripe) guests.
+export const paymentLinks = pgTable('payment_links', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  token: text('token').notNull().unique(),
+  invoiceId: uuid('invoice_id').notNull().references(() => invoices.id, { onDelete: 'cascade' }),
+  amount: doublePrecision('amount').notNull(),
+  isDeposit: boolean('is_deposit').notNull().default(false),
+  status: text('status').notNull().default('pending'), // pending | paid | cancelled
+  provider: text('provider'),            // set once the guest has chosen a gateway
+  providerRef: text('provider_ref'),
+  providerUrl: text('provider_url'),
+  sentTo: text('sent_to'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  paidAt: timestamp('paid_at', { withTimezone: true }),
+  createdById: uuid('created_by_id').references(() => users.id),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+}, (t) => ({
+  invoiceIdx: index('payment_links_invoice_idx').on(t.invoiceId),
+  providerIdx: index('payment_links_provider_idx').on(t.provider, t.providerRef),
+}));
+
+// A pre-authorisation or incidental hold placed on a guest's card at the terminal. Nothing is charged until
+// staff capture it (all or part) onto the invoice; releasing it just records that the hold was lifted.
+export const cardHolds = pgTable('card_holds', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  reservationId: uuid('reservation_id').notNull().references(() => reservations.id, { onDelete: 'cascade' }),
+  amount: doublePrecision('amount').notNull(),
+  status: text('status').notNull().default('held'), // held | released | captured
+  capturedAmount: doublePrecision('captured_amount').default(0),
+  cardBrand: text('card_brand'),
+  cardLast4: text('card_last4'),
+  approvalCode: text('approval_code'),
+  walletType: text('wallet_type'),
+  note: text('note').default(''),
+  placedById: uuid('placed_by_id').references(() => users.id),
+  resolvedById: uuid('resolved_by_id').references(() => users.id),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+}, (t) => ({
+  reservationIdx: index('card_holds_reservation_idx').on(t.reservationId),
+}));
 
 export const folios = pgTable('folios', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -409,4 +466,6 @@ export const hotelSettings = pgTable('hotel_settings', {
   bankName: text('bank_name').default('Maybank'),
   bankAccountName: text('bank_account_name').default(''),
   bankAccountNumber: text('bank_account_number').default(''),
+  depositPercent: doublePrecision('deposit_percent').default(0),       // share of the room total asked at booking
+  depositRefundDays: integer('deposit_refund_days').default(7),         // full refund if cancelled this many days or more before arrival
 });

@@ -10,10 +10,12 @@ import { reportError } from '../../lib/toast';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { useSort } from '../../hooks/useSort';
 import SortableTh, { THEAD_CLASS } from '../common/SortableTh';
+import { useCurrency } from '../../context/CurrencyContext';
 
 type BillingSortKey = 'reservationId' | 'guest' | 'roomType' | 'arrival' | 'departure' | 'nights' | 'status';
 
 const BillingSystem = () => {
+  const { money } = useCurrency();
   const [rowsRef] = useAutoAnimate<HTMLTableSectionElement>({ duration: 200 });
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [total, setTotal] = useState(0);
@@ -80,9 +82,9 @@ const BillingSystem = () => {
     <div className="space-y-6">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {[
-          { label: "Today's Revenue",      value: `$${summary.todayRevenue.toLocaleString()}`,  icon: <DollarSignIcon className="h-6 w-6 text-green-600 dark:text-green-400" />,  bg: 'bg-green-50 dark:bg-green-900/20',   iconBg: 'bg-green-100 dark:bg-green-800' },
-          { label: 'Pending (Estimated)',  value: `$${summary.pending.toLocaleString()}`,        icon: <CreditCardIcon className="h-6 w-6 text-blue-600 dark:text-blue-400" />,    bg: 'bg-blue-50 dark:bg-blue-900/20',     iconBg: 'bg-blue-100 dark:bg-blue-800' },
-          { label: 'Total Revenue (All Time)', value: `$${summary.totalRevenue.toLocaleString()}`, icon: <TrendingUpIcon className="h-6 w-6 text-purple-600 dark:text-purple-400" />, bg: 'bg-purple-50 dark:bg-purple-900/20', iconBg: 'bg-purple-100 dark:bg-purple-800' },
+          { label: "Today's Revenue",      value: money(summary.todayRevenue),  icon: <DollarSignIcon className="h-6 w-6 text-green-600 dark:text-green-400" />,  bg: 'bg-green-50 dark:bg-green-900/20',   iconBg: 'bg-green-100 dark:bg-green-800' },
+          { label: 'Pending (Estimated)',  value: money(summary.pending),        icon: <CreditCardIcon className="h-6 w-6 text-blue-600 dark:text-blue-400" />,    bg: 'bg-blue-50 dark:bg-blue-900/20',     iconBg: 'bg-blue-100 dark:bg-blue-800' },
+          { label: 'Total Revenue (All Time)', value: money(summary.totalRevenue), icon: <TrendingUpIcon className="h-6 w-6 text-purple-600 dark:text-purple-400" />, bg: 'bg-purple-50 dark:bg-purple-900/20', iconBg: 'bg-purple-100 dark:bg-purple-800' },
         ].map(c => (
           <div key={c.label} className={`${c.bg} p-4 rounded-lg`}>
             <div className="flex items-center gap-4">
@@ -159,7 +161,7 @@ const BillingSystem = () => {
                         <td className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">{r.arrivalDate.slice(0, 10)}</td>
                         <td className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">{r.departureDate.slice(0, 10)}</td>
                         <td className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">{r.daysOfStay}</td>
-                        <td className="px-4 py-4 text-sm font-medium text-gray-900 dark:text-white">{amt > 0 ? `$${amt.toLocaleString()}` : '—'}</td>
+                        <td className="px-4 py-4 text-sm font-medium text-gray-900 dark:text-white">{amt > 0 ? money(amt) : '—'}</td>
                         <td className="px-4 py-4">{statusBadge(reservationStatus(r))}</td>
                         <td className="px-4 py-4">
                           <div className="flex items-center gap-1">

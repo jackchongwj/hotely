@@ -69,6 +69,8 @@ function load() {
     tickets: [] as Rec[],
     folio: [] as Rec[],
     invoices: [] as Rec[],
+    paymentLinks: [] as Rec[],
+    holds: [] as Rec[],
     currentUser: fx.user as Rec,
     delta,
   };

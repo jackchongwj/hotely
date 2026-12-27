@@ -1411,11 +1411,13 @@
   "checkInTime": "14:00",
   "checkOutTime": "11:00",
   "taxRate": 0,
-  "currency": "USD",
-  "currencySymbol": "$",
+  "currency": "MYR",
+  "currencySymbol": "RM",
   "bankName": "Demo Bank",
   "bankAccountName": "Hotely Demo Hotel",
-  "bankAccountNumber": "0000000000"
+  "bankAccountNumber": "0000000000",
+  "depositPercent": 30,
+  "depositRefundDays": 7
  },
  "announcements": [],
  "shifts": [],
@@ -1645,7 +1647,7 @@
    "occupancyRate": 20,
    "occupiedRooms": 3,
    "totalRooms": 15,
-   "currencySymbol": "$"
+   "currencySymbol": "RM"
   },
   "revenueTrend": {
    "trend": [

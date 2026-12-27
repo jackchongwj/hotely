@@ -29,7 +29,8 @@ const app = express();
 // number of proxies in front of the server (usually 1) so rate limits and logs see the real client address.
 // Leave it unset when clients connect directly: trusting a forwarded address that nothing set lets anyone fake one.
 app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
-app.use(express.json());
+// The raw bytes are kept because Stripe signs the exact body it sends.
+app.use(express.json({ verify: (req, _res, buf) => { req.rawBody = buf; } }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 app.use(helmet());

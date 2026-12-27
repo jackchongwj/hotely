@@ -497,17 +497,146 @@ function invoiceFor(reservationId: string): Rec {
 }
 get('/api/invoices/reservation/:id', ({ params }) => ({ invoice: invoiceFor(params.id) }));
 const invoiceById = (id: string) => find(db.invoices, id, 'Invoice');
+// The ledger: every invoice total is rebuilt from its payment rows, as the real server does.
+const refundedOf = (inv: Rec, paymentId: string) =>
+  inv.payments.filter((p: Rec) => p.kind === 'refund' && p.refundOfId === paymentId).reduce((sum: number, p: Rec) => sum + p.amount, 0);
+const settle = (inv: Rec) => {
+  inv.amountPaid = +inv.payments.reduce((sum: number, p: Rec) => sum + (p.kind === 'refund' ? -p.amount : p.amount), 0).toFixed(2);
+  const out = invoiceFor(inv.reservation);
+  inv.status = out.balance <= 0 ? 'paid' : inv.amountPaid > 0 ? 'partial' : inv.sentAt ? 'sent' : 'draft';
+};
+const recorder = () => ({ fname: db.currentUser.fname, lname: db.currentUser.lname });
+
 post('/api/invoices/:id/payment', ({ params, body }) => {
   const inv = invoiceById(params.id);
   if (inv.status === 'void') throw new HttpError(400, 'Cannot pay a void invoice');
+  const method = body.method === 'ewallet' ? 'wallet' : body.method;
+  if (!['cash', 'card', 'wallet', 'bank_transfer', 'other'].includes(method)) throw new HttpError(400, 'Choose a payment method');
   const amount = Number(body.amount);
   if (!(amount > 0)) throw new HttpError(400, 'Amount must be greater than zero');
-  inv.payments.push({ _id: uid(), method: body.method, amount, reference: body.reference ?? '', paidAt: new Date().toISOString(), recordedBy: { fname: db.currentUser.fname, lname: db.currentUser.lname } });
-  inv.amountPaid = +(inv.amountPaid + amount).toFixed(2);
-  const out = invoiceFor(inv.reservation);
-  inv.status = out.balance <= 0 ? 'paid' : 'partial';
+  if ((method === 'card' || method === 'wallet') && !String(body.approvalCode ?? '').trim()) throw new HttpError(400, 'Enter the approval code printed by the terminal.');
+  inv.payments.push({
+    _id: uid(), method, kind: 'payment', amount, reference: body.reference ?? '', isDeposit: body.isDeposit === true, paidAt: new Date().toISOString(),
+    cardBrand: body.cardBrand ?? null, cardLast4: body.cardLast4 ?? null, approvalCode: body.approvalCode ?? null, walletType: body.walletType ?? null,
+    recordedBy: recorder(),
+  });
+  settle(inv);
   return { invoice: invoiceFor(inv.reservation) };
 }, 200);
+post('/api/invoices/:id/refund', ({ params, body }) => {
+  const inv = invoiceById(params.id);
+  const original = inv.payments.find((p: Rec) => p._id === body.paymentId && p.kind === 'payment');
+  if (!original) throw new HttpError(404, 'Payment not found on this invoice');
+  if (!String(body.reason ?? '').trim()) throw new HttpError(400, 'Give a reason for the refund.');
+  const amount = Number(body.amount);
+  const left = +(original.amount - refundedOf(inv, original._id)).toFixed(2);
+  if (!(amount > 0) || amount > left) throw new HttpError(400, `Only ${left.toFixed(2)} of this payment is left to refund.`);
+  inv.payments.push({ ...original, _id: uid(), kind: 'refund', amount, reference: `Refund: ${body.reason}`, refundOfId: original._id, isDeposit: false, paidAt: new Date().toISOString(), recordedBy: recorder() });
+  settle(inv);
+  return { invoice: invoiceFor(inv.reservation), onlineRefundNeeded: original.method === 'online' };
+}, 200);
+
+// ─── payment links, gateways, the guest pay page ─────────────────────────────
+
+const GATEWAYS = [
+  { id: 'billplz', label: 'Billplz (FPX & Malaysian wallets)', description: 'Online banking (FPX) and local wallets for guests paying in ringgit.', currencies: ['MYR'], envNames: ['BILLPLZ_API_KEY', 'BILLPLZ_COLLECTION_ID', 'BILLPLZ_X_SIGNATURE_KEY'], configured: false, missing: ['BILLPLZ_API_KEY', 'BILLPLZ_COLLECTION_ID', 'BILLPLZ_X_SIGNATURE_KEY'], webhookUrl: 'https://your-server.example/api/webhooks/billplz' },
+  { id: 'stripe', label: 'Stripe (cards & international)', description: 'Visa, Mastercard, Amex and wallets for foreign guests, in any currency.', currencies: ['any'], envNames: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET'], configured: false, missing: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET'], webhookUrl: 'https://your-server.example/api/webhooks/stripe' },
+  { id: 'sandbox', label: 'Test gateway (no real money)', description: 'For trying the pay-link flow end to end. Nothing is charged.', currencies: ['any'], envNames: ['PAYMENTS_SANDBOX'], configured: true, missing: [], webhookUrl: null },
+];
+get('/api/payments/providers', () => ({ providers: GATEWAYS }));
+
+const linkOut = (l: Rec) => ({ ...l, status: l.status === 'pending' && new Date(l.expiresAt) <= new Date() ? 'expired' : l.status, payUrl: `${location.origin}/pay/${l.token}` });
+get('/api/invoices/:id/payment-links', ({ params }) => ({ links: db.paymentLinks.filter((l) => l.invoiceId === params.id).map(linkOut).reverse() }));
+post('/api/invoices/:id/payment-links', ({ params, body }) => {
+  const inv = invoiceById(params.id);
+  const out = invoiceFor(inv.reservation);
+  const amount = body.amount === undefined ? out.balance : Number(body.amount);
+  if (!(amount > 0) || amount > out.balance) throw new HttpError(400, 'Link amount cannot exceed the balance.');
+  const link = { _id: uid(), token: uid().replace(/-/g, '') + uid().replace(/-/g, ''), invoiceId: inv._id, amount, isDeposit: body.deposit === true, status: 'pending', provider: null, providerRef: null, sentTo: body.email ?? null, expiresAt: new Date(Date.now() + (body.expiresInHours ?? 72) * 3600_000).toISOString(), paidAt: null };
+  db.paymentLinks.push(link);
+  return { link: linkOut(link) };
+});
+post('/api/payment-links/:id/cancel', ({ params }) => {
+  const link = find(db.paymentLinks, params.id, 'Link');
+  link.status = 'cancelled';
+  return { link: linkOut(link) };
+}, 200);
+
+const linkByToken = (token: string) => {
+  const link = db.paymentLinks.find((l) => l.token === token);
+  if (!link) throw new HttpError(404, 'This payment link was not found.');
+  return link;
+};
+get('/api/public/pay/:token', ({ params }) => {
+  const link = linkByToken(params.token);
+  const inv = invoiceById(link.invoiceId);
+  const out = invoiceFor(inv.reservation);
+  const status = linkOut(link).status;
+  return {
+    link: { status, amount: link.amount, expiresAt: link.expiresAt, provider: link.provider },
+    invoice: { invoiceNumber: inv.invoiceNumber, total: out.total, balance: out.balance, status: inv.status },
+    hotel: { name: db.settings.name, currency: db.settings.currency, currencySymbol: db.settings.currencySymbol },
+    guestFirstName: out.guestId?.firstName ?? '',
+    providers: status === 'pending' ? [{ id: 'sandbox', label: GATEWAYS[2].label, description: GATEWAYS[2].description }] : [],
+  };
+});
+post('/api/public/pay/:token/checkout', ({ params, body }) => {
+  const link = linkByToken(params.token);
+  if (link.status !== 'pending') throw new HttpError(410, 'This payment link is no longer active.');
+  if (body.provider !== 'sandbox') throw new HttpError(400, 'That payment option is not available.');
+  link.provider = 'sandbox';
+  link.providerRef = `sbx_${uid().slice(0, 8)}`;
+  return { url: `${location.origin}/pay/${link.token}?return=1&sandbox=${link.providerRef}` };
+}, 200);
+post('/api/public/pay/:token/sandbox-complete', ({ params, body }) => {
+  const link = linkByToken(params.token);
+  if (link.providerRef !== body.providerRef) throw new HttpError(400, 'That test payment was not started for this link.');
+  const inv = invoiceById(link.invoiceId);
+  inv.payments.push({ _id: uid(), method: 'online', kind: 'payment', amount: link.amount, reference: `Test gateway ${link.providerRef}`, isDeposit: link.isDeposit, provider: 'sandbox', paidAt: new Date().toISOString(), recordedBy: null });
+  link.status = 'paid';
+  link.paidAt = new Date().toISOString();
+  settle(inv);
+  return { status: 'paid' };
+}, 200);
+
+// ─── card holds and deposits ─────────────────────────────────────────────────
+
+get('/api/reservation-list/:id/holds', ({ params }) => ({ holds: db.holds.filter((h) => h.reservationId === params.id) }));
+post('/api/reservation-list/:id/holds', ({ params, body }) => {
+  const amount = Number(body.amount);
+  if (!(amount > 0)) throw new HttpError(400, 'Hold amount must be greater than 0');
+  if (!String(body.approvalCode ?? '').trim()) throw new HttpError(400, 'Enter the approval code printed by the terminal.');
+  const hold = { _id: uid(), reservationId: params.id, amount, status: 'held', capturedAmount: 0, cardBrand: body.cardBrand ?? null, cardLast4: body.cardLast4 || null, approvalCode: body.approvalCode, walletType: null, note: body.note ?? '', createdAt: new Date().toISOString() };
+  db.holds.push(hold);
+  return { hold };
+});
+put('/api/holds/:id/release', ({ params }) => {
+  const hold = find(db.holds, params.id, 'Hold');
+  if (hold.status !== 'held') throw new HttpError(409, `This hold was already ${hold.status}.`);
+  hold.status = 'released';
+  return { hold };
+});
+put('/api/holds/:id/capture', ({ params, body }) => {
+  const hold = find(db.holds, params.id, 'Hold');
+  if (hold.status !== 'held') throw new HttpError(409, `This hold was already ${hold.status}.`);
+  const amount = body.amount === undefined ? hold.amount : Number(body.amount);
+  if (!(amount > 0) || amount > hold.amount) throw new HttpError(400, `A capture cannot be more than the hold of ${hold.amount.toFixed(2)}.`);
+  const inv = db.invoices.find((i) => i.reservation === hold.reservationId);
+  if (!inv) throw new HttpError(400, "Open this stay's invoice first, then capture the hold onto it.");
+  inv.payments.push({ _id: uid(), method: 'card', kind: 'payment', amount, reference: 'Captured from card hold', isDeposit: false, paidAt: new Date().toISOString(), cardBrand: hold.cardBrand, cardLast4: hold.cardLast4, approvalCode: hold.approvalCode, recordedBy: recorder() });
+  hold.status = 'captured';
+  hold.capturedAmount = amount;
+  settle(inv);
+  return { hold, invoice: invoiceFor(inv.reservation) };
+});
+get('/api/reservation-list/:id/deposit', ({ params }) => {
+  const res = find(db.reservations, params.id, 'Reservation');
+  const percent = db.settings.depositPercent ?? 0;
+  const required = +(priceOf(res) * res.daysOfStay * percent / 100).toFixed(2);
+  const inv = db.invoices.find((i) => i.reservation === res._id);
+  const paid = +(inv?.payments.filter((p: Rec) => p.isDeposit && p.kind === 'payment').reduce((sum: number, p: Rec) => sum + p.amount - refundedOf(inv, p._id), 0) ?? 0).toFixed(2);
+  return { percent, refundDays: db.settings.depositRefundDays ?? 7, required, paid, outstanding: Math.max(+(required - paid).toFixed(2), 0), invoiceId: inv?._id ?? null };
+});
 post('/api/invoices/:id/send', ({ params }) => {
   const inv = invoiceById(params.id);
   if (inv.status === 'draft') inv.status = 'sent';

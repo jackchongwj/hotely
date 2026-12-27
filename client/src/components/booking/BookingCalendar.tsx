@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeftIcon, ChevronRightIcon, XIcon, LogInIcon, LogOutIcon } from 'lucide-react';
 import { calendarApi, reservationApi, roomApi, CalendarReservation, CalendarRoom, RoomDetail } from '../../services/api';
+import { checkOutGuest } from '../../lib/checkOut';
 import { toastSuccess, toastError, reportError } from '../../lib/toast';
 import { confirm as confirmDialog } from '../../lib/confirm';
 
@@ -209,7 +210,7 @@ function ResPopover({
     ))) return;
     setActing(true);
     try {
-      await reservationApi.checkOut(res._id);
+      if (!(await checkOutGuest(res._id, guestLabel(res)))) return;
       toastSuccess(`${guestLabel(res)} checked out`);
       onClose();
       onRefresh();

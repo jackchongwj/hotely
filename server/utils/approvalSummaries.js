@@ -21,6 +21,17 @@ export const describeGuest = (verb) => async (req) => {
   return g && `${verb} ${g.firstName} ${g.lastName} (${g.customerId})`;
 };
 
+export const describeRefund = async (req) => {
+  const [inv] = await db.select().from(invoices).where(eq(invoices.id, req.params.id));
+  const { amount, reason } = req.body ?? {};
+  return inv && `Refund ${amount} on invoice ${inv.invoiceNumber}${reason ? ` (${reason})` : ''}`;
+};
+
+export const describeHoldCapture = async (req) => {
+  const { amount } = req.body ?? {};
+  return `Capture ${amount ?? 'the full amount'} of a card hold onto the invoice`;
+};
+
 export const describePayment = async (req) => {
   const [inv] = await db.select().from(invoices).where(eq(invoices.id, req.params.id));
   const { method, amount } = req.body ?? {};

@@ -2,7 +2,12 @@ import express from 'express';
 import { requireAuth, requireAdminAuth } from '../middleware/auth.middleware.js';
 import { validate, createReservationSchema, createGuestSchema, createInventorySchema, createUserSchema } from '../middleware/validate.middleware.js';
 import { upload } from '../middleware/upload.middleware.js';
-import { heavyLimiter } from '../middleware/rateLimit.middleware.js';
+import { heavyLimiter, publicLimiter } from '../middleware/rateLimit.middleware.js';
+import { listHolds, createHold, releaseCardHold, captureCardHold, getDeposit } from '../controllers/holds.controller.js';
+import {
+  getProviders, createPaymentLink, listPaymentLinks, cancelPaymentLink,
+  publicPayPage, publicCheckout, publicSandboxComplete, billplzWebhook, stripeWebhook,
+} from '../controllers/payments.controller.js';
 import { dashboard, getOccupancy, getExpectedArrivals, getCurrentGuests, getExpectedDepartures, getDailyRevenue, getWeeklyRevenue } from '../controllers/dashboard.controller.js';
 import { createReservation, getAllReservations, getReservationSummary, getArrivalsToday, cancelReservation, editReservation, extendReservation, checkOutReservation, checkInReservation, setReservationFlags, markNoShow, scanReservation } from '../controllers/reservation.controller.js';
 import { getCalendar } from '../controllers/calendar.controller.js';
@@ -20,10 +25,10 @@ import { getShifts, createShift, updateShift, deleteShift } from '../controllers
 import { getOccupancyTrend, getRevenueByType, getKPIs, getRevenueTrend, getBookingChannels, getMonthlySummary } from '../controllers/analytics.controller.js';
 import { getFolioCharges, addFolioCharge, deleteFolioCharge } from '../controllers/folio.controller.js';
 import { exportReservations, exportGuests, exportHousekeeping } from '../controllers/export.controller.js';
-import { getOrCreateInvoice, recordPayment, voidInvoice, sendInvoice, getInvoicePDF } from '../controllers/invoice.controller.js';
+import { getOrCreateInvoice, recordPayment, refundPayment, voidInvoice, sendInvoice, getInvoicePDF } from '../controllers/invoice.controller.js';
 import { approvable } from '../middleware/approval.middleware.js';
 import { getApprovals, getPendingCount, approveRequest, rejectRequest } from '../controllers/approval.controller.js';
-import { describeGuest, describeReservation, describePayment } from '../utils/approvalSummaries.js';
+import { describeGuest, describeReservation, describePayment, describeRefund, describeHoldCapture } from '../utils/approvalSummaries.js';
 import { getAllTickets, createTicket, updateTicket, deleteTicket, getTicketStats } from '../controllers/maintenance.controller.js';
 
 const router = express.Router();
@@ -153,6 +158,24 @@ router.get('/export/housekeeping', requireAuth, heavyLimiter, exportHousekeeping
 // Invoice management
 router.get( '/invoices/reservation/:reservationId', requireAuth,      getOrCreateInvoice);
 router.post('/invoices/:id/payment',                requireAuth,      approvable('invoice.payment', 'Record a payment', recordPayment, describePayment));
+router.post('/invoices/:id/refund',                 requireAuth,      approvable('invoice.refund', 'Refund a payment', refundPayment, describeRefund));
+router.get( '/invoices/:id/payment-links',          requireAuth,      listPaymentLinks);
+router.post('/invoices/:id/payment-links',          requireAuth,      createPaymentLink);
+router.post('/payment-links/:id/cancel',            requireAuth,      cancelPaymentLink);
+router.get( '/reservation-list/:id/holds',          requireAuth,      listHolds);
+router.post('/reservation-list/:id/holds',          requireAuth,      createHold);
+router.get( '/reservation-list/:id/deposit',        requireAuth,      getDeposit);
+router.put( '/holds/:id/release',                   requireAuth,      releaseCardHold);
+router.put( '/holds/:id/capture',                   requireAuth,      approvable('hold.capture', 'Capture a card hold', captureCardHold, describeHoldCapture));
+router.get( '/payments/providers',                  requireAdminAuth, getProviders);
+
+// Open to the public on purpose: the guest's pay page, and the gateways' webhooks (which prove themselves by signature).
+router.get( '/public/pay/:token',                   publicLimiter, publicPayPage);
+router.post('/public/pay/:token/checkout',          publicLimiter, publicCheckout);
+router.post('/public/pay/:token/sandbox-complete',  publicLimiter, publicSandboxComplete);
+router.post('/webhooks/billplz',                    billplzWebhook);
+router.post('/webhooks/stripe',                     stripeWebhook);
+
 router.post('/invoices/:id/send',                   requireAuth,      sendInvoice);
 router.put( '/invoices/:id/void',                   requireAdminAuth, voidInvoice);
 router.get( '/invoices/:id/pdf',                    requireAuth,      heavyLimiter, getInvoicePDF);

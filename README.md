@@ -98,6 +98,29 @@ Sign in with the seeded accounts:
 
 These are sample credentials for local use. Change the seed before pointing the app at real data.
 
+## Payments
+
+Every channel is built and tested; the online ones switch on when you add their keys, with no code changes.
+
+- **At the desk.** *Take Payment* on an invoice records cash, card, mobile wallet (Apple, Google or Samsung Pay),
+  bank transfer or other. Card and wallet payments are charged on the hotel's own terminal first; staff then log the
+  brand, last four digits and approval code from the slip. Refunds are recorded against the payment they return, with a
+  reason, and the invoice totals are always rebuilt from that ledger. Payments and refunds by non-administrators wait
+  for approval.
+- **Card holds.** Pre-authorisations and incidental holds are recorded against the stay, then released or captured (all
+  or part) onto the invoice.
+- **Pay by link.** *Send pay link* emails the guest a link to a page that needs no sign-in. The guest picks a gateway:
+  **Billplz** (FPX and Malaysian wallets, ringgit only) or **Stripe** (cards, any currency). The gateway reports the
+  result to `/api/webhooks/billplz` or `/api/webhooks/stripe`, which are checked by signature and recorded once even if
+  the gateway sends them twice. Hotel Settings → Online Payments shows what is connected, what is still missing and the
+  webhook address to give each gateway. Set `PAYMENTS_SANDBOX=1` to try the whole flow with a test gateway.
+- **Deposits.** Set a percentage and a refund cut-off in Hotel Settings. Staff see the deposit due on the invoice and can
+  take it at the desk or by link. Cancelling at least that many days before arrival refunds a desk deposit in the
+  ledger; later cancellations keep it. A deposit paid online is flagged so someone returns it from the gateway's own
+  dashboard.
+- **Going live.** Billplz needs a merchant account (the sandbox is free); Stripe works with test keys straight away.
+  Keys live only in `server/.env`, and are never sent to the browser.
+
 ## Team chat
 
 The chat bubble at the bottom right opens a panel with an **All staff** channel, **groups**, and a direct-message

@@ -142,6 +142,15 @@ export class PendingApprovalError extends Error {
   }
 }
 
+/** A failed request, with the status and any machine-readable fields the server sent (for example `code`). */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly details: Record<string, any> = {}) {
+    super(message);
+    this.name = 'ApiError';
+  }
+  get code(): string | undefined { return this.details.code; }
+}
+
 // Reads that many pages share (guests, room types, reports, ...) are kept for a short while so moving between
 // pages does not refetch them. Any successful write, sign-in or sign-out empties the whole cache, so what you
 // change yourself is never stale; only other people's changes can lag, by at most the TTL.
@@ -175,7 +184,7 @@ async function send<T>(url: string, options?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.message || body.error?.message || body.error || `Request failed: ${res.status}`);
+    throw new ApiError(body.message || body.error?.message || body.error || `Request failed: ${res.status}`, res.status, body);
   }
   const body = await res.json();
   if (res.status === 202 && body.pending) throw new PendingApprovalError(body.message);
@@ -291,7 +300,7 @@ export const reservationApi = {
     }),
 
   cancel: (id: string) =>
-    request<{ message: string }>(`/api/reservation-list/${id}`, { method: 'PUT' }),
+    request<{ message: string; deposit?: DepositOutcome }>(`/api/reservation-list/${id}`, { method: 'PUT' }),
 
   extend: (id: string, departureDate: string) =>
     request<{ message: string }>(`/api/reservation-list/${id}/extend`, {
@@ -305,8 +314,11 @@ export const reservationApi = {
       body: JSON.stringify({ roomId }),
     }),
 
-  checkOut: (id: string) =>
-    request<{ message: string }>(`/api/reservation-list/${id}/check-out`, { method: 'PUT' }),
+  checkOut: (id: string, allowUnpaid = false) =>
+    request<{ message: string }>(`/api/reservation-list/${id}/check-out`, {
+      method: 'PUT',
+      body: JSON.stringify({ allowUnpaid }),
+    }),
 
   setFlags: (id: string, flags: { earlyCheckIn?: boolean; lateCheckOut?: boolean }) =>
     request<{ message: string; reservation: Reservation }>(`/api/reservation-list/${id}/flags`, {
@@ -612,15 +624,36 @@ export const notificationApi = {
 // ─── Invoice API ──────────────────────────────────────────────────────────────
 
 export type InvoiceStatus = 'draft' | 'sent' | 'partial' | 'paid' | 'void';
-export type PaymentMethod = 'cash' | 'card' | 'ewallet' | 'bank_transfer' | 'other';
+/** `online` payments arrive through a gateway; staff record the others by hand. */
+export type PaymentMethod = 'cash' | 'card' | 'wallet' | 'bank_transfer' | 'online' | 'other';
+export type DeskPaymentMethod = Exclude<PaymentMethod, 'online'>;
 
 export interface InvoicePayment {
   _id: string;
   method: PaymentMethod;
+  kind: 'payment' | 'refund';
   amount: number;
   reference: string;
   paidAt: string;
+  isDeposit: boolean;
+  provider?: string | null;
+  cardBrand?: string | null;
+  cardLast4?: string | null;
+  approvalCode?: string | null;
+  walletType?: string | null;
+  refundOfId?: string | null;
   recordedBy?: { fname: string; lname: string } | null;
+}
+
+export interface DeskPaymentInput {
+  method: DeskPaymentMethod;
+  amount: number;
+  reference?: string;
+  isDeposit?: boolean;
+  cardBrand?: string;
+  cardLast4?: string;
+  approvalCode?: string;
+  walletType?: string;
 }
 
 export interface InvoiceLineItem {
@@ -654,8 +687,14 @@ export const invoiceApi = {
   getOrCreate: (reservationId: string) =>
     request<{ invoice: Invoice }>(`/api/invoices/reservation/${reservationId}`),
 
-  recordPayment: (id: string, data: { method: PaymentMethod; amount: number; reference?: string }) =>
+  recordPayment: (id: string, data: DeskPaymentInput) =>
     request<{ invoice: Invoice }>(`/api/invoices/${id}/payment`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  refund: (id: string, data: { paymentId: string; amount: number; reason: string }) =>
+    request<{ invoice: Invoice; onlineRefundNeeded: boolean }>(`/api/invoices/${id}/refund`, {
       method: 'POST',
       body: JSON.stringify(data),
     }),
@@ -667,6 +706,97 @@ export const invoiceApi = {
     request<{ invoice: Invoice }>(`/api/invoices/${id}/void`, { method: 'PUT' }),
 
   pdfUrl: (id: string) => `/api/invoices/${id}/pdf`,
+};
+
+// ─── Payment channels: pay links, gateways, card holds, deposits ──────────────
+
+export interface PaymentLink {
+  _id: string;
+  token: string;
+  amount: number;
+  isDeposit: boolean;
+  status: 'pending' | 'paid' | 'cancelled' | 'expired';
+  provider?: string | null;
+  sentTo?: string | null;
+  expiresAt: string;
+  paidAt?: string | null;
+  payUrl: string;
+}
+
+export interface GatewayInfo {
+  id: string;
+  label: string;
+  description: string;
+  currencies: string[];
+  configured: boolean;
+  missing: string[];
+  envNames: string[];
+  webhookUrl: string | null;
+}
+
+export interface CardHold {
+  _id: string;
+  reservationId: string;
+  amount: number;
+  status: 'held' | 'released' | 'captured';
+  capturedAmount: number;
+  cardBrand?: string | null;
+  cardLast4?: string | null;
+  approvalCode?: string | null;
+  walletType?: string | null;
+  note?: string;
+  createdAt: string;
+}
+
+export interface DepositSummary {
+  percent: number;
+  refundDays: number;
+  required: number;
+  paid: number;
+  outstanding: number;
+  invoiceId: string | null;
+}
+
+export interface DepositOutcome {
+  action: 'none' | 'refunded' | 'forfeited' | 'online-refund-needed' | 'error';
+  amount: number;
+  onlineRefundAmount?: number;
+  message?: string;
+}
+
+const post = (body?: unknown): RequestInit => ({ method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
+
+export const paymentApi = {
+  gateways: () => request<{ providers: GatewayInfo[] }>('/api/payments/providers'),
+
+  links: (invoiceId: string) => request<{ links: PaymentLink[] }>(`/api/invoices/${invoiceId}/payment-links`),
+  createLink: (invoiceId: string, data: { amount?: number; email?: string; expiresInHours?: number; deposit?: boolean }) =>
+    request<{ link: PaymentLink }>(`/api/invoices/${invoiceId}/payment-links`, post(data)),
+  cancelLink: (id: string) => request<{ link: PaymentLink }>(`/api/payment-links/${id}/cancel`, post()),
+
+  holds: (reservationId: string) => request<{ holds: CardHold[] }>(`/api/reservation-list/${reservationId}/holds`),
+  placeHold: (reservationId: string, data: { amount: number; cardBrand?: string; cardLast4?: string; approvalCode: string; walletType?: string; note?: string }) =>
+    request<{ hold: CardHold }>(`/api/reservation-list/${reservationId}/holds`, post(data)),
+  releaseHold: (id: string) => request<{ hold: CardHold }>(`/api/holds/${id}/release`, { method: 'PUT' }),
+  captureHold: (id: string, amount?: number) =>
+    request<{ hold: CardHold; invoice: Invoice }>(`/api/holds/${id}/capture`, { method: 'PUT', body: JSON.stringify({ amount }) }),
+
+  deposit: (reservationId: string) => request<DepositSummary>(`/api/reservation-list/${reservationId}/deposit`),
+};
+
+// What the guest sees on the public pay page. These calls need no sign-in.
+export interface PayPage {
+  link: { status: PaymentLink['status']; amount: number; expiresAt: string; provider?: string | null };
+  invoice: { invoiceNumber: string; total: number; balance: number; status: InvoiceStatus };
+  hotel: { name: string; currency: string; currencySymbol: string };
+  guestFirstName: string;
+  providers: { id: string; label: string; description: string }[];
+}
+
+export const publicPayApi = {
+  get: (token: string) => request<PayPage>(`/api/public/pay/${token}`),
+  checkout: (token: string, provider: string) => request<{ url: string }>(`/api/public/pay/${token}/checkout`, post({ provider })),
+  completeTest: (token: string, providerRef: string) => request<{ status: string }>(`/api/public/pay/${token}/sandbox-complete`, post({ providerRef })),
 };
 
 // ─── Activity Log API ─────────────────────────────────────────────────────────
@@ -745,6 +875,8 @@ export interface HotelSettings {
   bankName?: string;
   bankAccountName?: string;
   bankAccountNumber?: string;
+  depositPercent?: number;
+  depositRefundDays?: number;
 }
 
 export const hotelSettingsApi = {

@@ -8,6 +8,7 @@ import { SearchIcon, FilterIcon, CalendarDaysIcon, ListIcon, CheckCircleIcon, XC
 import { QRCodeSVG } from 'qrcode.react';
 import QRScanModal from '../common/QRScanModal';
 import { reservationApi, guestApi, roomApi, reservationStatus, reservationTotal, Reservation, Guest, RoomDetail, Room, PendingApprovalError } from '../../services/api';
+import { checkOutGuest } from '../../lib/checkOut';
 import Pagination from '../common/Pagination';
 import BookingCalendar from './BookingCalendar';
 import { useCurrency } from '../../context/CurrencyContext';
@@ -190,8 +191,15 @@ const ReservationList = () => {
   const handleCancel = async (r: Reservation) => {
     if (!(await confirmDialog(`Cancel reservation ${r.reservationId}? This cannot be undone.`))) return;
     try {
-      await reservationApi.cancel(r._id);
+      const { deposit } = await reservationApi.cancel(r._id);
       toastSuccess(`${r.reservationId} cancelled`);
+      if (deposit && deposit.action !== 'none') {
+        const amount = money(deposit.amount, true);
+        if (deposit.action === 'refunded') toastSuccess(`Deposit of ${amount} refunded in the ledger${deposit.onlineRefundAmount ? `. ${money(deposit.onlineRefundAmount, true)} was paid online and must be returned from the gateway dashboard.` : '.'}`);
+        else if (deposit.action === 'online-refund-needed') toastError(`Deposit of ${amount} was paid online. Return it from the gateway dashboard, then record the refund on the invoice.`);
+        else if (deposit.action === 'forfeited') toastSuccess(`Cancelled inside the cut-off, so the ${amount} deposit is kept.`);
+        else toastError(`The deposit could not be settled: ${deposit.message ?? 'unknown error'}. Check the invoice.`);
+      }
     } catch (err) { reportError(err); }
     load(page, limit);
   };
@@ -323,7 +331,7 @@ const ReservationList = () => {
     const name = guest ? `${guest.firstName} ${guest.lastName}` : r.reservationId;
     if (!(await confirmDialog(`Check out ${name}? This will mark the room as vacant and create a cleaning task.`, { title: 'Check Out', confirmLabel: 'Check Out', danger: false }))) return;
     try {
-      await reservationApi.checkOut(r._id);
+      if (!(await checkOutGuest(r._id, name))) return;
       toastSuccess(`${name} checked out — cleaning task created`);
       setDeskVersion(v => v + 1);
       load(page, limit);
@@ -522,7 +530,7 @@ const ReservationList = () => {
                 <DetailRow label="Adults" value={r.numAdults} />
                 {(r.numChildren ?? 0) > 0 && <DetailRow label="Children" value={r.numChildren} />}
                 <DetailRow label="Booking Channel" value={r.bookingChannel} />
-                <DetailRow label="Total" value={total > 0 ? `$${total.toLocaleString()}` : '—'} />
+                <DetailRow label="Total" value={total > 0 ? money(total) : '—'} />
                 <DetailRow label="Created" value={new Date(r.created_at).toLocaleDateString()} />
               </div>
 

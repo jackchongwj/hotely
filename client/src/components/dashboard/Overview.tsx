@@ -7,8 +7,10 @@ import { RecentReservations } from './RecentReservations';
 import { UpcomingCheckins } from './UpcomingCheckins';
 import { StatCard } from './StatCard';
 import { reportError } from '../../lib/toast';
+import { useCurrency } from '../../context/CurrencyContext';
 
 const Overview = () => {
+  const { money } = useCurrency();
   const [occupancy, setOccupancy] = useState<{ rate: number } | null>(null);
   const [revenue, setRevenue] = useState<number | null>(null);
   const [arrivals, setArrivals] = useState<number | null>(null);
@@ -31,7 +33,7 @@ const Overview = () => {
     },
     {
       title: "Today's Revenue",
-      value: revenue != null ? `$${revenue.toLocaleString()}` : '—',
+      value: revenue != null ? money(revenue) : '—',
       change: '',
       changeType: 'positive' as const,
       icon: DollarSign,

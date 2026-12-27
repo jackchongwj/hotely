@@ -2,6 +2,7 @@ import { Resend } from 'resend';
 import nodemailer from 'nodemailer';
 import { getDb } from '../db/client.js';
 import { hotelSettings } from '../db/schema.js';
+import { methodLabel as methodLabelOf } from '../utils/paymentLabels.js';
 
 // ─── Transport selection ──────────────────────────────────────────────────────
 // Priority: Resend (if RESEND_API_KEY set) → nodemailer SMTP → skip
@@ -259,15 +260,44 @@ export const sendInvoiceEmail = async (guest, invoice, pdfBuffer) => {
   }).catch(() => {});
 };
 
+export const sendPaymentLinkEmail = async (guest, invoice, link, url) => {
+  if (!guest?.email) return;
+  const hotel  = await getHotel();
+  const symbol = hotel.currencySymbol ?? '$';
+  const fmt    = (n) => `${symbol}${Number(n).toFixed(2)}`;
+  const expires = new Date(link.expiresAt).toLocaleDateString('en-MY', { day: '2-digit', month: 'short', year: 'numeric' });
+
+  await send({
+    to: guest.email,
+    subject: `Pay invoice ${invoice.invoiceNumber} online – ${hotel.name || 'Hotel'}`,
+    html: baseLayout({
+      hotelName: hotel.name, address: hotel.address, accent: '#1d4ed8',
+      body: `
+        ${greeting(guest.firstName)}
+        <p style="margin:0 0 20px;font-size:15px;color:#374151">
+          You can pay for your stay securely online. Choose the option that suits you on the next page.
+        </p>
+        ${infoTable([
+          ['Invoice No.', `<strong style="font-family:monospace">${invoice.invoiceNumber}</strong>`],
+          ['Amount to pay', `<strong>${fmt(link.amount)}</strong>`],
+          ['Link valid until', expires],
+        ])}
+        <p style="margin:24px 0">
+          <a href="${url}" style="background:#1d4ed8;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:6px;font-weight:600;font-size:15px">Pay ${fmt(link.amount)}</a>
+        </p>
+        <p style="margin:0;font-size:12px;color:#6b7280">If the button does not work, copy this address into your browser:<br>${url}</p>
+        ${signOff(hotel.name || 'Hotel Team')}
+      `,
+    }),
+  }).catch(() => {});
+};
+
 export const sendPaymentReceiptEmail = async (guest, invoice, payment) => {
   if (!guest?.email) return;
   const hotel  = await getHotel();
   const symbol = hotel.currencySymbol ?? '$';
   const fmt    = (n) => `${symbol}${Number(n).toFixed(2)}`;
-  const methodLabel = {
-    cash: 'Cash', card: 'Debit / Credit Card', ewallet: 'E-Wallet',
-    bank_transfer: 'Bank Transfer', other: 'Other',
-  }[payment.method] ?? payment.method;
+  const methodLabel = methodLabelOf(payment.method);
 
   await send({
     to: guest.email,

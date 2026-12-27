@@ -6,17 +6,11 @@ import { invoices, invoiceLineItems, invoicePayments, reservations, guests, room
 import { nextInvoiceNumber } from '../db/sequences.js';
 import { toClient } from '../utils/serialize.js';
 import { sendInvoiceEmail, sendPaymentReceiptEmail } from '../services/email.service.js';
+import { addPayment, addRefund, parseDeskPayment, PaymentError } from '../services/payments.service.js';
+import { METHOD_LABELS } from '../utils/paymentLabels.js';
 
 const db = getDb();
 const reservationGuest = alias(guests, 'reservation_guest');
-
-const METHOD_LABELS = {
-  cash:          'Cash',
-  card:          'Debit / Credit Card',
-  ewallet:       'E-Wallet',
-  bank_transfer: 'Bank Transfer',
-  other:         'Other',
-};
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -52,7 +46,7 @@ const buildLineItems = async (reservation, roomType) => {
 // re-attaching the two child tables (lineItems ordered by position,
 // payments joined to their recordedBy user and ordered chronologically —
 // same order they'd have been pushed onto the old embedded array).
-const populateInvoice = async (id) => {
+export const populateInvoice = async (id) => {
   if (!id) return null;
   const [row] = await db.select({
     id: invoices.id,
@@ -91,8 +85,10 @@ const populateInvoice = async (id) => {
     db.select({ description: invoiceLineItems.description, quantity: invoiceLineItems.quantity, unitPrice: invoiceLineItems.unitPrice, total: invoiceLineItems.total })
       .from(invoiceLineItems).where(eq(invoiceLineItems.invoiceId, id)).orderBy(asc(invoiceLineItems.position)),
     db.select({
-      id: invoicePayments.id, method: invoicePayments.method, amount: invoicePayments.amount,
-      reference: invoicePayments.reference, paidAt: invoicePayments.paidAt,
+      id: invoicePayments.id, method: invoicePayments.method, kind: invoicePayments.kind, amount: invoicePayments.amount,
+      reference: invoicePayments.reference, paidAt: invoicePayments.paidAt, isDeposit: invoicePayments.isDeposit,
+      provider: invoicePayments.provider, cardBrand: invoicePayments.cardBrand, cardLast4: invoicePayments.cardLast4,
+      approvalCode: invoicePayments.approvalCode, walletType: invoicePayments.walletType, refundOfId: invoicePayments.refundOfId,
       recordedBy: { fname: users.fname, lname: users.lname },
     }).from(invoicePayments)
       .leftJoin(users, eq(invoicePayments.recordedById, users.id))
@@ -148,44 +144,32 @@ export const getOrCreateInvoice = async (req, res) => {
   }
 };
 
+const paymentFailure = (res, error) => {
+  if (error instanceof PaymentError) return res.status(error.status).json({ message: error.message, ...error.extra });
+  return res.status(400).json({ message: error.message });
+};
+
 export const recordPayment = async (req, res) => {
   try {
-    const { id } = req.params;
-    const { method, amount, reference } = req.body;
-
-    if (!method || !amount) return res.status(400).json({ message: 'method and amount are required' });
-
-    const [invoice] = await db.select().from(invoices).where(eq(invoices.id, id));
-    if (!invoice) return res.status(404).json({ message: 'Invoice not found' });
-    if (invoice.status === 'paid')  return res.status(400).json({ message: 'Invoice is already fully paid' });
-    if (invoice.status === 'void')  return res.status(400).json({ message: 'Cannot record payment on a voided invoice' });
-
-    const payAmt = Math.min(+Number(amount).toFixed(2), +invoice.balance.toFixed(2));
-    if (!(payAmt > 0)) return res.status(400).json({ message: 'Payment amount must be greater than 0' });
-
-    const [payment] = await db.insert(invoicePayments).values({
-      invoiceId: id,
-      method,
-      amount: payAmt,
-      reference: reference?.trim() ?? '',
-      paidAt: new Date(),
-      recordedById: req.user?.id,
-    }).returning();
-
-    const amountPaid = +(invoice.amountPaid + payAmt).toFixed(2);
-    let balance = +(invoice.total - amountPaid).toFixed(2);
-    if (balance < 0) balance = 0;
-    const status = balance <= 0 ? 'paid' : 'partial';
-
-    await db.update(invoices).set({ amountPaid, balance, status }).where(eq(invoices.id, id));
+    const entry = parseDeskPayment(req.body);
+    const { payment, invoice } = await addPayment(req.params.id, entry, { recordedById: req.user?.id });
 
     // Fire-and-forget receipt email
     const [guest] = invoice.guestId ? await db.select().from(guests).where(eq(guests.id, invoice.guestId)) : [null];
-    sendPaymentReceiptEmail(guest, { ...invoice, amountPaid, balance, status }, payment).catch(() => {});
+    sendPaymentReceiptEmail(guest, invoice, payment).catch(() => {});
 
-    res.json({ invoice: toClient(await populateInvoice(id)) });
+    res.json({ invoice: toClient(await populateInvoice(req.params.id)) });
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    paymentFailure(res, error);
+  }
+};
+
+export const refundPayment = async (req, res) => {
+  try {
+    const { onlineRefundNeeded } = await addRefund(req.params.id, req.body ?? {}, { recordedById: req.user?.id });
+    res.json({ invoice: toClient(await populateInvoice(req.params.id)), onlineRefundNeeded });
+  } catch (error) {
+    paymentFailure(res, error);
   }
 };
 
@@ -363,9 +347,9 @@ async function buildPDFBuffer(invoice, settings) {
         const date = new Date(p.paidAt).toLocaleDateString('en-MY', { day:'2-digit', month:'short', year:'numeric' });
         doc.font('Helvetica').fontSize(8).fillColor('#111827')
            .text(date,                         50,  y, { width: 80 })
-           .text(METHOD_LABELS[p.method] ?? p.method, 135, y, { width: 130 })
+           .text(`${METHOD_LABELS[p.method] ?? p.method}${p.kind === 'refund' ? ' (refund)' : ''}`, 135, y, { width: 130 })
            .text(p.reference || '—',           270, y, { width: 130 })
-           .text(fmt(p.amount),                460, y, { width: 85, align: 'right' });
+           .text(`${p.kind === 'refund' ? '-' : ''}${fmt(p.amount)}`, 460, y, { width: 85, align: 'right' });
         doc.moveDown(0.45);
       }
     }

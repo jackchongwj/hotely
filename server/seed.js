@@ -41,7 +41,7 @@ async function seed() {
   // ── Hotel settings (kept; created only if missing) ─────────────────────────
   let [settings] = await db.select().from(schema.hotelSettings).limit(1);
   if (!settings) {
-    [settings] = await db.insert(schema.hotelSettings).values({ name: 'HOTELY' }).returning();
+    [settings] = await db.insert(schema.hotelSettings).values({ name: 'HOTELY', currency: 'MYR', currencySymbol: 'RM' }).returning();
   }
   const taxRate = settings.taxRate ?? 0;
 

@@ -8,3 +8,10 @@
 - Cookies are shared across `localhost` ports. To test as a second user in the browser, use `127.0.0.1` (start Vite with `--host`), not another localhost port.
 - `npm test --prefix server` runs against the dev database. Tests clean up their own rows, but `seed.js` wipes everything except `hotel_settings`.
 - Seed dates are relative to the day it runs. Reseed to bring "today" back in line.
+
+- A test that picks "any other room" from the seeded data will modify real dev rows when the code under test is broken (a red run checked a guest into room 101). Tests create their own fixtures for anything they mutate.
+- Hotel room statuses: Vacant | Occupied | Maintenance | Out Of Order. Check-in needs Vacant.
+
+- drizzle wraps Postgres errors: the SQLSTATE (e.g. 23505) can be on `err.cause.code`, not `err.code`.
+- Demo mode keeps data in memory, so a full page load resets it. Navigate client-side (history.pushState + popstate) when testing multi-page flows there.
+- Webhook routes need the raw body (Stripe signs exact bytes): index.js keeps `req.rawBody` via express.json's `verify`.

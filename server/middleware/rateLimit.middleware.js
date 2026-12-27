@@ -30,6 +30,9 @@ const limiter = (limit, windowMs = 60_000) => rateLimit({
 /** Everything under /api: 300 requests a minute per person (API_RATE_LIMIT_MAX). */
 export const apiLimiter = limiter(fromEnv('API_RATE_LIMIT_MAX', 300));
 
+/** The guest pay page and its checkout calls need no sign-in, so they are limited per address: 30 a minute. */
+export const publicLimiter = limiter(fromEnv('PUBLIC_RATE_LIMIT_MAX', 30));
+
 /** Exports, invoice PDFs and file uploads are expensive: 20 a minute per person (HEAVY_RATE_LIMIT_MAX). */
 export const heavyLimiter = limiter(fromEnv('HEAVY_RATE_LIMIT_MAX', 20));
 

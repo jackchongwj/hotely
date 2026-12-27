@@ -4,6 +4,7 @@ import {
 } from 'recharts';
 import { dashboardApi } from '../../services/api';
 import { reportError } from '../../lib/toast';
+import { useCurrency } from '../../context/CurrencyContext';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -11,6 +12,7 @@ const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const weekdayOf = (date: string) => DAY_LABELS[new Date(`${date}T00:00:00`).getDay()];
 
 export function RevenueChart() {
+  const { money } = useCurrency();
   const [data, setData] = useState<{ name: string; revenue: number }[]>([]);
 
   useEffect(() => {
@@ -39,11 +41,11 @@ export function RevenueChart() {
             </defs>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
             <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 12 }} dy={10} />
-            <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 12 }} tickFormatter={(v) => `$${v / 1000}k`} />
+            <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 12 }} tickFormatter={(v) => money(v / 1000, false).replace(/\.\d+$/, '') + 'k'} />
             <Tooltip
               contentStyle={{ backgroundColor: '#111827', border: 'none', borderRadius: '8px', color: '#fff' }}
               itemStyle={{ color: '#60a5fa' }}
-              formatter={(value: number) => [`$${value.toLocaleString()}`, 'Revenue']}
+              formatter={(value: number) => [money(value), 'Revenue']}
             />
             <Area type="monotone" dataKey="revenue" stroke="#2563eb" strokeWidth={3} fillOpacity={1} fill="url(#colorRevenue)" />
           </AreaChart>

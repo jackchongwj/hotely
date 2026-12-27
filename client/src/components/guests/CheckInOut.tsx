@@ -2,6 +2,7 @@ import { confirm as confirmDialog } from '../../lib/confirm';
 import { useState, useEffect, useMemo } from 'react';
 import { SearchIcon, LogInIcon, LogOutIcon, UserXIcon } from 'lucide-react';
 import { reservationApi, roomApi, reservationTotal, Reservation, Guest, RoomDetail, Room } from '../../services/api';
+import { checkOutGuest } from '../../lib/checkOut';
 import { toastSuccess, toastError, reportError } from '../../lib/toast';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { useClientTable } from '../../hooks/useClientTable';
@@ -96,7 +97,7 @@ const CheckInOut = () => {
   const handleCheckOut = async (r: Reservation) => {
     setActionId(r._id);
     try {
-      await reservationApi.checkOut(r._id);
+      if (!(await checkOutGuest(r._id, guestName(r)))) return;
       toastSuccess(`${guestName(r)} checked out — cleaning task created`);
       load();
     } catch (err: any) {

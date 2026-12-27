@@ -51,6 +51,11 @@ const removeFixtures = async () => {
     if (roomIds.length) await db.delete(s.rooms).where(inArray(s.rooms.id, roomIds));
     await db.delete(s.roomDetails).where(eq(s.roomDetails.id, oldType.id));
   }
+  const [annex] = await db.select().from(s.roomDetails).where(eq(s.roomDetails.name, `${surname} Annex`));
+  if (annex) {
+    await db.delete(s.rooms).where(eq(s.rooms.roomTypeId, annex.id));
+    await db.delete(s.roomDetails).where(eq(s.roomDetails.id, annex.id));
+  }
   await db.delete(s.guests).where(eq(s.guests.lastName, surname));
   await db.delete(s.notifications).where(like(s.notifications.message, `%${surname}%`));
   if (oldUser) {
@@ -160,6 +165,84 @@ describe('reservations', () => {
   });
 });
 
+describe('check-in and check-out rules', () => {
+  const book = async (from, to, extra = {}) => (await call('POST', '/api/reservation-list', { body: { ...stay(from, to), ...extra } })).body.reservation;
+  const checkIn = (r, roomId) => call('PUT', `/api/reservation-list/${r._id}/check-in`, { body: { roomId } });
+  const checkOut = (r, body) => call('PUT', `/api/reservation-list/${r._id}/check-out`, { body });
+  const newRoom = async (roomNumber, roomStatus = 'Vacant') => (await db.insert(s.rooms).values({ roomNumber, roomTypeId: roomType.id, roomStatus }).returning())[0];
+
+  test('a cancelled reservation cannot be checked in', async () => {
+    const r = await book('2034-01-01', '2034-01-03');
+    await db.update(s.reservations).set({ cancelled: true }).where(eq(s.reservations.id, r._id));
+    const res = await checkIn(r, room.id);
+    assert.equal(res.status, 409);
+    assert.match(res.body.error, /cancelled/i);
+    assert.equal((await db.select().from(s.rooms).where(eq(s.rooms.id, room.id)))[0].roomStatus, 'Vacant');
+  });
+
+  test('a guest who is already checked in cannot be checked in again', async () => {
+    const r = await book('2034-02-01', '2034-02-03');
+    const spare = await newRoom(99991);
+    assert.equal((await checkIn(r, room.id)).status, 200);
+    const again = await checkIn(r, spare.id);
+    assert.equal(again.status, 409);
+    assert.equal((await db.select().from(s.rooms).where(eq(s.rooms.id, spare.id)))[0].roomStatus, 'Vacant');
+    assert.equal((await checkOut(r)).status, 200);
+  });
+
+  test('an occupied room, or one that is not available, is refused', async () => {
+    const first = await book('2034-03-01', '2034-03-03');
+    const second = await book('2034-03-01', '2034-03-03');
+    assert.equal((await checkIn(first, room.id)).status, 200);
+    const taken = await checkIn(second, room.id);
+    assert.equal(taken.status, 409);
+    assert.match(taken.body.error, /not vacant|occupied/i);
+    const broken = await newRoom(99992, 'Maintenance');
+    assert.equal((await checkIn(second, broken.id)).status, 409);
+    assert.equal((await checkOut(first)).status, 200);
+  });
+
+  test('a room of a different type, or a missing room, is refused', async () => {
+    const r = await book('2034-04-01', '2034-04-03');
+    const [annex] = await db.insert(s.roomDetails).values({ name: `${surname} Annex`, description: 'Test', price: 50 }).returning();
+    const [elsewhere] = await db.insert(s.rooms).values({ roomNumber: 99993, roomTypeId: annex.id, roomStatus: 'Vacant' }).returning();
+    assert.equal((await checkIn(r, elsewhere.id)).status, 422);
+    assert.equal((await db.select().from(s.rooms).where(eq(s.rooms.id, elsewhere.id)))[0].roomStatus, 'Vacant');
+    assert.equal((await checkIn(r, undefined)).status, 400);
+    assert.equal((await checkIn(r, '00000000-0000-0000-0000-000000000000')).status, 404);
+    assert.equal((await call('PUT', '/api/reservation-list/00000000-0000-0000-0000-000000000000/check-in', { body: { roomId: room.id } })).status, 404);
+  });
+
+  test('check-out needs a guest who is checked in, and only works once', async () => {
+    const r = await book('2034-05-01', '2034-05-03');
+    assert.equal((await checkOut(r)).status, 409);
+    assert.equal((await checkIn(r, room.id)).status, 200);
+    assert.equal((await checkOut(r)).status, 200);
+    assert.equal((await checkOut(r)).status, 409);
+  });
+
+  test('check-out stops on an unpaid balance unless staff say to go ahead', async () => {
+    const r = await book('2034-06-01', '2034-06-03');
+    assert.equal((await checkIn(r, room.id)).status, 200);
+    const invoice = (await call('GET', `/api/invoices/reservation/${r._id}`)).body.invoice;
+    const blocked = await checkOut(r);
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.body.balance, invoice.total);
+    assert.equal(blocked.body.code, 'UNPAID_BALANCE');
+    assert.equal((await db.select().from(s.rooms).where(eq(s.rooms.id, room.id)))[0].roomStatus, 'Occupied');
+    assert.equal((await checkOut(r, { allowUnpaid: true })).status, 200);
+    assert.equal((await db.select().from(s.rooms).where(eq(s.rooms.id, room.id)))[0].roomStatus, 'Vacant');
+  });
+
+  test('check-out goes straight through once the invoice is paid', async () => {
+    const r = await book('2034-07-01', '2034-07-03');
+    assert.equal((await checkIn(r, room.id)).status, 200);
+    const invoice = (await call('GET', `/api/invoices/reservation/${r._id}`)).body.invoice;
+    await call('POST', `/api/invoices/${invoice._id}/payment`, { body: { method: 'cash', amount: invoice.total }, cookie: adminCookie });
+    assert.equal((await checkOut(r)).status, 200);
+  });
+});
+
 let invoice;
 
 describe('invoices', () => {
@@ -188,7 +271,7 @@ describe('invoices', () => {
 
     const part = await call('POST', `/api/invoices/${invoice._id}/payment`, { body: { method: 'cash', amount: 50 }, cookie: adminCookie });
     assert.equal(part.body.invoice.status, 'partial');
-    const rest = await call('POST', `/api/invoices/${invoice._id}/payment`, { body: { method: 'card', amount: 999999 }, cookie: adminCookie });
+    const rest = await call('POST', `/api/invoices/${invoice._id}/payment`, { body: { method: 'card', amount: 999999, approvalCode: 'FLOW1', cardLast4: '4242' }, cookie: adminCookie });
     assert.equal(rest.body.invoice.status, 'paid');
     assert.equal(rest.body.invoice.amountPaid, invoice.total);
     assert.equal(rest.body.invoice.balance, 0);
