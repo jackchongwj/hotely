@@ -9,6 +9,7 @@ import { toDate } from "../utils/dates.js";
 import { notifyAll } from "../services/notification.service.js";
 import { logActivity } from "../services/activityLog.service.js";
 import { sendBookingConfirmation, sendCheckInConfirmation, sendCheckOutSummary } from "../services/email.service.js";
+import { sendCancellationEmail } from "../services/paymentEmails.js";
 
 const db = getDb();
 
@@ -194,6 +195,27 @@ const buildReservationData = (guest, roomType, body) => ({
   bookingChannel: body.bookingChannel,
 });
 
+/** Books a room type for a guest, refusing when it is full. Throws an error carrying `status` when it cannot. */
+export const bookRoom = async (guest, roomType, body) => {
+  let reservation;
+  await db.transaction(async (tx) => {
+    // Serializes concurrent booking attempts for the same room type.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${roomType.id}))`);
+
+    const { ok, total, booked } = await checkAvailability(roomType.id, body.arrivalDate, body.departureDate, null, tx);
+    if (!ok) {
+      const err = new Error(`No ${roomType.name} rooms available for these dates (${booked}/${total} booked)`);
+      err.status = 409;
+      throw err;
+    }
+    if (body.roomId) await checkRequestedRoom(body.roomId, roomType, body.arrivalDate, body.departureDate, tx);
+    const reservationId = await nextReservationId();
+    const data = buildReservationData(guest, roomType, body);
+    [reservation] = await tx.insert(reservations).values({ reservationId, ...data, roomId: body.roomId || null }).returning();
+  });
+  return reservation;
+};
+
 export const createReservation = async (req, res) => {
   try {
     const [guest] = await db.select().from(guests).where(eq(guests.customerId, req.body.customerId));
@@ -204,21 +226,7 @@ export const createReservation = async (req, res) => {
 
     let reservation;
     try {
-      await db.transaction(async (tx) => {
-        // Serializes concurrent booking attempts for the same room type.
-        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${roomType.id}))`);
-
-        const { ok, total, booked } = await checkAvailability(roomType.id, req.body.arrivalDate, req.body.departureDate, null, tx);
-        if (!ok) {
-          const err = new Error(`No ${roomType.name} rooms available for these dates (${booked}/${total} booked)`);
-          err.status = 409;
-          throw err;
-        }
-        if (req.body.roomId) await checkRequestedRoom(req.body.roomId, roomType, req.body.arrivalDate, req.body.departureDate, tx);
-        const reservationId = await nextReservationId();
-        const data = buildReservationData(guest, roomType, req.body);
-        [reservation] = await tx.insert(reservations).values({ reservationId, ...data, roomId: req.body.roomId || null }).returning();
-      });
+      reservation = await bookRoom(guest, roomType, req.body);
     } catch (txErr) {
       if (txErr.status) return res.status(txErr.status).json({ message: txErr.message });
       throw txErr;
@@ -305,6 +313,7 @@ export const cancelReservation = async (req, res) => {
       }
     }
     const [g] = await db.select().from(guests).where(eq(guests.id, reservation.customerId));
+    sendCancellationEmail(g, reservation, deposit);
     notifyAll('cancelled', 'Reservation Cancelled',
       `Reservation ${reservation.reservationId} for ${g ? `${g.firstName} ${g.lastName}` : 'Guest'} has been cancelled`,
       '/booking/reservations').catch(() => {});

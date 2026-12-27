@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { XIcon, DownloadIcon, SendIcon, BanIcon, PlusIcon, CheckCircleIcon, AlertTriangleIcon, Undo2Icon } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { XIcon, LinkIcon, DownloadIcon, SendIcon, BanIcon, PlusIcon, CheckCircleIcon, AlertTriangleIcon, Undo2Icon } from 'lucide-react';
 import {
   invoiceApi, paymentApi, Invoice, InvoiceStatus, InvoicePayment, PaymentMethod, Guest, DepositSummary, PendingApprovalError,
 } from '../../services/api';
@@ -7,7 +8,7 @@ import { toastSuccess, toastError, reportError } from '../../lib/toast';
 import useEscapeKey from '../../hooks/useEscapeKey';
 import { useAuth } from '../../context/AuthContext';
 import { useCurrency } from '../../context/CurrencyContext';
-import TakePaymentForm from './TakePaymentForm';
+import ReceiptControl from './ReceiptControl';
 import PayLinkPanel from './PayLinkPanel';
 import CardHoldsPanel from './CardHoldsPanel';
 
@@ -17,6 +18,7 @@ const METHOD_LABELS: Record<PaymentMethod, string> = {
   wallet: 'Mobile wallet',
   bank_transfer: 'Bank transfer',
   online: 'Online',
+  ota: 'Prepaid by platform',
   other: 'Other',
 };
 
@@ -57,7 +59,8 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
   const [loading, setLoading] = useState(true);
   const [sending,   setSending]   = useState(false);
   const [voiding,   setVoiding]   = useState(false);
-  const [payForm, setPayForm] = useState<'payment' | 'deposit' | null>(null);
+  const navigate = useNavigate();
+  const toPayment = (mode?: 'deposit' | 'link') => navigate(`/finance/billing/${reservationId}/pay${mode ? `?mode=${mode}` : ''}`);
 
   const [refunding, setRefunding] = useState<{ id: string; amount: string; reason: string } | null>(null);
   const [refundBusy, setRefundBusy] = useState(false);
@@ -105,7 +108,7 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
   };
 
   const refundableOf = (p: InvoicePayment) => {
-    if (!invoice || p.kind !== 'payment') return 0;
+    if (!invoice || p.kind !== 'payment' || p.method === 'ota') return 0;
     const refunded = invoice.payments.filter(r => r.kind === 'refund' && r.refundOfId === p._id).reduce((sum, r) => sum + r.amount, 0);
     return Math.round((p.amount - refunded) * 100) / 100;
   };
@@ -236,11 +239,11 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
                       Deposit {deposit.outstanding > 0 ? 'due' : 'received'}: {fmt(deposit.outstanding > 0 ? deposit.outstanding : deposit.paid)}
                     </p>
                     <p className="text-xs text-amber-700/80 dark:text-amber-300/70">
-                      {deposit.percent}% of the room charge ({fmt(deposit.required)}). Refunded in full if cancelled {deposit.refundDays}+ days before arrival.
+                      {deposit.type === 'fixed' ? 'Fixed deposit' : `${deposit.percent}% of the room charge`} ({fmt(deposit.required)}). Refunded in full if cancelled {deposit.refundDays}+ days before arrival.
                     </p>
                   </div>
-                  {depositDue > 0 && payForm !== 'deposit' && (
-                    <button onClick={() => setPayForm('deposit')} className="shrink-0 px-3 py-1.5 text-xs font-medium bg-amber-600 hover:bg-amber-700 text-white rounded-md">Take deposit</button>
+                  {depositDue > 0 && (
+                    <button onClick={() => toPayment('deposit')} className="shrink-0 px-3 py-1.5 text-xs font-medium bg-amber-600 hover:bg-amber-700 text-white rounded-md">Pay deposit</button>
                   )}
                 </div>
               )}
@@ -263,10 +266,11 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
                                 : <CheckCircleIcon className="w-3.5 h-3.5 text-green-500 shrink-0" aria-hidden />}
                               <div className="min-w-0">
                                 <span className="font-medium text-gray-700 dark:text-gray-300">
-                                  {METHOD_LABELS[p.method] ?? p.method}{refund && ' refund'}
+                                  {p.method === 'ota' && p.otaName ? `Prepaid by ${p.otaName}` : METHOD_LABELS[p.method] ?? p.method}{refund && ' refund'}
                                 </span>
                                 {p.isDeposit && !refund && <span className="ml-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">deposit</span>}
                                 {detail && <p className="text-xs text-gray-400 truncate">{detail}</p>}
+                                {p.method === 'ota' && <p className="text-xs text-gray-400">{p.payoutStatus === 'received' ? `Payout received${p.payoutReference ? ` (${p.payoutReference})` : ''}` : `Waiting for ${p.otaName} to pay the hotel`}</p>}
                               </div>
                             </div>
                             <div className="text-right shrink-0 pl-3">
@@ -274,6 +278,7 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
                               <p className="text-xs text-gray-400">{new Date(p.paidAt).toLocaleDateString('en-MY')}</p>
                             </div>
                           </div>
+                          {!refund && <ReceiptControl invoice={invoice} payment={p} isAdmin={isAdmin} onChange={update} />}
                           {left > 0 && invoice.status !== 'void' && refunding?.id !== p._id && (
                             <button onClick={() => setRefunding({ id: p._id, amount: left.toFixed(2), reason: '' })} className="mt-1 text-xs font-medium text-gray-500 hover:text-amber-600 hover:underline">Refund…</button>
                           )}
@@ -302,20 +307,9 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
                 </div>
               )}
 
-              {/* Take payment */}
-              {canPayMore && payForm && (
-                <TakePaymentForm
-                  invoice={invoice}
-                  deposit={depositDue > 0 ? { outstanding: depositDue } : null}
-                  asDeposit={payForm === 'deposit'}
-                  onPaid={(updated) => { update(updated); setPayForm(null); }}
-                  onCancel={() => setPayForm(null)}
-                />
-              )}
-
               {/* Pay by link, card holds */}
               {invoice.status !== 'void' && (
-                <PayLinkPanel invoice={invoice} guest={guest} depositDue={depositDue} onChange={loadDeposit} />
+                <PayLinkPanel invoice={invoice} onChange={loadDeposit} />
               )}
               {invoice.status !== 'void' && <CardHoldsPanel reservationId={reservationId} onCaptured={update} />}
 
@@ -340,10 +334,16 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
             {/* Footer actions */}
             <div className="flex items-center justify-between px-6 py-4 border-t dark:border-gray-700 shrink-0 flex-wrap gap-2">
               <div className="flex gap-2">
-                {canPayMore && !payForm && (
-                  <button onClick={() => setPayForm('payment')}
+                {canPayMore && (
+                  <button onClick={() => toPayment()}
                     className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-md">
-                    <PlusIcon className="w-4 h-4" />Take Payment
+                    <PlusIcon className="w-4 h-4" />Pay Now
+                  </button>
+                )}
+                {canPayMore && (
+                  <button onClick={() => toPayment('link')}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 rounded-md hover:bg-blue-50 dark:hover:bg-blue-900/20">
+                    <LinkIcon className="w-4 h-4" />Send pay link
                   </button>
                 )}
                 {canVoid && (

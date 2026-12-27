@@ -4,6 +4,7 @@ import { CheckCircleIcon } from 'lucide-react';
 import { toastSuccess, toastError, reportError } from '../../lib/toast';
 import { setCurrencySymbol } from '../../lib/money';
 import PaymentGateways from './PaymentGateways';
+import ChannelConnections from './ChannelConnections';
 
 const inputCls = 'block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 px-3 text-sm focus:ring-blue-500 focus:border-blue-500';
 const labelCls = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1';
@@ -24,7 +25,7 @@ const DEFAULTS: HotelSettingsType = {
   checkInTime: '14:00', checkOutTime: '11:00',
   taxRate: 0, currency: 'USD', currencySymbol: '$',
   bankName: 'Maybank', bankAccountName: '', bankAccountNumber: '',
-  depositPercent: 0, depositRefundDays: 7,
+  depositType: 'percent', depositPercent: 0, depositFixed: 0, depositRefundDays: 7,
 };
 
 const HotelSettings = () => {
@@ -165,12 +166,31 @@ const HotelSettings = () => {
         {/* Deposits */}
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6 space-y-4">
           <h3 className="text-base font-semibold text-gray-800 dark:text-white border-b dark:border-gray-700 pb-3">Booking Deposit</h3>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className={labelCls} htmlFor="deposit-percent">Deposit (% of room charge)</label>
-              <input id="deposit-percent" type="number" min="0" max="100" step="1" className={inputCls}
-                value={form.depositPercent ?? 0} onChange={e => set('depositPercent', Number(e.target.value))} />
+          <fieldset>
+            <legend className={labelCls}>How the deposit is worked out</legend>
+            <div className="flex gap-4 text-sm text-gray-700 dark:text-gray-300">
+              {([['percent', 'Percentage of the room charge'], ['fixed', 'Fixed amount per booking']] as const).map(([value, text]) => (
+                <label key={value} className="flex items-center gap-2">
+                  <input type="radio" name="deposit-type" checked={(form.depositType ?? 'percent') === value} onChange={() => set('depositType', value)} />
+                  {text}
+                </label>
+              ))}
             </div>
+          </fieldset>
+          <div className="grid grid-cols-2 gap-4">
+            {(form.depositType ?? 'percent') === 'fixed' ? (
+              <div>
+                <label className={labelCls} htmlFor="deposit-fixed">Deposit amount ({form.currencySymbol || 'RM'})</label>
+                <input id="deposit-fixed" type="number" min="0" step="0.01" className={inputCls}
+                  value={form.depositFixed ?? 0} onChange={e => set('depositFixed', Number(e.target.value))} />
+              </div>
+            ) : (
+              <div>
+                <label className={labelCls} htmlFor="deposit-percent">Deposit (% of room charge)</label>
+                <input id="deposit-percent" type="number" min="0" max="100" step="1" className={inputCls}
+                  value={form.depositPercent ?? 0} onChange={e => set('depositPercent', Number(e.target.value))} />
+              </div>
+            )}
             <div>
               <label className={labelCls} htmlFor="deposit-days">Full refund if cancelled (days before arrival)</label>
               <input id="deposit-days" type="number" min="0" step="1" className={inputCls}
@@ -178,9 +198,13 @@ const HotelSettings = () => {
             </div>
           </div>
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            {(form.depositPercent ?? 0) > 0
-              ? `Staff are prompted to collect ${form.depositPercent}% of the room charge. Cancelling ${form.depositRefundDays ?? 7} or more days before arrival returns it; later cancellations keep it.`
-              : 'Set to 0 to not ask for a deposit.'}
+            {(form.depositType ?? 'percent') === 'fixed'
+              ? ((form.depositFixed ?? 0) > 0
+                ? `Staff are prompted to collect ${form.currencySymbol || 'RM'}${(form.depositFixed ?? 0).toFixed(2)} per booking (never more than the room charge). Cancelling ${form.depositRefundDays ?? 7} or more days before arrival returns it; later cancellations keep it.`
+                : 'Set an amount above 0 to ask for a deposit.')
+              : ((form.depositPercent ?? 0) > 0
+                ? `Staff are prompted to collect ${form.depositPercent}% of the room charge. Cancelling ${form.depositRefundDays ?? 7} or more days before arrival returns it; later cancellations keep it.`
+                : 'Set to 0 to not ask for a deposit.')}
           </p>
         </div>
 
@@ -215,6 +239,7 @@ const HotelSettings = () => {
       </form>
 
       <PaymentGateways />
+      <ChannelConnections />
 
       {/* Data Export */}
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6 space-y-3">

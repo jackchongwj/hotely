@@ -3,9 +3,12 @@ import { requireAuth, requireAdminAuth } from '../middleware/auth.middleware.js'
 import { validate, createReservationSchema, createGuestSchema, createInventorySchema, createUserSchema } from '../middleware/validate.middleware.js';
 import { upload } from '../middleware/upload.middleware.js';
 import { heavyLimiter, publicLimiter } from '../middleware/rateLimit.middleware.js';
+import { receiveBooking, getChannels } from '../controllers/channels.controller.js';
+import { getPayouts, receivePayout } from '../controllers/payouts.controller.js';
+import { uploadReceipt, downloadReceipt, deleteReceipt } from '../controllers/receipts.controller.js';
 import { listHolds, createHold, releaseCardHold, captureCardHold, getDeposit } from '../controllers/holds.controller.js';
 import {
-  getProviders, createPaymentLink, listPaymentLinks, cancelPaymentLink,
+  getProviders, getAvailableGateways, payInvoiceNow, createPaymentLink, listPaymentLinks, cancelPaymentLink,
   publicPayPage, publicCheckout, publicSandboxComplete, billplzWebhook, stripeWebhook,
 } from '../controllers/payments.controller.js';
 import { dashboard, getOccupancy, getExpectedArrivals, getCurrentGuests, getExpectedDepartures, getDailyRevenue, getWeeklyRevenue } from '../controllers/dashboard.controller.js';
@@ -168,11 +171,20 @@ router.get( '/reservation-list/:id/deposit',        requireAuth,      getDeposit
 router.put( '/holds/:id/release',                   requireAuth,      releaseCardHold);
 router.put( '/holds/:id/capture',                   requireAuth,      approvable('hold.capture', 'Capture a card hold', captureCardHold, describeHoldCapture));
 router.get( '/payments/providers',                  requireAdminAuth, getProviders);
+router.get( '/payments/ota-payouts',               requireAdminAuth, getPayouts);
+router.put( '/invoices/:id/payments/:paymentId/payout', requireAdminAuth, receivePayout);
+router.get( '/payments/available',                  requireAuth,      getAvailableGateways);
+router.post('/invoices/:id/pay-now',                requireAuth,      payInvoiceNow);
+router.post('/invoices/:id/payments/:paymentId/receipt',   requireAuth,      uploadReceipt);
+router.get( '/invoices/:id/payments/:paymentId/receipt',   requireAuth,      downloadReceipt);
+router.delete('/invoices/:id/payments/:paymentId/receipt', requireAdminAuth, deleteReceipt);
 
 // Open to the public on purpose: the guest's pay page, and the gateways' webhooks (which prove themselves by signature).
 router.get( '/public/pay/:token',                   publicLimiter, publicPayPage);
 router.post('/public/pay/:token/checkout',          publicLimiter, publicCheckout);
 router.post('/public/pay/:token/sandbox-complete',  publicLimiter, publicSandboxComplete);
+router.post('/channels/:platform/bookings',  publicLimiter, receiveBooking);
+router.get( '/channels',                    requireAdminAuth, getChannels);
 router.post('/webhooks/billplz',                    billplzWebhook);
 router.post('/webhooks/stripe',                     stripeWebhook);
 

@@ -15,3 +15,5 @@
 - drizzle wraps Postgres errors: the SQLSTATE (e.g. 23505) can be on `err.cause.code`, not `err.code`.
 - Demo mode keeps data in memory, so a full page load resets it. Navigate client-side (history.pushState + popstate) when testing multi-page flows there.
 - Webhook routes need the raw body (Stripe signs exact bytes): index.js keeps `req.rawBody` via express.json's `verify`.
+- Uploads: check magic bytes, not the filename or the browser's content type; receipts are served via an authenticated route with `Cache-Control: private, no-store` (a CDN once cached private files).
+- Pay Now never records money itself: the gateway webhook does. Only desk channels (cash, bank transfer, other, own-terminal card/wallet) are typed in by staff.

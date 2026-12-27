@@ -625,7 +625,7 @@ export const notificationApi = {
 
 export type InvoiceStatus = 'draft' | 'sent' | 'partial' | 'paid' | 'void';
 /** `online` payments arrive through a gateway; staff record the others by hand. */
-export type PaymentMethod = 'cash' | 'card' | 'wallet' | 'bank_transfer' | 'online' | 'other';
+export type PaymentMethod = 'cash' | 'card' | 'wallet' | 'bank_transfer' | 'online' | 'ota' | 'other';
 export type DeskPaymentMethod = Exclude<PaymentMethod, 'online'>;
 
 export interface InvoicePayment {
@@ -642,6 +642,13 @@ export interface InvoicePayment {
   approvalCode?: string | null;
   walletType?: string | null;
   refundOfId?: string | null;
+  /** Set when Booking.com or Agoda collected the money: which one, and whether they have paid the hotel yet. */
+  otaName?: string | null;
+  payoutStatus?: 'pending' | 'received' | null;
+  payoutReceivedAt?: string | null;
+  payoutReference?: string | null;
+  /** A photo or PDF of the slip or receipt. `url` is only set by the demo, which has no server to fetch it from. */
+  receipt?: { originalName: string; uploadedAt: string; url?: string } | null;
   recordedBy?: { fname: string; lname: string } | null;
 }
 
@@ -699,6 +706,22 @@ export const invoiceApi = {
       body: JSON.stringify(data),
     }),
 
+  receiptUrl: (invoiceId: string, paymentId: string) => `/api/invoices/${invoiceId}/payments/${paymentId}/receipt`,
+
+  uploadReceipt: (invoiceId: string, paymentId: string, file: File): Promise<{ invoice: Invoice }> =>
+    fetch(`/api/invoices/${invoiceId}/payments/${paymentId}/receipt`, {
+      method: 'POST',
+      credentials: 'include',
+      body: (() => { const f = new FormData(); f.append('receipt', file); return f; })(),
+    }).then(async (r) => {
+      if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.message || `Upload failed: ${r.status}`); }
+      clearApiCache();
+      return r.json();
+    }),
+
+  deleteReceipt: (invoiceId: string, paymentId: string) =>
+    request<{ invoice: Invoice }>(`/api/invoices/${invoiceId}/payments/${paymentId}/receipt`, { method: 'DELETE' }),
+
   send: (id: string) =>
     request<{ message: string; invoice: Invoice }>(`/api/invoices/${id}/send`, { method: 'POST' }),
 
@@ -717,6 +740,7 @@ export interface PaymentLink {
   isDeposit: boolean;
   status: 'pending' | 'paid' | 'cancelled' | 'expired';
   provider?: string | null;
+  providerRef?: string | null;
   sentTo?: string | null;
   expiresAt: string;
   paidAt?: string | null;
@@ -749,7 +773,9 @@ export interface CardHold {
 }
 
 export interface DepositSummary {
+  type: 'percent' | 'fixed';
   percent: number;
+  fixed: number;
   refundDays: number;
   required: number;
   paid: number;
@@ -766,8 +792,53 @@ export interface DepositOutcome {
 
 const post = (body?: unknown): RequestInit => ({ method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
 
+export interface OtaPayout {
+  paymentId: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  reservationCode: string;
+  guestName: string;
+  otaName: string;
+  reference: string;
+  amount: number;
+  paidAt: string;
+  payoutStatus: 'pending' | 'received';
+  payoutReference?: string | null;
+}
+export type OtaPayoutTotals = Record<string, { pending: number; received: number }>;
+
+export interface ChannelPlatform {
+  id: string;
+  name: string;
+  connected: boolean;
+  missing: string[];
+  bookingsUrl: string;
+  imported: number;
+  needsAttention: number;
+  lastReceivedAt: string | null;
+}
+export interface ChannelOverview {
+  platforms: ChannelPlatform[];
+  recent: { id: string; platformName: string; platformBookingId: string; status: string; message: string; guestName: string | null; reservationCode: string | null }[];
+}
+
+export const channelApi = {
+  overview: () => request<ChannelOverview>('/api/channels'),
+};
+
 export const paymentApi = {
+  payouts: (status: 'pending' | 'received' | 'all' = 'pending') =>
+    request<{ payouts: OtaPayout[]; totals: OtaPayoutTotals }>(`/api/payments/ota-payouts?status=${status}`),
+  receivePayout: (invoiceId: string, paymentId: string, reference: string) =>
+    request<{ invoice: Invoice }>(`/api/invoices/${invoiceId}/payments/${paymentId}/payout`, { method: 'PUT', body: JSON.stringify({ reference }) }),
+
   gateways: () => request<{ providers: GatewayInfo[] }>('/api/payments/providers'),
+
+  /** What the guest can pay through right now (cards, wallets, online banking). Empty until a gateway is connected. */
+  available: () => request<{ currency: string; currencySymbol: string; providers: { id: string; label: string; description: string }[] }>('/api/payments/available'),
+  /** Opens a gateway checkout for the guest in front of you. The payment is recorded when the gateway confirms it. */
+  payNow: (invoiceId: string, data: { provider: string; amount: number; deposit?: boolean }) =>
+    request<{ url: string; link: PaymentLink }>(`/api/invoices/${invoiceId}/pay-now`, post(data)),
 
   links: (invoiceId: string) => request<{ links: PaymentLink[] }>(`/api/invoices/${invoiceId}/payment-links`),
   createLink: (invoiceId: string, data: { amount?: number; email?: string; expiresInHours?: number; deposit?: boolean }) =>
@@ -876,6 +947,8 @@ export interface HotelSettings {
   bankAccountName?: string;
   bankAccountNumber?: string;
   depositPercent?: number;
+  depositType?: 'percent' | 'fixed';
+  depositFixed?: number;
   depositRefundDays?: number;
 }
 

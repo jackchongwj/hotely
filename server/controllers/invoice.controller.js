@@ -5,8 +5,10 @@ import { getDb } from '../db/client.js';
 import { invoices, invoiceLineItems, invoicePayments, reservations, guests, roomDetails, folios, hotelSettings, users } from '../db/schema.js';
 import { nextInvoiceNumber } from '../db/sequences.js';
 import { toClient } from '../utils/serialize.js';
-import { sendInvoiceEmail, sendPaymentReceiptEmail } from '../services/email.service.js';
+import { sendInvoiceEmail } from '../services/email.service.js';
+import { sendPaymentReceiptEmail, sendRefundEmail } from '../services/paymentEmails.js';
 import { addPayment, addRefund, parseDeskPayment, PaymentError } from '../services/payments.service.js';
+import { recordOtaPrepaid } from '../services/ota.service.js';
 import { METHOD_LABELS } from '../utils/paymentLabels.js';
 
 const db = getDb();
@@ -57,6 +59,7 @@ export const populateInvoice = async (id) => {
       arrivalDate: reservations.arrivalDate,
       departureDate: reservations.departureDate,
       daysOfStay: reservations.daysOfStay,
+      bookingChannel: reservations.bookingChannel,
       customerId: { id: reservationGuest.id, firstName: reservationGuest.firstName, lastName: reservationGuest.lastName, email: reservationGuest.email, phone: reservationGuest.phone, customerId: reservationGuest.customerId },
       roomType: { id: roomDetails.id, name: roomDetails.name, price: roomDetails.price },
     },
@@ -89,58 +92,68 @@ export const populateInvoice = async (id) => {
       reference: invoicePayments.reference, paidAt: invoicePayments.paidAt, isDeposit: invoicePayments.isDeposit,
       provider: invoicePayments.provider, cardBrand: invoicePayments.cardBrand, cardLast4: invoicePayments.cardLast4,
       approvalCode: invoicePayments.approvalCode, walletType: invoicePayments.walletType, refundOfId: invoicePayments.refundOfId,
+      receiptName: invoicePayments.receiptOriginalName, receiptUploadedAt: invoicePayments.receiptUploadedAt,
+      otaName: invoicePayments.otaName, payoutStatus: invoicePayments.payoutStatus,
+      payoutReceivedAt: invoicePayments.payoutReceivedAt, payoutReference: invoicePayments.payoutReference,
       recordedBy: { fname: users.fname, lname: users.lname },
     }).from(invoicePayments)
       .leftJoin(users, eq(invoicePayments.recordedById, users.id))
       .where(eq(invoicePayments.invoiceId, id)).orderBy(asc(invoicePayments.paidAt)),
   ]);
 
-  return { ...row, lineItems, payments: paymentRows };
+  const payments = paymentRows.map(({ receiptName, receiptUploadedAt, ...rest }) => ({
+    ...rest,
+    receipt: receiptName ? { originalName: receiptName, uploadedAt: receiptUploadedAt } : null,
+  }));
+  return { ...row, lineItems, payments };
 };
 
 // ─── Controllers ──────────────────────────────────────────────────────────────
 
+/** The invoice for a stay, created from the room price and folio charges the first time it is asked for. */
+export const ensureInvoice = async (reservationId) => {
+  const [existingInvoice] = await db.select().from(invoices).where(eq(invoices.reservationId, reservationId));
+  if (existingInvoice) return { invoice: existingInvoice, created: false };
+
+  const [reservation] = await db.select().from(reservations).where(eq(reservations.id, reservationId));
+  if (!reservation) throw new PaymentError(404, 'Reservation not found');
+  const [roomType] = await db.select().from(roomDetails).where(eq(roomDetails.id, reservation.roomTypeId));
+
+  const [settings] = await db.select().from(hotelSettings).limit(1);
+  const lineItems = await buildLineItems(reservation, roomType);
+  const subtotal  = +lineItems.reduce((s, i) => s + i.total, 0).toFixed(2);
+  const taxRate   = settings?.taxRate ?? 0;
+  const taxAmount = +(subtotal * taxRate / 100).toFixed(2);
+  const total     = +(subtotal + taxAmount).toFixed(2);
+
+  const invoiceNumber = await nextInvoiceNumber();
+  const [invoice] = await db.insert(invoices).values({
+    invoiceNumber,
+    reservationId,
+    guestId: reservation.customerId ?? null,
+    subtotal,
+    taxRate,
+    taxAmount,
+    total,
+    amountPaid: 0,
+    balance: total,
+    dueDate: reservation.departureDate,
+    status: 'draft',
+  }).returning();
+
+  if (lineItems.length) {
+    await db.insert(invoiceLineItems).values(lineItems.map((li, position) => ({ ...li, invoiceId: invoice.id, position })));
+  }
+
+  return { invoice, created: true };
+};
+
 export const getOrCreateInvoice = async (req, res) => {
   try {
-    const { reservationId } = req.params;
-
-    // Return existing invoice if already created
-    const [existingInvoice] = await db.select().from(invoices).where(eq(invoices.reservationId, reservationId));
-    if (existingInvoice) return res.json({ invoice: toClient(await populateInvoice(existingInvoice.id)) });
-
-    const [reservation] = await db.select().from(reservations).where(eq(reservations.id, reservationId));
-    if (!reservation) return res.status(404).json({ message: 'Reservation not found' });
-    const [roomType] = await db.select().from(roomDetails).where(eq(roomDetails.id, reservation.roomTypeId));
-
-    const [settings] = await db.select().from(hotelSettings).limit(1);
-    const lineItems = await buildLineItems(reservation, roomType);
-    const subtotal  = +lineItems.reduce((s, i) => s + i.total, 0).toFixed(2);
-    const taxRate   = settings?.taxRate ?? 0;
-    const taxAmount = +(subtotal * taxRate / 100).toFixed(2);
-    const total     = +(subtotal + taxAmount).toFixed(2);
-
-    const invoiceNumber = await nextInvoiceNumber();
-    const [invoice] = await db.insert(invoices).values({
-      invoiceNumber,
-      reservationId,
-      guestId: reservation.customerId ?? null,
-      subtotal,
-      taxRate,
-      taxAmount,
-      total,
-      amountPaid: 0,
-      balance: total,
-      dueDate: reservation.departureDate,
-      status: 'draft',
-    }).returning();
-
-    if (lineItems.length) {
-      await db.insert(invoiceLineItems).values(lineItems.map((li, position) => ({ ...li, invoiceId: invoice.id, position })));
-    }
-
-    res.status(201).json({ invoice: toClient(await populateInvoice(invoice.id)) });
+    const { invoice, created } = await ensureInvoice(req.params.reservationId);
+    res.status(created ? 201 : 200).json({ invoice: toClient(await populateInvoice(invoice.id)) });
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    res.status(error instanceof PaymentError ? error.status : 400).json({ message: error.message });
   }
 };
 
@@ -151,12 +164,13 @@ const paymentFailure = (res, error) => {
 
 export const recordPayment = async (req, res) => {
   try {
-    const entry = parseDeskPayment(req.body);
-    const { payment, invoice } = await addPayment(req.params.id, entry, { recordedById: req.user?.id });
+    const { payment, invoice } = req.body?.method === 'ota'
+      ? await recordOtaPrepaid(req.params.id, req.body, { recordedById: req.user?.id })
+      : await addPayment(req.params.id, parseDeskPayment(req.body), { recordedById: req.user?.id });
 
     // Fire-and-forget receipt email
     const [guest] = invoice.guestId ? await db.select().from(guests).where(eq(guests.id, invoice.guestId)) : [null];
-    sendPaymentReceiptEmail(guest, invoice, payment).catch(() => {});
+    sendPaymentReceiptEmail(guest, invoice, payment);
 
     res.json({ invoice: toClient(await populateInvoice(req.params.id)) });
   } catch (error) {
@@ -166,7 +180,10 @@ export const recordPayment = async (req, res) => {
 
 export const refundPayment = async (req, res) => {
   try {
-    const { onlineRefundNeeded } = await addRefund(req.params.id, req.body ?? {}, { recordedById: req.user?.id });
+    const { refund, invoice, onlineRefundNeeded } = await addRefund(req.params.id, req.body ?? {}, { recordedById: req.user?.id });
+    // The refund is already made; telling the guest must never turn it into an error.
+    (invoice.guestId ? db.select().from(guests).where(eq(guests.id, invoice.guestId)) : Promise.resolve([null]))
+      .then(([guest]) => sendRefundEmail(guest, invoice, refund)).catch(() => {});
     res.json({ invoice: toClient(await populateInvoice(req.params.id)), onlineRefundNeeded });
   } catch (error) {
     paymentFailure(res, error);

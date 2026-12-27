@@ -5,6 +5,9 @@ import assert from 'node:assert/strict';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { eq, inArray, like } from 'drizzle-orm';
 import { startServer, stopServer, forgetAnonymousLogs } from './server.js';
 import { billplzSignature } from '../payments/billplz.js';
@@ -14,6 +17,7 @@ const { getDb, closeDb } = await import('../db/client.js');
 const s = await import('../db/schema.js');
 
 const PORT = 5106;
+const uploadsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../uploads');
 const GATEWAY_PORT = 5107;
 const BILLPLZ_SIGNATURE_KEY = 'bp_sig_test';
 const STRIPE_WEBHOOK_SECRET = 'whsec_test';
@@ -22,6 +26,7 @@ const surname = 'Paytest';
 const startedAt = new Date();
 let server, gateway, db, admin, staff, guest, roomType, room, adminCookie, staffCookie;
 const gatewayRequests = [];
+const gatewayMode = { fail: false };
 
 // Stands in for Billplz and Stripe so the checkout calls can be seen without any account or network.
 const startFakeGateway = () => new Promise((resolve) => {
@@ -33,6 +38,7 @@ const startFakeGateway = () => new Promise((resolve) => {
       issued += 1;
       gatewayRequests.push({ url: req.url, auth: req.headers.authorization, form: Object.fromEntries(new URLSearchParams(raw)) });
       res.setHeader('Content-Type', 'application/json');
+      if (gatewayMode.fail) { res.statusCode = 500; return res.end('{}'); }
       if (req.url.startsWith('/billplz/v3/bills')) res.end(JSON.stringify({ id: `bill_${issued}`, url: `https://billplz.test/bills/bill_${issued}` }));
       else if (req.url.startsWith('/stripe/v1/checkout/sessions')) res.end(JSON.stringify({ id: `cs_test_${issued}`, url: `https://checkout.stripe.test/c/cs_test_${issued}` }));
       else { res.statusCode = 404; res.end('{}'); }
@@ -67,6 +73,10 @@ const removeFixtures = async () => {
     if (ids.length) {
       await db.delete(s.cardHolds).where(inArray(s.cardHolds.reservationId, ids));
       const invs = await db.select().from(s.invoices).where(inArray(s.invoices.reservationId, ids));
+      for (const inv of invs) {
+        const rows = await db.select().from(s.invoicePayments).where(eq(s.invoicePayments.invoiceId, inv.id));
+        for (const row of rows) if (row.receiptFilename) fs.rmSync(path.join(uploadsDir, row.receiptFilename), { force: true });
+      }
       if (invs.length) await db.delete(s.paymentLinks).where(inArray(s.paymentLinks.invoiceId, invs.map((i) => i.id)));
       await db.delete(s.invoices).where(inArray(s.invoices.reservationId, ids));
       await db.delete(s.reservations).where(inArray(s.reservations.id, ids));
@@ -88,11 +98,11 @@ let stayNumber = 0;
 const dayOffset = (days) => new Date(Date.UTC(2036, 4, 1 + days)).toISOString().slice(0, 10);
 // A fresh booking with its own invoice, priced at two nights of the test room type (200 before tax).
 // Each booking gets its own dates because the room type has a single room.
-const newInvoice = async ({ arrivalDate, departureDate } = {}) => {
+const newInvoice = async ({ arrivalDate, departureDate, bookingChannel = 'Walk-in' } = {}) => {
   const arrival = stayNumber * 3;
   stayNumber += 1;
   const booked = await call('POST', '/api/reservation-list', {
-    body: { customerId: 'CPAY', roomType: roomType.id, arrivalDate: arrivalDate ?? dayOffset(arrival), departureDate: departureDate ?? dayOffset(arrival + 2), numAdults: 2, numChildren: 0, daysOfStay: 2, bookingChannel: 'Walk-in' },
+    body: { customerId: 'CPAY', roomType: roomType.id, arrivalDate: arrivalDate ?? dayOffset(arrival), departureDate: departureDate ?? dayOffset(arrival + 2), numAdults: 2, numChildren: 0, daysOfStay: 2, bookingChannel },
   });
   assert.equal(booked.status, 201, JSON.stringify(booked.body));
   const reservation = booked.body.reservation;
@@ -630,5 +640,303 @@ describe('deposits', () => {
     const res = await cancel(reservation);
     assert.equal(res.status, 200);
     assert.equal(res.body.deposit.action, 'none');
+  });
+});
+
+// ── Fixed-amount deposits ───────────────────────────────────────────────────────
+
+describe('fixed deposits', () => {
+  let original;
+  const policy = (changes) => db.update(s.hotelSettings).set(changes).where(eq(s.hotelSettings.id, original.id));
+  const deposit = (reservation) => call('GET', `/api/reservation-list/${reservation._id}/deposit`);
+
+  before(async () => { [original] = await db.select().from(s.hotelSettings).limit(1); });
+  after(async () => { await policy({ depositType: original.depositType, depositPercent: original.depositPercent, depositFixed: original.depositFixed, depositRefundDays: original.depositRefundDays }); });
+
+  test('a fixed deposit asks for the same amount whatever the stay costs', async () => {
+    await policy({ depositType: 'fixed', depositFixed: 80, depositPercent: 30 });
+    const { reservation } = await newInvoice();
+    const res = (await deposit(reservation)).body;
+    assert.deepEqual([res.type, res.fixed, res.required, res.outstanding], ['fixed', 80, 80, 80]);
+  });
+
+  test('a fixed deposit is never more than the room charge', async () => {
+    await policy({ depositType: 'fixed', depositFixed: 5000 });
+    const { reservation } = await newInvoice();
+    assert.equal((await deposit(reservation)).body.required, 200);
+  });
+
+  test('switching back to a percentage ignores the fixed amount', async () => {
+    await policy({ depositType: 'percent', depositPercent: 25, depositFixed: 80 });
+    const { reservation } = await newInvoice();
+    assert.deepEqual([(await deposit(reservation)).body.type, (await deposit(reservation)).body.required], ['percent', 50]);
+  });
+
+  test('a fixed deposit that is paid counts, and is refunded on an early cancellation', async () => {
+    await policy({ depositType: 'fixed', depositFixed: 80, depositRefundDays: 7 });
+    const { reservation, invoice } = await newInvoice();
+    await pay(invoice, { method: 'cash', amount: 80, isDeposit: true });
+    assert.equal((await deposit(reservation)).body.outstanding, 0);
+    const res = await call('PUT', `/api/reservation-list/${reservation._id}`, { body: {} });
+    assert.deepEqual([res.body.deposit.action, res.body.deposit.amount], ['refunded', 80]);
+  });
+
+  test('settings refuse a deposit type that does not exist or a negative fixed amount', async () => {
+    const put = (body) => call('PUT', '/api/settings/hotel', { body });
+    assert.equal((await put({ depositType: 'surprise' })).status, 400);
+    assert.equal((await put({ depositFixed: -5 })).status, 400);
+    assert.equal((await put({ depositType: 'fixed', depositFixed: 120 })).status, 200);
+    assert.equal((await db.select().from(s.hotelSettings).limit(1))[0].depositFixed, 120);
+  });
+});
+
+// ── Receipts ────────────────────────────────────────────────────────────────────
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
+
+const upload = (invoice, payment, content, name, type, cookie = adminCookie) => {
+  const form = new FormData();
+  form.append('receipt', new Blob([content], { type }), name);
+  return call('POST', `/api/invoices/${invoice._id}/payments/${payment._id}/receipt`, { raw: form, cookie });
+};
+const receiptPath = (invoice, payment) => `/api/invoices/${invoice._id}/payments/${payment._id}/receipt`;
+const paidInvoice = async (body = { method: 'bank_transfer', amount: 50, reference: 'TRF-9' }) => {
+  const { invoice } = await newInvoice();
+  const res = await pay(invoice, body);
+  return { invoice, payment: res.body.invoice.payments.at(-1) };
+};
+
+describe('receipts', () => {
+  test('a photo of the slip can be attached to a payment and read back', async () => {
+    const { invoice, payment } = await paidInvoice();
+    const res = await upload(invoice, payment, PNG, 'slip.png', 'image/png', staffCookie);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const attached = res.body.invoice.payments.find((x) => x._id === payment._id);
+    assert.equal(attached.receipt.originalName, 'slip.png');
+    assert.ok(attached.receipt.uploadedAt);
+    const file = await fetch(base + receiptPath(invoice, payment), { headers: { Cookie: adminCookie } });
+    assert.equal(file.status, 200);
+    assert.equal(file.headers.get('content-type'), 'image/png');
+    assert.deepEqual(Buffer.from(await file.arrayBuffer()), PNG);
+  });
+
+  test('a PDF receipt is accepted too', async () => {
+    const { invoice, payment } = await paidInvoice();
+    assert.equal((await upload(invoice, payment, PDF, 'receipt.pdf', 'application/pdf')).status, 200);
+    const file = await fetch(base + receiptPath(invoice, payment), { headers: { Cookie: adminCookie } });
+    assert.equal(file.headers.get('content-type'), 'application/pdf');
+  });
+
+  test('a file that is not really an image or PDF is refused, whatever it is called', async () => {
+    const { invoice, payment } = await paidInvoice();
+    const fake = await upload(invoice, payment, Buffer.from('MZ this is a program, not a picture'), 'slip.png', 'image/png');
+    assert.equal(fake.status, 400);
+    assert.match(fake.body.message, /image or PDF/i);
+    assert.equal((await upload(invoice, payment, PNG, 'slip.exe', 'application/octet-stream')).status, 400);
+    assert.equal((await call('GET', receiptPath(invoice, payment))).status, 404, 'nothing was stored');
+  });
+
+  test('a file over 5 MB is refused with a clear message', async () => {
+    const { invoice, payment } = await paidInvoice();
+    const big = Buffer.concat([PNG, Buffer.alloc(5 * 1024 * 1024 + 10)]);
+    const res = await upload(invoice, payment, big, 'huge.png', 'image/png');
+    assert.equal(res.status, 413);
+    assert.match(res.body.message, /5 ?MB/i);
+  });
+
+  test('uploading again replaces the old receipt and removes its file', async () => {
+    const { invoice, payment } = await paidInvoice();
+    await upload(invoice, payment, PNG, 'first.png', 'image/png');
+    const [first] = await db.select().from(s.invoicePayments).where(eq(s.invoicePayments.id, payment._id));
+    assert.ok(fs.existsSync(path.join(uploadsDir, first.receiptFilename)));
+    await upload(invoice, payment, PDF, 'second.pdf', 'application/pdf');
+    const [second] = await db.select().from(s.invoicePayments).where(eq(s.invoicePayments.id, payment._id));
+    assert.equal(second.receiptOriginalName, 'second.pdf');
+    assert.ok(!fs.existsSync(path.join(uploadsDir, first.receiptFilename)), 'the old file is gone');
+  });
+
+  test('a receipt belongs to one payment on one invoice', async () => {
+    const { invoice, payment } = await paidInvoice();
+    const other = await paidInvoice();
+    assert.equal((await upload(other.invoice, payment, PNG, 'x.png', 'image/png')).status, 404, 'payment from another invoice');
+    const refunded = await call('POST', `/api/invoices/${invoice._id}/refund`, { body: { paymentId: payment._id, amount: 5, reason: 'x' } });
+    const refundRow = refunded.body.invoice.payments.find((x) => x.kind === 'refund');
+    assert.equal((await upload(invoice, refundRow, PNG, 'x.png', 'image/png')).status, 400, 'refund rows carry no receipt');
+    assert.equal((await upload(invoice, { _id: 'not-a-uuid' }, PNG, 'x.png', 'image/png')).status, 404);
+  });
+
+  test('receipts need a signed-in user, and only an administrator can remove one', async () => {
+    const { invoice, payment } = await paidInvoice();
+    await upload(invoice, payment, PNG, 'slip.png', 'image/png');
+    assert.equal((await call('GET', receiptPath(invoice, payment), { cookie: null })).status, 401);
+    assert.equal((await call('DELETE', receiptPath(invoice, payment), { cookie: staffCookie })).status, 403);
+    const [row] = await db.select().from(s.invoicePayments).where(eq(s.invoicePayments.id, payment._id));
+    const removed = await call('DELETE', receiptPath(invoice, payment));
+    assert.equal(removed.status, 200);
+    assert.equal(removed.body.invoice.payments.find((x) => x._id === payment._id).receipt, null);
+    assert.ok(!fs.existsSync(path.join(uploadsDir, row.receiptFilename)));
+  });
+
+  test('a payment with no receipt says so', async () => {
+    const { invoice, payment } = await paidInvoice();
+    assert.equal(payment.receipt, null);
+    assert.equal((await call('GET', receiptPath(invoice, payment))).status, 404);
+  });
+});
+
+// ── Pay Now: card, wallet and online banking recorded automatically ────────────────
+
+describe('pay now', () => {
+  const payNow = (invoice, body, cookie = staffCookie) => call('POST', `/api/invoices/${invoice._id}/pay-now`, { body, cookie });
+
+  test('staff can see which gateways the guest can pay through right now', async () => {
+    const res = await call('GET', '/api/payments/available', { cookie: staffCookie });
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.providers.map((p) => p.id).sort(), ['billplz', 'sandbox', 'stripe']);
+    assert.equal(res.body.currency, 'MYR');
+    assert.ok(!JSON.stringify(res.body).includes('sk_test_1'));
+  });
+
+  test('starting a card payment opens a gateway checkout for exactly that amount and returns where to send the guest', async () => {
+    const { invoice } = await newInvoice();
+    const res = await payNow(invoice, { provider: 'stripe', amount: 75 });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.match(res.body.url, /^https:\/\/checkout\.stripe\.test\//);
+    assert.equal(res.body.link.amount, 75);
+    assert.equal(res.body.link.provider, 'stripe');
+    assert.equal(gatewayRequests.at(-1).form['line_items[0][price_data][unit_amount]'], '7500');
+  });
+
+  test('when the gateway confirms, the payment is recorded without anyone typing it in', async () => {
+    const { invoice, reservation } = await newInvoice();
+    const { link } = (await payNow(invoice, { provider: 'stripe', amount: 120 })).body;
+    const row = (await db.select().from(s.paymentLinks).where(eq(s.paymentLinks.id, link._id)))[0];
+    assert.equal((await sendStripe(stripePayload({ providerRef: row.providerRef, amount: row.amount, _id: row.id }))).status, 200);
+    const after = (await call('GET', `/api/invoices/reservation/${reservation._id}`)).body.invoice;
+    assert.equal(after.amountPaid, 120);
+    assert.equal(after.payments.at(-1).method, 'online');
+    assert.equal(after.payments.at(-1).provider, 'stripe');
+  });
+
+  test('a deposit can be started the same way and counts as the deposit when it lands', async () => {
+    const { invoice, reservation } = await newInvoice();
+    const { link } = (await payNow(invoice, { provider: 'sandbox', amount: 60, deposit: true })).body;
+    const row = (await db.select().from(s.paymentLinks).where(eq(s.paymentLinks.id, link._id)))[0];
+    const ref = row.providerRef;
+    await call('POST', `/api/public/pay/${row.token}/sandbox-complete`, { body: { providerRef: ref }, cookie: null });
+    const payment = (await db.select().from(s.invoicePayments).where(eq(s.invoicePayments.invoiceId, invoice._id)))[0];
+    assert.equal(payment.isDeposit, true);
+  });
+
+  test('it refuses a gateway that is not connected, a bad amount, or an invoice with nothing owing', async () => {
+    const { invoice } = await newInvoice();
+    assert.equal((await payNow(invoice, { provider: 'paypal', amount: 10 })).status, 400);
+    assert.equal((await payNow(invoice, { provider: 'stripe', amount: 0 })).status, 400);
+    assert.equal((await payNow(invoice, { provider: 'stripe', amount: invoice.total + 1 })).status, 400);
+    await pay(invoice, { method: 'cash', amount: invoice.total });
+    assert.equal((await payNow(invoice, { provider: 'stripe', amount: 10 })).status, 400);
+  });
+
+  test('if the gateway is down the staff member is told and no half-made link is left open', async () => {
+    const { invoice } = await newInvoice();
+    const before = (await db.select().from(s.paymentLinks).where(eq(s.paymentLinks.invoiceId, invoice._id))).length;
+    const saved = gatewayMode.fail; gatewayMode.fail = true;
+    try {
+      const res = await payNow(invoice, { provider: 'stripe', amount: 10 });
+      assert.equal(res.status, 502);
+      const links = await db.select().from(s.paymentLinks).where(eq(s.paymentLinks.invoiceId, invoice._id));
+      assert.equal(links.length, before);
+    } finally { gatewayMode.fail = saved; }
+  });
+});
+
+// ── Bookings paid through Booking.com or Agoda ─────────────────────────────────────
+
+describe('OTA prepaid bookings', () => {
+  const prepaid = (invoice, body = {}, cookie = adminCookie) =>
+    call('POST', `/api/invoices/${invoice._id}/payment`, { body: { method: 'ota', amount: invoice.total, reference: 'BDC-12345', ...body }, cookie });
+  const payouts = (query = '', cookie = adminCookie) => call('GET', `/api/payments/ota-payouts${query}`, { cookie });
+  const markReceived = (invoice, payment, body = {}, cookie = adminCookie) =>
+    call('PUT', `/api/invoices/${invoice._id}/payments/${payment._id}/payout`, { body: { reference: 'BANK-777', ...body }, cookie });
+
+  test('a Booking.com stay can be marked prepaid, and the room is then settled', async () => {
+    const { invoice } = await newInvoice({ bookingChannel: 'Booking.com' });
+    const res = await prepaid(invoice);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const after = res.body.invoice;
+    assert.equal(after.status, 'paid');
+    assert.equal(after.balance, 0);
+    const row = after.payments.at(-1);
+    assert.deepEqual([row.method, row.otaName, row.reference, row.payoutStatus], ['ota', 'Booking.com', 'BDC-12345', 'pending']);
+  });
+
+  test('an Agoda stay carries its own name, and a part-payment leaves the rest to the guest', async () => {
+    const { invoice } = await newInvoice({ bookingChannel: 'Agoda' });
+    const after = (await prepaid(invoice, { amount: 150, reference: 'AGO-9' })).body.invoice;
+    assert.equal(after.payments.at(-1).otaName, 'Agoda');
+    assert.equal(after.balance, invoice.total - 150);
+    assert.equal(after.status, 'partial');
+  });
+
+  test('it is refused on a stay that did not come through an OTA, or without the OTA booking reference', async () => {
+    const walkIn = await newInvoice();
+    const refused = await prepaid(walkIn.invoice);
+    assert.equal(refused.status, 400);
+    assert.match(refused.body.message, /Booking\.com or Agoda/);
+    const { invoice } = await newInvoice({ bookingChannel: 'Agoda' });
+    assert.equal((await prepaid(invoice, { reference: '  ' })).status, 400);
+  });
+
+  test('staff recording it still waits for an administrator, like any money entry', async () => {
+    const { invoice } = await newInvoice({ bookingChannel: 'Booking.com' });
+    const res = await prepaid(invoice, {}, staffCookie);
+    assert.equal(res.status, 202);
+    assert.equal((await call('GET', `/api/invoices/reservation/${(await db.select().from(s.invoices).where(eq(s.invoices.id, invoice._id)))[0].reservationId}`)).body.invoice.amountPaid, 0);
+  });
+
+  test('prepaid amounts waiting on the OTA are listed, with totals for each platform', async () => {
+    const a = await newInvoice({ bookingChannel: 'Booking.com' });
+    const b = await newInvoice({ bookingChannel: 'Agoda' });
+    const pa = (await prepaid(a.invoice, { reference: 'BDC-A' })).body.invoice.payments.at(-1);
+    await prepaid(b.invoice, { reference: 'AGO-B', amount: 120 });
+    const res = await payouts('?status=pending');
+    assert.equal(res.status, 200);
+    const mine = res.body.payouts.filter((p) => ['BDC-A', 'AGO-B'].includes(p.reference));
+    assert.deepEqual(mine.map((p) => p.otaName).sort(), ['Agoda', 'Booking.com']);
+    assert.ok(mine.every((p) => p.payoutStatus === 'pending' && p.invoiceNumber && p.guestName.includes(surname)));
+    assert.ok(res.body.totals['Booking.com'].pending >= a.invoice.total);
+    assert.ok(res.body.totals.Agoda.pending >= 120);
+    assert.ok(pa._id);
+  });
+
+  test('when the platform pays out, an administrator marks it received with the bank reference', async () => {
+    const { invoice } = await newInvoice({ bookingChannel: 'Booking.com' });
+    const payment = (await prepaid(invoice, { reference: 'BDC-R' })).body.invoice.payments.at(-1);
+    assert.equal((await markReceived(invoice, payment, {}, staffCookie)).status, 403);
+    const done = await markReceived(invoice, payment);
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    const row = done.body.invoice.payments.find((p) => p._id === payment._id);
+    assert.deepEqual([row.payoutStatus, row.payoutReference], ['received', 'BANK-777']);
+    assert.ok(row.payoutReceivedAt);
+    assert.equal((await markReceived(invoice, payment)).status, 409, 'cannot be marked twice');
+    const still = (await payouts('?status=pending')).body.payouts.some((p) => p.reference === 'BDC-R');
+    assert.equal(still, false);
+    assert.equal((await payouts('?status=received')).body.payouts.some((p) => p.reference === 'BDC-R'), true);
+  });
+
+  test('payouts need an administrator, and only OTA payments can be marked received', async () => {
+    assert.equal((await payouts('', staffCookie)).status, 403);
+    const { invoice } = await newInvoice();
+    const cash = (await pay(invoice, { method: 'cash', amount: 10 })).body.invoice.payments.at(-1);
+    assert.equal((await markReceived(invoice, cash)).status, 400);
+  });
+
+  test('a platform prepayment cannot be refunded here, because the platform handles that', async () => {
+    const { invoice } = await newInvoice({ bookingChannel: 'Agoda' });
+    const payment = (await prepaid(invoice, { reference: 'AGO-REF' })).body.invoice.payments.at(-1);
+    const res = await call('POST', `/api/invoices/${invoice._id}/refund`, { body: { paymentId: payment._id, amount: 10, reason: 'x' } });
+    assert.equal(res.status, 400);
+    assert.match(res.body.message, /Agoda|platform/i);
   });
 });

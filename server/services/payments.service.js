@@ -130,6 +130,7 @@ export const addRefund = async (invoiceId, { paymentId, amount, reason }, { reco
       .where(and(eq(invoicePayments.id, paymentId), eq(invoicePayments.invoiceId, invoiceId)));
     if (!original) throw new PaymentError(404, 'Payment not found on this invoice');
     if (original.kind !== 'payment' || original.status !== 'succeeded') throw new PaymentError(400, 'Only a completed payment can be refunded.');
+    if (original.method === 'ota') throw new PaymentError(400, `This was collected by ${original.otaName ?? 'the platform'}, so any refund is handled by the platform, not here.`);
 
     const [{ refunded }] = await tx.select({ refunded: sql`coalesce(sum(${invoicePayments.amount}), 0)::float` })
       .from(invoicePayments).where(and(eq(invoicePayments.refundOfId, original.id), eq(invoicePayments.kind, 'refund')));

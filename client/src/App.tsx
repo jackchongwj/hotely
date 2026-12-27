@@ -12,6 +12,7 @@ import Inventory from './components/rooms/Inventory';
 import GuestManagement from './components/guests/GuestManagement';
 import CheckInOut from './components/guests/CheckInOut';
 import BillingSystem from './components/billing/BillingSystem';
+import ProcessPayment from './components/billing/ProcessPayment';
 import Reports from './components/reports/Reports';
 import RoomOperations from './components/operations/RoomOperations';
 import RoomTypes from './components/rooms/RoomTypes';
@@ -81,6 +82,9 @@ function AppRoutes() {
 
       <Route path="/finance/billing" element={
         <ProtectedRoute><DashboardLayout><BillingSystem /></DashboardLayout></ProtectedRoute>
+      } />
+      <Route path="/finance/billing/:reservationId/pay" element={
+        <ProtectedRoute><DashboardLayout><ProcessPayment /></DashboardLayout></ProtectedRoute>
       } />
       <Route path="/finance/reports" element={
         <ProtectedRoute><DashboardLayout><Reports /></DashboardLayout></ProtectedRoute>

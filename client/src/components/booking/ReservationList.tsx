@@ -21,7 +21,7 @@ import { useAutoAnimate } from '@formkit/auto-animate/react';
 type ReservationSortKey = 'reservationId' | 'guest' | 'roomType' | 'arrival' | 'departure' | 'nights' | 'status';
 
 const STATUSES = ['All', 'Confirmed', 'Checked In', 'Checked Out', 'Cancelled'];
-const CHANNELS = ['Direct', 'Online', 'Phone', 'Walk-in', 'OTA', 'Other'];
+const CHANNELS = ['Direct', 'Online', 'Phone', 'Walk-in', 'Booking.com', 'Agoda', 'OTA', 'Other'];
 
 const statusBadge = (status: string) => {
   const base = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium';

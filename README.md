@@ -102,9 +102,13 @@ These are sample credentials for local use. Change the seed before pointing the 
 
 Every channel is built and tested; the online ones switch on when you add their keys, with no code changes.
 
-- **At the desk.** *Take Payment* on an invoice records cash, card, mobile wallet (Apple, Google or Samsung Pay),
-  bank transfer or other. Card and wallet payments are charged on the hotel's own terminal first; staff then log the
-  brand, last four digits and approval code from the slip. Refunds are recorded against the payment they return, with a
+- **Pay Now (guest at the counter) vs Send pay link (guest away).** They are separate buttons on the invoice.
+  *Pay Now* opens the Process Payment page and starts a gateway checkout for the amount, shown as a QR
+  code for the guest's phone (cards, Apple Pay, Google Pay, FPX online banking). The payment records itself when the
+  gateway confirms it. Cash, bank transfers and anything charged on a separate card terminal are logged by hand
+  (brand, last four digits and approval code for terminals).
+- **Receipts.** A photo or PDF (up to 5 MB) can be attached to any payment, at the time or later. Files are checked by
+  content, not name, and are only served to signed-in staff. Only administrators can remove one. Refunds are recorded against the payment they return, with a
   reason, and the invoice totals are always rebuilt from that ledger. Payments and refunds by non-administrators wait
   for approval.
 - **Card holds.** Pre-authorisations and incidental holds are recorded against the stay, then released or captured (all
@@ -114,7 +118,21 @@ Every channel is built and tested; the online ones switch on when you add their 
   result to `/api/webhooks/billplz` or `/api/webhooks/stripe`, which are checked by signature and recorded once even if
   the gateway sends them twice. Hotel Settings → Online Payments shows what is connected, what is still missing and the
   webhook address to give each gateway. Set `PAYMENTS_SANDBOX=1` to try the whole flow with a test gateway.
-- **Deposits.** Set a percentage and a refund cut-off in Hotel Settings. Staff see the deposit due on the invoice and can
+- **Payment emails.** Guests get a receipt for every desk or online payment (deposits are labelled as such, with the
+  refund rule), the pay link with the stay and expiry, a refund notice saying where the money goes and how long it
+  takes, and, when a deposit was involved, a cancellation notice saying whether it was refunded or kept. Money a
+  booking platform collected is not receipted. Mail goes out from `FROM_EMAIL` through Resend (or SMTP); a failed send is
+  logged as `[email] … was not sent`. `HOTEL_TIMEZONE` (default `Asia/Kuala_Lumpur`) sets the times shown.
+- **Booking.com and Agoda.** A stay booked through either can be marked *Prepaid by the platform* on the Process Payment
+  page (with the platform's booking reference). No money is taken at the desk: the amount is listed under *Owed by
+  booking platforms* on the Billing page until an administrator marks the payout received, with the bank reference.
+  Hotel Settings → *Booking Platforms* shows whether each platform is linked and what is still to set. Once linked, a
+  platform's bookings are imported automatically (guest, reservation, invoice and the prepayment). A booking with an
+  unknown room type or no room left is kept as a visible error, and a change made on the platform is held for review.
+  Bookings arrive as JSON at `/api/channels/<platform>/bookings` with a shared secret; mapping a platform's own feed to
+  that shape is the part that needs the platform's partner access.
+- **Deposits.** Choose a percentage of the room charge or a fixed amount per booking (never more than the room), and a
+  refund cut-off, in Hotel Settings. Staff see the deposit due on the invoice and can
   take it at the desk or by link. Cancelling at least that many days before arrival refunds a desk deposit in the
   ledger; later cancellations keep it. A deposit paid online is flagged so someone returns it from the gateway's own
   dashboard.

@@ -1,7 +1,7 @@
 import { getProvider, listProviders } from '../payments/index.js';
 import { PaymentError } from '../services/payments.service.js';
 import {
-  cancelLink, completeSandbox, createLink, getPayPage, linksForInvoice, publicApiUrl, settleFromEvent, startCheckout,
+  availableGateways, cancelLink, completeSandbox, createLink, getPayPage, linksForInvoice, payNow, publicApiUrl, settleFromEvent, startCheckout,
 } from '../services/paymentLinks.service.js';
 
 const fail = (res, error) => {
@@ -16,6 +16,14 @@ export const getProviders = (_req, res) => {
   res.json({
     providers: listProviders().map((p) => ({ ...p, webhookUrl: p.webhookPath ? `${publicApiUrl()}${p.webhookPath}` : null })),
   });
+};
+
+export const getAvailableGateways = async (_req, res) => {
+  try { res.json(await availableGateways()); } catch (e) { fail(res, e); }
+};
+
+export const payInvoiceNow = async (req, res) => {
+  try { res.status(201).json(await payNow(req.params.id, req.body ?? {}, req.user?.id)); } catch (e) { fail(res, e); }
 };
 
 export const createPaymentLink = async (req, res) => {

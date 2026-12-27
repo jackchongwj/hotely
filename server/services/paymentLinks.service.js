@@ -4,7 +4,7 @@ import { getDb } from '../db/client.js';
 import { guests, hotelSettings, invoices, paymentLinks } from '../db/schema.js';
 import { availableProviders, getProvider } from '../payments/index.js';
 import { addPayment, PaymentError } from './payments.service.js';
-import { sendPaymentLinkEmail, sendPaymentReceiptEmail } from './email.service.js';
+import { sendPaymentLinkEmail, sendPaymentReceiptEmail } from './paymentEmails.js';
 import { notifyAll } from './notification.service.js';
 import { toClient } from '../utils/serialize.js';
 
@@ -35,7 +35,7 @@ const hotelCurrency = async () => {
   return { name: hotel?.name ?? 'Hotel', currency: hotel?.currency ?? 'MYR', currencySymbol: hotel?.currencySymbol ?? 'RM' };
 };
 
-export const createLink = async (invoiceId, { amount, email, expiresInHours = 72, deposit = false } = {}, createdById = null) => {
+export const createLink = async (invoiceId, { amount, email, expiresInHours = 72, deposit = false, notify = true } = {}, createdById = null) => {
   const [invoice] = await db.select().from(invoices).where(eq(invoices.id, invoiceId));
   if (!invoice) throw new PaymentError(404, 'Invoice not found');
   if (invoice.status === 'void' || invoice.balance <= 0) throw new PaymentError(400, 'This invoice has nothing left to pay.');
@@ -46,7 +46,7 @@ export const createLink = async (invoiceId, { amount, email, expiresInHours = 72
 
   const hours = Math.min(Math.max(Number(expiresInHours) || 72, 1), 24 * 30);
   const [guest] = invoice.guestId ? await db.select().from(guests).where(eq(guests.id, invoice.guestId)) : [null];
-  const sentTo = (typeof email === 'string' && email.trim()) || guest?.email || null;
+  const sentTo = notify ? (typeof email === 'string' && email.trim()) || guest?.email || null : null;
 
   const [link] = await db.insert(paymentLinks).values({
     token: crypto.randomBytes(24).toString('base64url'),
@@ -54,7 +54,7 @@ export const createLink = async (invoiceId, { amount, email, expiresInHours = 72
     expiresAt: new Date(Date.now() + hours * HOUR),
   }).returning();
 
-  if (sentTo) sendPaymentLinkEmail({ ...guest, email: sentTo }, invoice, link, payUrl(link.token)).catch(() => {});
+  if (sentTo) sendPaymentLinkEmail({ ...guest, email: sentTo }, invoice, link, payUrl(link.token));
   return present(link);
 };
 
@@ -66,6 +66,32 @@ export const cancelLink = async (id) => {
     .where(and(eq(paymentLinks.id, UUID.test(id) ? id : '00000000-0000-0000-0000-000000000000'), eq(paymentLinks.status, 'pending'))).returning();
   if (!link) throw new PaymentError(404, 'No open link to cancel.');
   return present(link);
+};
+
+/** Gateways staff can offer right now, for the hotel's currency. Names only: no keys, no webhook details. */
+export const availableGateways = async () => {
+  const hotel = await hotelCurrency();
+  return {
+    currency: hotel.currency, currencySymbol: hotel.currencySymbol,
+    providers: availableProviders(hotel.currency).map(({ id, label, description }) => ({ id, label, description })),
+  };
+};
+
+/**
+ * "Pay now": the guest is here and paying by card, wallet or online banking. Opens a gateway checkout for exactly this
+ * amount and hands back where to send them; the payment is recorded by the gateway's own confirmation, not typed in.
+ */
+export const payNow = async (invoiceId, { provider, amount, deposit = false } = {}, createdById = null) => {
+  const hotel = await hotelCurrency();
+  if (!availableProviders(hotel.currency).some((p) => p.id === provider)) throw new PaymentError(400, 'That payment option is not available.');
+  const link = await createLink(invoiceId, { amount, deposit: deposit === true, expiresInHours: 1, notify: false }, createdById);
+  try {
+    const { url } = await startCheckout(link.token, provider);
+    return { url, link: present((await db.select().from(paymentLinks).where(eq(paymentLinks.id, link._id)))[0]) };
+  } catch (error) {
+    await db.delete(paymentLinks).where(eq(paymentLinks.id, link._id));
+    throw error;
+  }
 };
 
 /** What the guest sees at /pay/:token. Never includes contact details. */
@@ -137,7 +163,7 @@ export const settleFromEvent = async (providerId, event) => {
   const [guest] = invoice.guestId ? await db.select().from(guests).where(eq(guests.id, invoice.guestId)) : [null];
   const who = guest ? `${guest.firstName} ${guest.lastName}` : 'a guest';
   notifyAll('payment', 'Online payment received', `${who} paid ${event.amount.toFixed(2)} on invoice ${invoice.invoiceNumber} via ${provider.label.split(' (')[0]}.`, '/finance/billing').catch(() => {});
-  sendPaymentReceiptEmail(guest, invoice, payment).catch(() => {});
+  sendPaymentReceiptEmail(guest, invoice, payment);
   return { paid: true };
 };
 

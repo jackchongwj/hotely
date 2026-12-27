@@ -2,7 +2,6 @@ import { Resend } from 'resend';
 import nodemailer from 'nodemailer';
 import { getDb } from '../db/client.js';
 import { hotelSettings } from '../db/schema.js';
-import { methodLabel as methodLabelOf } from '../utils/paymentLabels.js';
 
 // ─── Transport selection ──────────────────────────────────────────────────────
 // Priority: Resend (if RESEND_API_KEY set) → nodemailer SMTP → skip
@@ -24,33 +23,55 @@ const getNodemailer = () => {
 const fromAddress = () =>
   process.env.FROM_EMAIL || process.env.SMTP_FROM || process.env.SMTP_USER || 'noreply@hotel.local';
 
-const send = async ({ to, subject, html, attachments = [] }) => {
-  const resend = getResend();
-  if (resend) {
-    await resend.emails.send({
-      from: fromAddress(),
-      to,
-      subject,
-      html,
-      attachments: attachments.map(a => ({
-        filename: a.filename,
-        content:  a.content,   // Buffer or base64
-        contentType: a.contentType,
-      })),
-    });
-    return;
+export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+/** A plain-text twin of an HTML email, for clients and spam filters that want one. */
+export const toText = (html) => String(html ?? '')
+  .replace(/<(style|head)[\s\S]*?<\/\1>/gi, '')
+  .replace(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, '$2 ($1)')
+  .replace(/<\/(tr|p|div|h1|h2|h3|li)>|<br\s*\/?>|<hr[^>]*>/gi, '\n')
+  .replace(/<\/t[dh]>/gi, ': ')
+  .replace(/<[^>]+>/g, '')
+  .replace(/&nbsp;/g, ' ').replace(/&bull;/g, '-').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+  .replace(/: \n/g, '\n').replace(/^[ \t]+/gm, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+
+// Callers send in the background and ignore the result, so a failure is logged here or it is never seen.
+export const send = async ({ to, subject, html, text = toText(html), attachments = [] }) => {
+  try {
+    const resend = getResend();
+    if (resend) {
+      // Resend reports a rejected message (unverified domain, bad key) in `error` instead of throwing.
+      const { error } = await resend.emails.send({
+        from: fromAddress(),
+        to,
+        subject,
+        html,
+        text,
+        attachments: attachments.map(a => ({
+          filename: a.filename,
+          content:  a.content,   // Buffer or base64
+          contentType: a.contentType,
+        })),
+      });
+      if (error) throw new Error(error.message ?? error.name ?? 'rejected by Resend');
+      return;
+    }
+    const smtp = getNodemailer();
+    if (smtp) {
+      await smtp.sendMail({ from: fromAddress(), to, subject, html, text, attachments });
+      return;
+    }
+    console.warn('[email] No transport configured — set RESEND_API_KEY or SMTP_HOST.');
+  } catch (err) {
+    console.error(`[email] "${subject}" to ${to} was not sent: ${err.message}`);
+    err.logged = true;
+    throw err;
   }
-  const smtp = getNodemailer();
-  if (smtp) {
-    await smtp.sendMail({ from: fromAddress(), to, subject, html, attachments });
-    return;
-  }
-  console.warn('[email] No transport configured — set RESEND_API_KEY or SMTP_HOST.');
 };
 
 // ─── Hotel settings helper ────────────────────────────────────────────────────
 
-const getHotel = async () => {
+export const getHotel = async () => {
   try {
     const db = getDb();
     const [settings] = await db.select().from(hotelSettings).limit(1);
@@ -62,7 +83,7 @@ const getHotel = async () => {
 
 // ─── HTML template helpers ────────────────────────────────────────────────────
 
-const baseLayout = ({ hotelName = 'Hotel', address = '', body, accent = '#1d4ed8' }) => `
+export const baseLayout = ({ hotelName = 'Hotel', address = '', body, accent = '#1d4ed8' }) => `
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -88,10 +109,10 @@ const baseLayout = ({ hotelName = 'Hotel', address = '', body, accent = '#1d4ed8
 </body>
 </html>`;
 
-const greeting = (firstName) =>
-  `<p style="margin:0 0 20px;font-size:15px;color:#374151">Dear <strong>${firstName}</strong>,</p>`;
+export const greeting = (firstName) =>
+  `<p style="margin:0 0 20px;font-size:15px;color:#374151">Dear <strong>${esc(firstName)}</strong>,</p>`;
 
-const infoTable = (rows) => `
+export const infoTable = (rows) => `
 <table style="width:100%;border-collapse:collapse;margin:20px 0;font-size:14px">
   ${rows.map(([label, value], i) => `
   <tr>
@@ -100,12 +121,12 @@ const infoTable = (rows) => `
   </tr>`).join('')}
 </table>`;
 
-const badge = (text, color) =>
+export const badge = (text, color) =>
   `<span style="display:inline-block;background:${color};color:#fff;padding:4px 12px;border-radius:20px;font-size:12px;font-weight:600;letter-spacing:.4px">${text}</span>`;
 
-const divider = () => '<hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">';
+export const divider = () => '<hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">';
 
-const signOff = (hotelName) =>
+export const signOff = (hotelName) =>
   `<p style="margin:24px 0 0;font-size:14px;color:#6b7280">Warm regards,<br><strong style="color:#111827">${hotelName}</strong></p>`;
 
 // ─── Email functions ──────────────────────────────────────────────────────────
@@ -257,78 +278,5 @@ export const sendInvoiceEmail = async (guest, invoice, pdfBuffer) => {
       `,
     }),
     attachments: pdfBuffer ? [{ filename: `${invoice.invoiceNumber}.pdf`, content: pdfBuffer, contentType: 'application/pdf' }] : [],
-  }).catch(() => {});
-};
-
-export const sendPaymentLinkEmail = async (guest, invoice, link, url) => {
-  if (!guest?.email) return;
-  const hotel  = await getHotel();
-  const symbol = hotel.currencySymbol ?? '$';
-  const fmt    = (n) => `${symbol}${Number(n).toFixed(2)}`;
-  const expires = new Date(link.expiresAt).toLocaleDateString('en-MY', { day: '2-digit', month: 'short', year: 'numeric' });
-
-  await send({
-    to: guest.email,
-    subject: `Pay invoice ${invoice.invoiceNumber} online – ${hotel.name || 'Hotel'}`,
-    html: baseLayout({
-      hotelName: hotel.name, address: hotel.address, accent: '#1d4ed8',
-      body: `
-        ${greeting(guest.firstName)}
-        <p style="margin:0 0 20px;font-size:15px;color:#374151">
-          You can pay for your stay securely online. Choose the option that suits you on the next page.
-        </p>
-        ${infoTable([
-          ['Invoice No.', `<strong style="font-family:monospace">${invoice.invoiceNumber}</strong>`],
-          ['Amount to pay', `<strong>${fmt(link.amount)}</strong>`],
-          ['Link valid until', expires],
-        ])}
-        <p style="margin:24px 0">
-          <a href="${url}" style="background:#1d4ed8;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:6px;font-weight:600;font-size:15px">Pay ${fmt(link.amount)}</a>
-        </p>
-        <p style="margin:0;font-size:12px;color:#6b7280">If the button does not work, copy this address into your browser:<br>${url}</p>
-        ${signOff(hotel.name || 'Hotel Team')}
-      `,
-    }),
-  }).catch(() => {});
-};
-
-export const sendPaymentReceiptEmail = async (guest, invoice, payment) => {
-  if (!guest?.email) return;
-  const hotel  = await getHotel();
-  const symbol = hotel.currencySymbol ?? '$';
-  const fmt    = (n) => `${symbol}${Number(n).toFixed(2)}`;
-  const methodLabel = methodLabelOf(payment.method);
-
-  await send({
-    to: guest.email,
-    subject: `Payment Receipt – ${invoice.invoiceNumber}`,
-    html: baseLayout({
-      hotelName: hotel.name, address: hotel.address, accent: '#16a34a',
-      body: `
-        ${greeting(guest.firstName)}
-        <p style="margin:0 0 20px;font-size:15px;color:#374151">
-          We have received your payment. ${invoice.status === 'paid' ? 'Your invoice is now fully settled.' : 'A balance remains outstanding.'}
-        </p>
-        ${badge(invoice.status === 'paid' ? 'FULLY PAID' : 'PARTIALLY PAID', invoice.status === 'paid' ? '#16a34a' : '#d97706')}
-        ${infoTable([
-          ['Invoice No.',      `<strong style="font-family:monospace">${invoice.invoiceNumber}</strong>`],
-          ['Payment Method',   methodLabel],
-          ...(payment.reference ? [['Reference', payment.reference]] : []),
-          ['Amount Paid',      `<strong>${fmt(payment.amount)}</strong>`],
-          ['Total Paid to Date', fmt(invoice.amountPaid)],
-          ['Balance Remaining', `<strong style="${invoice.balance <= 0 ? 'color:#16a34a' : 'color:#dc2626'}">${fmt(invoice.balance)}</strong>`],
-        ])}
-        ${invoice.status !== 'paid' ? `
-          ${divider()}
-          <p style="margin:0;font-size:13px;color:#6b7280">
-            Your outstanding balance of <strong>${fmt(invoice.balance)}</strong> can be settled at check-out or via bank transfer.
-          </p>
-        ` : `
-          ${divider()}
-          <p style="margin:0;font-size:14px;color:#374151">Thank you for your payment! We hope to welcome you again soon.</p>
-        `}
-        ${signOff(hotel.name || 'Hotel Team')}
-      `,
-    }),
   }).catch(() => {});
 };

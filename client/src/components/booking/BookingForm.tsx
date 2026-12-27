@@ -6,7 +6,7 @@ import { reportError } from '../../lib/toast';
 import { useCurrency } from '../../context/CurrencyContext';
 import IdDocumentPicker, { attachIdDocument } from '../common/IdDocumentPicker';
 
-const CHANNELS = ['Walk-in', 'Phone', 'Online', 'Travel Agent'];
+const CHANNELS = ['Walk-in', 'Phone', 'Online', 'Travel Agent', 'Booking.com', 'Agoda'];
 
 const inputCls = 'block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm px-3 py-2';
 const labelCls = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1';

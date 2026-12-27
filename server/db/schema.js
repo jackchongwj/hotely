@@ -200,11 +200,35 @@ export const invoicePayments = pgTable('invoice_payments', {
   approvalCode: text('approval_code'),
   walletType: text('wallet_type'),       // Apple Pay | Google Pay | Samsung Pay | other
   refundOfId: uuid('refund_of_id'),
+  otaName: text('ota_name'),                       // Booking.com | Agoda, for payments the platform collected
+  payoutStatus: text('payout_status'),             // pending | received: has the platform paid the hotel yet
+  payoutReceivedAt: timestamp('payout_received_at', { withTimezone: true }),
+  payoutReference: text('payout_reference'),       // the bank reference of the platform's transfer
+  receiptFilename: text('receipt_filename'),       // a photo or PDF of the slip, transfer or receipt
+  receiptOriginalName: text('receipt_original_name'),
+  receiptUploadedAt: timestamp('receipt_uploaded_at', { withTimezone: true }),
   paidAt: timestamp('paid_at', { withTimezone: true }).defaultNow(),
   recordedById: uuid('recorded_by_id').references(() => users.id),
 }, (t) => ({
   // A provider reports each payment once; this makes a replayed webhook harmless.
   providerPaymentIdx: uniqueIndex('invoice_payments_provider_ref_idx').on(t.provider, t.providerRef, t.kind),
+}));
+
+// Bookings that arrived from Booking.com or Agoda. One row per platform booking, so a repeated delivery is
+// recognised and a failure (unknown room type, no availability) stays visible until staff deal with it.
+export const channelBookings = pgTable('channel_bookings', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  platform: text('platform').notNull(),                  // booking-com | agoda
+  platformBookingId: text('platform_booking_id').notNull(),
+  status: text('status').notNull(),                      // imported | cancelled | needs_review | error
+  reservationId: uuid('reservation_id').references(() => reservations.id, { onDelete: 'set null' }),
+  guestName: text('guest_name'),
+  message: text('message').default(''),
+  payload: jsonb('payload'),
+  receivedAt: timestamp('received_at', { withTimezone: true }).defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
+}, (t) => ({
+  platformBookingIdx: uniqueIndex('channel_bookings_platform_booking_idx').on(t.platform, t.platformBookingId),
 }));
 
 // A link the guest opens to pay an invoice online. The guest picks the gateway on the pay page, so one link
@@ -466,6 +490,8 @@ export const hotelSettings = pgTable('hotel_settings', {
   bankName: text('bank_name').default('Maybank'),
   bankAccountName: text('bank_account_name').default(''),
   bankAccountNumber: text('bank_account_number').default(''),
+  depositType: text('deposit_type').default('percent'),                 // percent | fixed
   depositPercent: doublePrecision('deposit_percent').default(0),       // share of the room total asked at booking
+  depositFixed: doublePrecision('deposit_fixed').default(0),           // or a flat amount per booking
   depositRefundDays: integer('deposit_refund_days').default(7),         // full refund if cancelled this many days or more before arrival
 });

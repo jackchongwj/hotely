@@ -20,8 +20,8 @@ const ISO_RE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?$/;
 function load() {
   const fx = structuredClone(raw) as Rec;
 
-  const created = fx.reservations.map((r: Rec) => Date.parse(r.createdAt));
-  const refDay = Math.floor(Math.min(...created) / DAY) * DAY;
+  // The day the fixtures were captured is the seed's "today"; every date moves by the gap between then and now.
+  const refDay = Date.parse(fx.capturedOn);
   const delta = todayStart() - refDay;
 
   const shift = (v: any, key = ''): any => {

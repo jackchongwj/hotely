@@ -1,11 +1,14 @@
 import { EmptyTableRow } from '../common/EmptyState';
 import { SkeletonTableRows } from '../common/Skeleton';
 import { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { SearchIcon, FilterIcon, DollarSignIcon, CreditCardIcon, TrendingUpIcon, FileTextIcon } from 'lucide-react';
 import { reservationApi, reservationStatus, reservationTotal, Reservation, Guest, RoomDetail } from '../../services/api';
 import Pagination from '../common/Pagination';
 import FolioModal from './FolioModal';
 import InvoiceModal from './InvoiceModal';
+import OtaPayouts from './OtaPayouts';
+import { useAuth } from '../../context/AuthContext';
 import { reportError } from '../../lib/toast';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { useSort } from '../../hooks/useSort';
@@ -28,9 +31,12 @@ const BillingSystem = () => {
   const [limit, setLimit] = useState(10);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const isAdmin = useAuth().user?.role === 'Administrator';
   const [summary, setSummary] = useState({ todayRevenue: 0, pending: 0, totalRevenue: 0 });
   const [folioReservation,   setFolioReservation]   = useState<Reservation | null>(null);
-  const [invoiceReservation, setInvoiceReservation] = useState<Reservation | null>(null);
+  // The open invoice lives in the address (?invoice=), so coming back from the payment page reopens it.
+  const [params, setParams] = useSearchParams();
+  const invoiceReservationId = params.get('invoice');
 
   const load = (p: number, l: number, search: string, status: string) => {
     setLoading(true);
@@ -97,6 +103,8 @@ const BillingSystem = () => {
           </div>
         ))}
       </div>
+
+      {isAdmin && <OtaPayouts />}
 
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow">
         <div className="px-6 py-4 border-b dark:border-gray-700 flex items-center justify-between">
@@ -167,7 +175,7 @@ const BillingSystem = () => {
                           <div className="flex items-center gap-1">
                             {(r.checkedIn || r.checkedOut) && (
                               <button
-                                onClick={() => setInvoiceReservation(r)}
+                                onClick={() => setParams({ invoice: r._id })}
                                 title="View / manage invoice"
                                 className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
                               >
@@ -204,8 +212,8 @@ const BillingSystem = () => {
     {folioReservation && (
       <FolioModal reservation={folioReservation} onClose={() => setFolioReservation(null)} />
     )}
-    {invoiceReservation && (
-      <InvoiceModal reservationId={invoiceReservation._id} onClose={() => setInvoiceReservation(null)} />
+    {invoiceReservationId && (
+      <InvoiceModal reservationId={invoiceReservationId} onClose={() => setParams({})} />
     )}
     </>
   );
