@@ -3,14 +3,6 @@ import { CheckCircleIcon, CircleDashedIcon, CopyIcon } from 'lucide-react';
 import { channelApi, ChannelOverview } from '../../services/api';
 import { toastSuccess, toastError } from '../../lib/toast';
 
-const STATUS: Record<string, string> = {
-  imported: 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300',
-  cancelled: 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300',
-  needs_review: 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300',
-  error: 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-300',
-};
-const STATUS_TEXT: Record<string, string> = { imported: 'Imported', cancelled: 'Cancelled', needs_review: 'Needs review', error: 'Needs attention' };
-
 /** Booking.com and Agoda: whether each is linked, what is left to set up, and the bookings that have come in. */
 const ChannelConnections = () => {
   const [data, setData] = useState<ChannelOverview | null>(null);
@@ -62,25 +54,6 @@ const ChannelConnections = () => {
           </li>
         ))}
       </ul>
-
-      {data && data.recent.length > 0 && (
-        <div>
-          <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">Recent bookings from platforms</p>
-          <ul className="space-y-2">
-            {data.recent.map(r => (
-              <li key={r.id} className="rounded-lg bg-gray-50 dark:bg-gray-700/50 px-3 py-2 text-sm">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="min-w-0 truncate text-gray-700 dark:text-gray-200">
-                    <span className="font-medium">{r.platformName}</span> {r.platformBookingId}{r.guestName && ` · ${r.guestName}`}{r.reservationCode && ` · ${r.reservationCode}`}
-                  </p>
-                  <span className={`shrink-0 text-xs font-medium px-2 py-0.5 rounded-full ${STATUS[r.status] ?? STATUS.cancelled}`}>{STATUS_TEXT[r.status] ?? r.status}</span>
-                </div>
-                {r.message && <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{r.message}</p>}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </div>
   );
 };

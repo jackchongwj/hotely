@@ -572,6 +572,130 @@ put('/api/invoices/:id/payments/:paymentId/payout', ({ params, body }) => {
   Object.assign(payment, { payoutStatus: 'received', payoutReceivedAt: new Date().toISOString(), payoutReference: body.reference || null });
   return { message: 'Payout marked as received', invoice: invoiceFor(inv.reservation) };
 });
+const emailSender = { name: '', address: '' };
+get('/api/settings/email', () => ({
+  connected: true, provider: 'resend', from: emailSender.address ? (emailSender.name ? `${emailSender.name} <${emailSender.address}>` : emailSender.address) : 'hotely@your-domain.example',
+  missing: [], sender: { ...emailSender }, reminderHours: 24, timeZone: 'Asia/Kuala_Lumpur',
+}));
+put('/api/settings/email-sender', ({ body }) => {
+  const name = String(body.name ?? '').trim(), address = String(body.address ?? '').trim();
+  if (address && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new HttpError(400, 'Enter a valid sender email address.');
+  if (/[<>",;]/.test(name)) throw new HttpError(400, 'The sender name cannot contain < > " , ; or line breaks.');
+  if (!address && name) throw new HttpError(400, 'Enter the sender address too, or clear the name.');
+  emailSender.name = name; emailSender.address = address;
+  return { connected: true, provider: 'resend', from: address ? (name ? `${name} <${address}>` : address) : 'hotely@your-domain.example', missing: [], sender: { ...emailSender }, reminderHours: 24, timeZone: 'Asia/Kuala_Lumpur' };
+});
+
+const COMMON_TOKENS = [
+  ['guest.firstName', "The guest's first name"], ['guest.lastName', "The guest's last name"], ['hotel.name', 'Hotel name'], ['hotel.address', 'Hotel address'],
+  ['hotel.phone', 'Hotel phone number'], ['hotel.email', 'Hotel email address'], ['hotel.checkInTime', 'Check-in time'], ['hotel.checkOutTime', 'Check-out time'],
+  ['hotel.enquiries', 'A line giving the hotel phone and email'],
+];
+const STAY_TOKENS = [['reservation.id', 'Reservation number'], ['reservation.room', 'Room type booked'], ['reservation.checkIn', 'Arrival date'], ['reservation.checkOut', 'Departure date'], ['reservation.nights', 'Number of nights']];
+const tokens = (extra: string[][] = [], stay = true) => [...COMMON_TOKENS, ...(stay ? STAY_TOKENS : []), ...extra].map(([token, description]) => ({ token, description }));
+const SIGN = 'Warm regards,\n{{hotel.name}}';
+const BUILT_IN = [
+  { key: 'booking_confirmation', name: 'Booking confirmation', when: 'When a reservation is made', tokens: tokens(), blocks: ['badge', 'details'], subject: 'Booking Confirmed – {{reservation.id}} · {{hotel.name}}', body: `Dear {{guest.firstName}},\n\nYour booking has been confirmed. Please save this email as your booking reference.\n\n{{badge}}\n\n{{details}}\n\nCheck-in is from {{hotel.checkInTime}} and check-out is by {{hotel.checkOutTime}}.\n\n{{hotel.enquiries}}\n\n${SIGN}` },
+  { key: 'check_in', name: 'Check-in welcome', when: 'When a guest is checked in', tokens: tokens([['room.number', 'Room number the guest was given']]), blocks: ['badge', 'details'], subject: "Welcome! You're checked in – Room {{room.number}}", body: `Dear {{guest.firstName}},\n\nYou have successfully checked in. Enjoy your stay!\n\n{{badge}}\n\n{{details}}\n\nCheck-out is by {{hotel.checkOutTime}}.\n\n${SIGN}` },
+  { key: 'check_out', name: 'Check-out summary', when: 'When a guest is checked out', tokens: tokens([['stay.total', 'Total charged for the stay']]), blocks: ['badge', 'details'], subject: 'Thank you for staying with us – {{hotel.name}}', body: `Dear {{guest.firstName}},\n\nThank you for your stay! We hope you had a wonderful experience.\n\n{{badge}}\n\n{{details}}\n\n${SIGN}` },
+  { key: 'invoice', name: 'Invoice', when: 'When staff send an invoice', tokens: tokens([['invoice.number', 'Invoice number'], ['invoice.total', 'Invoice total'], ['invoice.balance', 'Balance still to pay']], false), blocks: ['details', 'paymentInfo'], subject: 'Invoice {{invoice.number}} – {{hotel.name}}', body: `Dear {{guest.firstName}},\n\nPlease find your invoice attached to this email.\n\n{{details}}\n\n{{paymentInfo}}\n\n${SIGN}` },
+  { key: 'pay_link', name: 'Pay link', when: 'When staff email a guest a link to pay', tokens: tokens([['link.what', '"deposit" or "balance"'], ['link.amount', 'Amount the link asks for'], ['link.url', 'The payment address'], ['link.intro', 'A sentence asking for the deposit or balance'], ['link.note', 'How paying works']]), blocks: ['details', 'button'], subject: 'Pay your {{link.what}} of {{link.amount}} – {{reservation.id}} · {{hotel.name}}', body: `Dear {{guest.firstName}},\n\n{{link.intro}}\n\n{{details}}\n\n{{button}}\n\n${SIGN}` },
+  { key: 'pay_link_reminder', name: 'Pay link reminder', when: 'Once, shortly before an unpaid link expires', tokens: tokens([['link.what', '"deposit" or "balance"'], ['link.amount', 'Amount the link asks for'], ['link.expires', 'When the link stops working'], ['link.url', 'The payment address'], ['link.intro', 'A sentence asking for the deposit or balance'], ['link.note', 'How paying works']]), blocks: ['details', 'button'], subject: 'Reminder: pay your {{link.what}} of {{link.amount}} by {{link.expires}}', body: `Dear {{guest.firstName}},\n\n{{link.intro}}\n\n{{details}}\n\n{{button}}\n\n${SIGN}` },
+  { key: 'payment_receipt', name: 'Payment receipt', when: 'After each payment at the desk or online', tokens: tokens([['receipt.number', 'Receipt number'], ['receipt.title', '"Receipt" or "Deposit received, receipt"'], ['receipt.intro', 'A thank-you sentence'], ['receipt.note', 'What happens next'], ['payment.amount', 'Amount paid'], ['payment.method', 'How they paid']]), blocks: ['badge', 'details'], subject: '{{receipt.title}} {{receipt.number}} – {{hotel.name}}', body: `Dear {{guest.firstName}},\n\n{{receipt.intro}}\n\n{{badge}}\n\n{{details}}\n\n{{receipt.note}}\n\n${SIGN}` },
+  { key: 'refund_notice', name: 'Refund notice', when: 'When a payment is refunded', tokens: tokens([['refund.amount', 'Amount refunded'], ['refund.destination', 'How and when the money arrives']]), blocks: ['badge', 'details'], subject: 'Refund of {{refund.amount}} – {{hotel.name}}', body: `Dear {{guest.firstName}},\n\nWe have refunded **{{refund.amount}}** on your booking {{reservation.id}}.\n\n{{badge}}\n\n{{details}}\n\n{{refund.destination}}\n\n${SIGN}` },
+  { key: 'cancellation_notice', name: 'Cancellation notice', when: 'When a booking with a deposit is cancelled', tokens: tokens([['deposit.outcome', 'What became of the deposit']]), blocks: ['badge', 'details'], subject: 'Booking {{reservation.id}} cancelled – {{hotel.name}}', body: `Dear {{guest.firstName}},\n\nYour booking **{{reservation.id}}** has been cancelled.\n\n{{badge}}\n\n{{details}}\n\n{{deposit.outcome}}\n\n${SIGN}` },
+];
+type DemoTemplate = { key: string; name: string; subject: string; body: string; enabled: boolean };
+const edits = new Map<string, DemoTemplate>();
+const customs: DemoTemplate[] = [];
+const CUSTOM_START = { subject: 'A message from {{hotel.name}}', body: `Dear {{guest.firstName}},\n\nWrite your message here.\n\n{{details}}\n\n${SIGN}` };
+const shapeTemplate = (t: (typeof BUILT_IN)[number]) => {
+  const e = edits.get(t.key);
+  return { key: t.key, kind: 'builtin' as const, name: t.name, when: t.when, subject: e?.subject ?? t.subject, body: e?.body ?? t.body, enabled: e?.enabled ?? true,
+    customized: e !== undefined && (e.subject !== t.subject || e.body !== t.body), tokens: t.tokens, blocks: t.blocks, defaults: { subject: t.subject, body: t.body } };
+};
+const shapeCustom = (c: DemoTemplate) => ({ ...c, kind: 'custom' as const, when: 'Sent by staff from a reservation', customized: false, tokens: tokens(), blocks: ['details'], defaults: CUSTOM_START });
+const allowedFor = (key: string) => {
+  const built = BUILT_IN.find((t) => t.key === key);
+  if (built) return [...built.tokens.map((x) => x.token), ...built.blocks];
+  if (/^custom-/.test(key)) return [...tokens().map((x) => x.token), 'details'];
+  throw new HttpError(404, 'That email template does not exist.');
+};
+const checkWording = (key: string, subject: unknown, body: unknown) => {
+  const sub = String(subject ?? '').trim(), text = String(body ?? '').trim();
+  if (!sub) throw new HttpError(400, 'The subject cannot be empty.');
+  if (!text) throw new HttpError(400, 'The message cannot be empty.');
+  const allowed = allowedFor(key);
+  const bad = [...new Set([...`${sub} ${text}`.matchAll(/\{\{\s*([A-Za-z][\w.]*)\s*\}\}/g)].map((m) => m[1]))].filter((t) => !allowed.includes(t));
+  if (bad.length) throw new HttpError(400, `${bad.map((t) => `{{${t}}}`).join(', ')} ${bad.length > 1 ? 'are not placeholders' : 'is not a placeholder'} this email can use.`);
+  return { subject: sub, body: text };
+};
+get('/api/email-templates', () => ({
+  templates: [...BUILT_IN.map(shapeTemplate), ...customs.map(shapeCustom)],
+  starter: { ...shapeCustom({ key: 'custom-00000000', name: '', enabled: true, ...CUSTOM_START }) },
+}));
+get('/api/email-templates/sendable', () => ({ templates: customs.filter((c) => c.enabled).map(({ key, name, subject }) => ({ key, name, subject })) }));
+post('/api/email-templates', ({ body }) => {
+  const name = String(body.name ?? '').trim();
+  if (!name) throw new HttpError(400, 'The name cannot be empty.');
+  const c: DemoTemplate = { key: `custom-${uid().replace(/[^a-z0-9]/gi, '').toLowerCase().padEnd(8, '0').slice(0, 8)}`, name, enabled: true, ...checkWording('custom-00000000', body.subject, body.body) };
+  customs.push(c);
+  return { template: shapeCustom(c) };
+});
+put('/api/email-templates/:key', ({ params, body }) => {
+  const wording = checkWording(params.key, body.subject, body.body);
+  const custom = customs.find((c) => c.key === params.key);
+  if (custom) { Object.assign(custom, wording, { name: String(body.name ?? custom.name).trim() || custom.name, enabled: body.enabled ?? custom.enabled }); return { template: shapeCustom(custom) }; }
+  const built = BUILT_IN.find((t) => t.key === params.key);
+  if (!built) throw new HttpError(404, 'That email template does not exist.');
+  edits.set(built.key, { key: built.key, name: built.name, enabled: body.enabled ?? edits.get(built.key)?.enabled ?? true, ...wording });
+  return { template: shapeTemplate(built) };
+});
+del('/api/email-templates/:key', ({ params }) => {
+  const i = customs.findIndex((c) => c.key === params.key);
+  if (i >= 0) { customs.splice(i, 1); return { deleted: true }; }
+  if (!BUILT_IN.some((t) => t.key === params.key)) throw new HttpError(404, 'That email template does not exist.');
+  edits.delete(params.key);
+  return { reset: true };
+});
+const SAMPLE: Record<string, string> = {
+  'guest.firstName': 'Aisha', 'guest.lastName': 'Rahman', 'hotel.name': 'Hotely', 'hotel.address': '28 Jalan Sultan Ismail, Kuala Lumpur', 'hotel.phone': '+603 2161 8800',
+  'hotel.email': 'reservations@hotely.example', 'hotel.checkInTime': '14:00', 'hotel.checkOutTime': '11:00', 'hotel.enquiries': 'For enquiries, call +603 2161 8800.',
+  'reservation.id': 'R0042', 'reservation.room': 'Deluxe', 'reservation.checkIn': 'Tue, 12 Jan 2027', 'reservation.checkOut': 'Thu, 14 Jan 2027', 'reservation.nights': '2',
+  'room.number': '204', 'stay.total': 'RM378.00', 'invoice.number': 'INV-0042', 'invoice.total': 'RM400.00', 'invoice.balance': 'RM280.00', 'link.amount': 'RM120.00', 'link.what': 'deposit',
+  'link.url': 'https://hotel.example/pay/sample', 'link.expires': '8 Jan 2027, 6:00 pm', 'link.intro': 'To secure your booking, please pay the deposit of RM120.00.', 'receipt.number': 'RCP-9F1C2A7E',
+  'receipt.title': 'Deposit received, receipt', 'receipt.intro': 'Thank you. We have received your deposit.', 'receipt.note': 'The rest is due by check-out.', 'payment.amount': 'RM120.00',
+  'payment.method': 'Visa ending 4421', 'refund.amount': 'RM40.00', 'refund.destination': 'It is going back to your Visa ending 4421.', 'deposit.outcome': 'Your deposit has been refunded.',
+};
+const BLOCK_SAMPLE: Record<string, string> = {
+  badge: '<p style="margin:0 0 12px"><span style="background:#16a34a;color:#fff;font-size:11px;font-weight:700;padding:3px 10px;border-radius:99px">CONFIRMED</span></p>',
+  details: '<table style="width:100%;border-collapse:collapse;font-size:14px;margin:0 0 16px"><tr><td style="padding:6px 0;color:#6b7280">Reservation</td><td><b>R0042</b></td></tr><tr><td style="padding:6px 0;color:#6b7280">Room</td><td>Deluxe</td></tr><tr><td style="padding:6px 0;color:#6b7280">Nights</td><td>2</td></tr></table>',
+  paymentInfo: '', button: '<p><a href="#" style="background:#1d4ed8;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;display:inline-block">Pay RM120.00</a></p>',
+};
+const escHtml = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+post('/api/email-templates/:key/preview', ({ params, body }) => {
+  const { subject, body: text } = checkWording(params.key, body.subject, body.body);
+  const fill = (x: string, esc: boolean) => x.replace(/\{\{\s*([A-Za-z][\w.]*)\s*\}\}/g, (_, t) => (esc ? escHtml(SAMPLE[t] ?? '') : SAMPLE[t] ?? ''));
+  const paragraphs = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => {
+    const alone = p.match(/^\{\{\s*([A-Za-z]\w*)\s*\}\}$/);
+    if (alone && alone[1] in BLOCK_SAMPLE) return BLOCK_SAMPLE[alone[1]];
+    return `<p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.6">${fill(p, true).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>')}</p>`;
+  });
+  const html = `<!doctype html><body style="margin:0;background:#f3f4f6;font-family:Arial,sans-serif"><div style="max-width:560px;margin:24px auto;background:#fff;border-radius:8px;overflow:hidden"><div style="background:#1d4ed8;color:#fff;padding:20px 28px;font-size:18px;font-weight:700">Hotely</div><div style="padding:28px">${paragraphs.join('')}</div><div style="padding:16px 28px;font-size:12px;color:#9ca3af;border-top:1px solid #e5e7eb">Hotely · 28 Jalan Sultan Ismail, Kuala Lumpur</div></div></body>`;
+  return { subject: fill(subject, false).replace(/\s+/g, ' '), html };
+}, 200);
+post('/api/reservation-list/:id/send-email', ({ params, body }) => {
+  const c = customs.find((x) => x.key === body.templateKey);
+  if (!c) throw new HttpError(/^custom-/.test(String(body.templateKey)) ? 404 : 400, /^custom-/.test(String(body.templateKey)) ? 'That email template does not exist.' : 'Choose one of your own email templates. The built-in emails are sent automatically.');
+  const r = find(db.reservations, params.id, 'Reservation');
+  const guest = db.guests.find((g) => g._id === r.customerId);
+  if (!guest?.email) throw new HttpError(400, 'This guest has no email address.');
+  return { message: `Sent "${c.name}" to ${guest.email}.` };
+}, 200);
+post('/api/settings/email/test', ({ body }) => {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(body.to ?? '').trim())) throw new HttpError(400, 'Enter a valid email address.');
+  return { message: `Test email sent to ${String(body.to).trim()}.` };
+}, 200);
 get('/api/channels', () => ({
   platforms: [
     { id: 'booking-com', name: 'Booking.com', connected: false, missing: ['BOOKINGCOM_HOTEL_ID', 'CHANNEL_WEBHOOK_SECRET'], bookingsUrl: 'https://your-server.example/api/channels/booking-com/bookings', imported: 0, needsAttention: 0, lastReceivedAt: null },

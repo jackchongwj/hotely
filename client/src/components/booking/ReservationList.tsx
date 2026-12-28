@@ -13,6 +13,7 @@ import Pagination from '../common/Pagination';
 import BookingCalendar from './BookingCalendar';
 import { useCurrency } from '../../context/CurrencyContext';
 import QuickDeskModal from './QuickDeskModal';
+import EmailGuest from './EmailGuest';
 import { useSort } from '../../hooks/useSort';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import SortableTh, { THEAD_CLASS } from '../common/SortableTh';
@@ -575,6 +576,8 @@ const ReservationList = () => {
                   </button>
                 </div>
               )}
+
+              <EmailGuest reservationId={r._id} email={guest?.email} />
 
               <div className="mt-4 flex justify-end">
                 <button onClick={() => setViewReservation(null)} className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm text-gray-700 dark:text-gray-300">Close</button>

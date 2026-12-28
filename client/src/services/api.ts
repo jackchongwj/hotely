@@ -822,6 +822,47 @@ export interface ChannelOverview {
   recent: { id: string; platformName: string; platformBookingId: string; status: string; message: string; guestName: string | null; reservationCode: string | null }[];
 }
 
+export interface EmailStatus {
+  connected: boolean;
+  provider: 'resend' | 'smtp' | null;
+  from: string | null;
+  missing: string[];
+  sender: { name: string; address: string };
+  reminderHours: number;
+  timeZone: string;
+}
+
+export interface EmailTemplate {
+  key: string;
+  kind: 'builtin' | 'custom';
+  name: string;
+  when: string;
+  subject: string;
+  body: string;
+  enabled: boolean;
+  customized: boolean;
+  tokens: { token: string; description: string }[];
+  blocks: string[];
+  defaults: { subject: string; body: string };
+}
+
+export interface EmailTemplateInput { name?: string; subject: string; body: string; enabled?: boolean }
+
+const json = (body: unknown): RequestInit => ({ body: JSON.stringify(body) });
+
+export const emailApi = {
+  status: () => request<EmailStatus>('/api/settings/email'),
+  sendTest: (to: string) => request<{ message: string }>('/api/settings/email/test', { method: 'POST', ...json({ to }) }),
+  saveSender: (name: string, address: string) => request<EmailStatus>('/api/settings/email-sender', { method: 'PUT', ...json({ name, address }) }),
+  templates: () => request<{ templates: EmailTemplate[]; starter: EmailTemplate }>('/api/email-templates'),
+  sendable: () => request<{ templates: { key: string; name: string; subject: string }[] }>('/api/email-templates/sendable', undefined, 30_000).then((r) => r.templates),
+  create: (input: EmailTemplateInput) => request<{ template: EmailTemplate }>('/api/email-templates', { method: 'POST', ...json(input) }).then((r) => r.template),
+  save: (key: string, input: EmailTemplateInput) => request<{ template: EmailTemplate }>(`/api/email-templates/${key}`, { method: 'PUT', ...json(input) }).then((r) => r.template),
+  remove: (key: string) => request<{ deleted?: boolean; reset?: boolean }>(`/api/email-templates/${key}`, { method: 'DELETE' }),
+  preview: (key: string, input: { subject: string; body: string }) => request<{ subject: string; html: string }>(`/api/email-templates/${key}/preview`, { method: 'POST', ...json(input) }),
+  sendToGuest: (reservationId: string, templateKey: string) => request<{ message: string }>(`/api/reservation-list/${reservationId}/send-email`, { method: 'POST', ...json({ templateKey }) }),
+};
+
 export const channelApi = {
   overview: () => request<ChannelOverview>('/api/channels'),
 };

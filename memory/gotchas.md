@@ -17,3 +17,6 @@
 - Webhook routes need the raw body (Stripe signs exact bytes): index.js keeps `req.rawBody` via express.json's `verify`.
 - Uploads: check magic bytes, not the filename or the browser's content type; receipts are served via an authenticated route with `Cache-Control: private, no-store` (a CDN once cached private files).
 - Pay Now never records money itself: the gateway webhook does. Only desk channels (cash, bank transfer, other, own-terminal card/wallet) are typed in by staff.
+
+- Email wording lives in templates (server/emails/events.js has the defaults). A new placeholder must be added to that event's `tokens` AND provided by its `build()`; the demo mock in client/src/demo/routes.ts keeps its own copy of the token lists, so update both or its defaults fail validation.
+- Template values are escaped by the engine; never put raw guest text into a `blocks` value. Blocks are trusted HTML built from esc()'d data only.

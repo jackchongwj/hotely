@@ -6,8 +6,8 @@ import dotenv from 'dotenv';
 export const root = fileURLToPath(new URL('..', import.meta.url));
 dotenv.config({ path: `${root}.env` });
 
-// Blank email settings so tests never send mail (dotenv does not override these).
-const noEmail = { RESEND_API_KEY: '', SMTP_HOST: '' };
+// Blank email settings so tests never send mail, and no reminder job runs behind a test's back (dotenv does not override these).
+const noEmail = { RESEND_API_KEY: '', SMTP_HOST: '', PAY_LINK_REMINDER_HOURS: '0' };
 
 export const startServer = async (port, env = {}) => {
   const child = spawn('node', ['index.js'], { cwd: root, env: { ...process.env, ...noEmail, ...env, PORT: String(port) } });

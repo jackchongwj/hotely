@@ -121,8 +121,19 @@ Every channel is built and tested; the online ones switch on when you add their 
 - **Payment emails.** Guests get a receipt for every desk or online payment (deposits are labelled as such, with the
   refund rule), the pay link with the stay and expiry, a refund notice saying where the money goes and how long it
   takes, and, when a deposit was involved, a cancellation notice saying whether it was refunded or kept. Money a
-  booking platform collected is not receipted. Mail goes out from `FROM_EMAIL` through Resend (or SMTP); a failed send is
-  logged as `[email] … was not sent`. `HOTEL_TIMEZONE` (default `Asia/Kuala_Lumpur`) sets the times shown.
+  booking platform collected is not receipted. Mail goes out through Resend (or SMTP); a failed send is logged as
+  `[email] … was not sent`. Hotel Settings → *Business Email* is where the hotel sets this up like a production site:
+  the **sender name and address** guests see (stored in the database; `FROM_EMAIL` is only the fallback, and the address
+  must be on a domain verified with the mail service), a **test email**, and every **email template**. The nine built-in
+  emails (booking confirmation, check-in, check-out, invoice, pay link, pay link reminder, receipt, refund, cancellation)
+  can be reworded, switched off, or reset to the default; they cannot be deleted. Staff can also **add custom templates**
+  and send one to a guest from the reservation (*Email the guest*). A template is a subject and a plain-text message with
+  `{{placeholders}}` such as `{{guest.firstName}}` or `{{payment.amount}}`; a placeholder on its own line, such as
+  `{{details}}`, drops in a ready-made section. The app wraps the message in the hotel's branded layout, escapes every
+  substituted value, rejects placeholders an email cannot use, and shows a live preview. API keys stay in the server
+  environment and are never stored or shown. A pay link that was emailed and is still unpaid gets one reminder when it is within
+  `PAY_LINK_REMINDER_HOURS` (default 24, 0 = off) of expiring; the check runs hourly. Mail to reserved example addresses
+  (`@example.com`, `.test`) is skipped, so seed data never reaches the mail service. `HOTEL_TIMEZONE` (default `Asia/Kuala_Lumpur`) sets the times shown.
 - **Booking.com and Agoda.** A stay booked through either can be marked *Prepaid by the platform* on the Process Payment
   page (with the platform's booking reference). No money is taken at the desk: the amount is listed under *Owed by
   booking platforms* on the Billing page until an administrator marks the payout received, with the bank reference.

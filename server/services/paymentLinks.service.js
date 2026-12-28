@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
-import { desc, eq, and } from 'drizzle-orm';
+import { desc, eq, and, gt, lte, isNull, isNotNull } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { guests, hotelSettings, invoices, paymentLinks } from '../db/schema.js';
 import { availableProviders, getProvider } from '../payments/index.js';
 import { addPayment, PaymentError } from './payments.service.js';
-import { sendPaymentLinkEmail, sendPaymentReceiptEmail } from './paymentEmails.js';
+import { sendPaymentLinkEmail, sendPaymentLinkReminderEmail, sendPaymentReceiptEmail } from './paymentEmails.js';
 import { notifyAll } from './notification.service.js';
 import { toClient } from '../utils/serialize.js';
 
@@ -56,6 +56,38 @@ export const createLink = async (invoiceId, { amount, email, expiresInHours = 72
 
   if (sentTo) sendPaymentLinkEmail({ ...guest, email: sentTo }, invoice, link, payUrl(link.token));
   return present(link);
+};
+
+/** How many hours before a link expires the guest is reminded. 0 turns reminders off. */
+export const reminderHours = () => {
+  const hours = Number(process.env.PAY_LINK_REMINDER_HOURS ?? 24);
+  return Number.isFinite(hours) && hours > 0 ? hours : 0;
+};
+
+/**
+ * Emails a reminder, once, for every emailed link that is still unpaid and expires within the window. A link only
+ * just sent is left alone, and so is one whose invoice no longer owes what the link asks. Safe to run as often as you like.
+ */
+export const sendDueReminders = async ({ now = new Date(), windowHours = reminderHours(), notify = sendPaymentLinkReminderEmail } = {}) => {
+  if (!(windowHours > 0)) return { sent: 0 };
+  const due = await db.select().from(paymentLinks).where(and(
+    eq(paymentLinks.status, 'pending'), isNotNull(paymentLinks.sentTo), isNull(paymentLinks.remindedAt),
+    gt(paymentLinks.expiresAt, now), lte(paymentLinks.expiresAt, new Date(now.getTime() + windowHours * HOUR)),
+    lte(paymentLinks.createdAt, new Date(now.getTime() - HOUR)),
+  ));
+
+  let sent = 0;
+  for (const link of due) {
+    const [invoice] = await db.select().from(invoices).where(eq(invoices.id, link.invoiceId));
+    if (!invoice || invoice.status === 'void' || invoice.balance <= 0 || link.amount > round(invoice.balance)) continue;
+    // Claim the link first, so two servers running this at once cannot both send.
+    const [claimed] = await db.update(paymentLinks).set({ remindedAt: now }).where(and(eq(paymentLinks.id, link.id), isNull(paymentLinks.remindedAt))).returning();
+    if (!claimed) continue;
+    const [guest] = invoice.guestId ? await db.select().from(guests).where(eq(guests.id, invoice.guestId)) : [null];
+    await notify({ ...guest, email: link.sentTo }, invoice, link, payUrl(link.token));
+    sent += 1;
+  }
+  return { sent };
 };
 
 export const linksForInvoice = async (invoiceId) =>

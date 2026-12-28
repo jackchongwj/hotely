@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { isUndeliverable } from '../services/email.service.js';
 import { renderPayLink, renderReceipt, renderRefund, renderCancellation, shouldEmailReceipt } from '../services/paymentEmails.js';
 
 const hotel = { name: 'Hotely KL', address: '28 Jalan Sultan Ismail', currencySymbol: 'RM', depositRefundDays: 7, checkInTime: '14:00' };
@@ -61,6 +62,13 @@ describe('payment receipt email', () => {
     assert.equal(shouldEmailReceipt(guest, { ...card, status: 'failed' }), false);
     assert.equal(shouldEmailReceipt({ firstName: 'No', email: '' }, card), false);
     assert.equal(shouldEmailReceipt(guest, { ...card, kind: 'refund' }), false);
+  });
+});
+
+describe('addresses that can never receive mail', () => {
+  it('are recognised, so sample and test data never reaches the real mail service', () => {
+    for (const a of ['a@example.com', 'a@EXAMPLE.org', 'a@guest.test', 'a@x.invalid', 'a@localhost']) assert.equal(isUndeliverable(a), true, a);
+    for (const a of ['jack@gmail.com', 'a@notexample.com', 'a@example.com.my']) assert.equal(isUndeliverable(a), false, a);
   });
 });
 

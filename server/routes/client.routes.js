@@ -4,6 +4,7 @@ import { validate, createReservationSchema, createGuestSchema, createInventorySc
 import { upload } from '../middleware/upload.middleware.js';
 import { heavyLimiter, publicLimiter } from '../middleware/rateLimit.middleware.js';
 import { receiveBooking, getChannels } from '../controllers/channels.controller.js';
+import { addTemplate, deleteTemplate, editTemplate, getEmailSettings, getSendableTemplates, getTemplates, previewEmailTemplate, sendReservationEmail, sendTestMessage, updateEmailSender } from '../controllers/emailSettings.controller.js';
 import { getPayouts, receivePayout } from '../controllers/payouts.controller.js';
 import { uploadReceipt, downloadReceipt, deleteReceipt } from '../controllers/receipts.controller.js';
 import { listHolds, createHold, releaseCardHold, captureCardHold, getDeposit } from '../controllers/holds.controller.js';
@@ -132,6 +133,16 @@ router.delete('/folio/:id', requireAuth, approvable('folio.delete', 'Remove a fo
 // Hotel settings (admin only for write)
 router.get('/settings/hotel', requireAuth, getHotelSettings);
 router.put('/settings/hotel', requireAdminAuth, updateHotelSettings);
+router.get('/settings/email', requireAdminAuth, getEmailSettings);
+router.post('/settings/email/test', requireAdminAuth, sendTestMessage);
+router.put('/settings/email-sender', requireAdminAuth, updateEmailSender);
+router.get('/email-templates', requireAdminAuth, getTemplates);
+router.get('/email-templates/sendable', requireAuth, getSendableTemplates);
+router.post('/email-templates', requireAdminAuth, addTemplate);
+router.put('/email-templates/:key', requireAdminAuth, editTemplate);
+router.delete('/email-templates/:key', requireAdminAuth, deleteTemplate);
+router.post('/email-templates/:key/preview', requireAdminAuth, previewEmailTemplate);
+router.post('/reservation-list/:id/send-email', requireAuth, sendReservationEmail);
 
 // Announcements
 router.get('/announcements', requireAuth, getAnnouncements);

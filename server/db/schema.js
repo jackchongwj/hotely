@@ -246,6 +246,7 @@ export const paymentLinks = pgTable('payment_links', {
   sentTo: text('sent_to'),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   paidAt: timestamp('paid_at', { withTimezone: true }),
+  remindedAt: timestamp('reminded_at', { withTimezone: true }), // when the guest was reminded the link is about to expire
   createdById: uuid('created_by_id').references(() => users.id),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
 }, (t) => ({
@@ -475,6 +476,20 @@ export const notifications = pgTable('notifications', {
 
 // ─── Settings (singleton row) ─────────────────────────────────────────────────
 
+// The wording of each guest email. A built-in email (booking_confirmation, payment_receipt, ...) has a row only once
+// someone has edited or switched it off; deleting the row restores the default. Custom templates are rows of their own.
+export const emailTemplates = pgTable('email_templates', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  key: text('key').notNull().unique(),               // built-in event key, or custom-xxxxxxxx
+  kind: text('kind').notNull().default('builtin'),   // builtin | custom
+  name: text('name').notNull(),
+  subject: text('subject').notNull(),
+  body: text('body').notNull(),                      // plain text with {{placeholders}}
+  enabled: boolean('enabled').notNull().default(true),
+  updatedById: uuid('updated_by_id').references(() => users.id),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
+});
+
 export const hotelSettings = pgTable('hotel_settings', {
   id: uuid('id').defaultRandom().primaryKey(),
   name: text('name').default('Hotel Admin'),
@@ -493,5 +508,7 @@ export const hotelSettings = pgTable('hotel_settings', {
   depositType: text('deposit_type').default('percent'),                 // percent | fixed
   depositPercent: doublePrecision('deposit_percent').default(0),       // share of the room total asked at booking
   depositFixed: doublePrecision('deposit_fixed').default(0),           // or a flat amount per booking
+  emailSenderName: text('email_sender_name').default(''),               // shown as the sender of guest emails, e.g. "Hotely Reservations"
+  emailSenderAddress: text('email_sender_address').default(''),         // the business address guest emails come from; blank falls back to FROM_EMAIL
   depositRefundDays: integer('deposit_refund_days').default(7),         // full refund if cancelled this many days or more before arrival
 });

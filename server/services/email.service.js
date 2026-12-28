@@ -1,7 +1,8 @@
 import { Resend } from 'resend';
 import nodemailer from 'nodemailer';
-import { getDb } from '../db/client.js';
-import { hotelSettings } from '../db/schema.js';
+import { esc, toText, baseLayout, greeting, infoTable, badge, divider, signOff } from '../emails/layout.js';
+import { getHotel } from '../emails/hotel.js';
+import { composeEmail } from './emailTemplates.service.js';
 
 // ─── Transport selection ──────────────────────────────────────────────────────
 // Priority: Resend (if RESEND_API_KEY set) → nodemailer SMTP → skip
@@ -23,26 +24,24 @@ const getNodemailer = () => {
 const fromAddress = () =>
   process.env.FROM_EMAIL || process.env.SMTP_FROM || process.env.SMTP_USER || 'noreply@hotel.local';
 
-export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+/** "Name <address>" as set in Hotel Settings, otherwise the server's FROM_EMAIL. */
+export const formatSender = (name, address) => (name?.trim() ? `${name.trim()} <${address.trim()}>` : address.trim());
+const senderFor = async () => {
+  const hotel = await getHotel();
+  return hotel.emailSenderAddress?.trim() ? formatSender(hotel.emailSenderName, hotel.emailSenderAddress) : fromAddress();
+};
 
-/** A plain-text twin of an HTML email, for clients and spam filters that want one. */
-export const toText = (html) => String(html ?? '')
-  .replace(/<(style|head)[\s\S]*?<\/\1>/gi, '')
-  .replace(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, '$2 ($1)')
-  .replace(/<\/(tr|p|div|h1|h2|h3|li)>|<br\s*\/?>|<hr[^>]*>/gi, '\n')
-  .replace(/<\/t[dh]>/gi, ': ')
-  .replace(/<[^>]+>/g, '')
-  .replace(/&nbsp;/g, ' ').replace(/&bull;/g, '-').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
-  .replace(/: \n/g, '\n').replace(/^[ \t]+/gm, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+/** Reserved example/test domains: the seed data and tests use them, and mailing them only earns bounces. */
+export const isUndeliverable = (address) => /@(example\.(com|org|net)|localhost|[^@]*\.(test|invalid|localhost))$/i.test(String(address ?? '').trim());
 
-// Callers send in the background and ignore the result, so a failure is logged here or it is never seen.
 export const send = async ({ to, subject, html, text = toText(html), attachments = [] }) => {
+  if (isUndeliverable(to)) { console.log(`[email] "${subject}" not sent to ${to}: a reserved example address.`); return; }
   try {
     const resend = getResend();
     if (resend) {
       // Resend reports a rejected message (unverified domain, bad key) in `error` instead of throwing.
       const { error } = await resend.emails.send({
-        from: fromAddress(),
+        from: await senderFor(),
         to,
         subject,
         html,
@@ -58,7 +57,7 @@ export const send = async ({ to, subject, html, text = toText(html), attachments
     }
     const smtp = getNodemailer();
     if (smtp) {
-      await smtp.sendMail({ from: fromAddress(), to, subject, html, text, attachments });
+      await smtp.sendMail({ from: await senderFor(), to, subject, html, text, attachments });
       return;
     }
     console.warn('[email] No transport configured — set RESEND_API_KEY or SMTP_HOST.');
@@ -69,214 +68,79 @@ export const send = async ({ to, subject, html, text = toText(html), attachments
   }
 };
 
-// ─── Hotel settings helper ────────────────────────────────────────────────────
+export { esc, toText, baseLayout, greeting, infoTable, badge, divider, signOff };
+export { getHotel };
 
-export const getHotel = async () => {
+// ─── Stay and invoice emails ──────────────────────────────────────────────────
+// The wording of each lives in the email templates (emails/events.js has the defaults).
+
+/** Runs in the background after the staff action has succeeded, so a failure is logged, never thrown. */
+export const deliver = async (label, build) => {
   try {
-    const db = getDb();
-    const [settings] = await db.select().from(hotelSettings).limit(1);
-    return settings ?? {};
-  } catch {
-    return {};
+    const mail = await build();
+    if (mail) await send(mail);
+  } catch (err) {
+    if (!err.logged) console.error(`[email] ${label} not sent: ${err.message}`);
   }
 };
 
-// ─── HTML template helpers ────────────────────────────────────────────────────
-
-export const baseLayout = ({ hotelName = 'Hotel', address = '', body, accent = '#1d4ed8' }) => `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1.0">
-</head>
-<body style="margin:0;padding:0;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,sans-serif">
-  <div style="max-width:600px;margin:0 auto;padding:32px 16px">
-
-    <div style="background:${accent};border-radius:12px 12px 0 0;padding:28px 32px;text-align:center">
-      <h1 style="color:#ffffff;margin:0;font-size:22px;font-weight:700;letter-spacing:-0.3px">${hotelName}</h1>
-    </div>
-
-    <div style="background:#ffffff;padding:36px 32px;border-radius:0 0 12px 12px;box-shadow:0 1px 3px rgba(0,0,0,.08)">
-      ${body}
-    </div>
-
-    <div style="text-align:center;padding:20px 0 0;color:#9ca3af;font-size:12px;line-height:1.8">
-      ${hotelName}${address ? ' &bull; ' + address : ''}<br>
-      This is an automated message — please do not reply directly to this email.
-    </div>
-  </div>
-</body>
-</html>`;
-
-export const greeting = (firstName) =>
-  `<p style="margin:0 0 20px;font-size:15px;color:#374151">Dear <strong>${esc(firstName)}</strong>,</p>`;
-
-export const infoTable = (rows) => `
-<table style="width:100%;border-collapse:collapse;margin:20px 0;font-size:14px">
-  ${rows.map(([label, value], i) => `
-  <tr>
-    <td style="padding:10px 14px;background:${i % 2 === 0 ? '#f9fafb' : '#ffffff'};color:#6b7280;white-space:nowrap;width:40%;border-radius:${i === 0 ? '8px 0 0' : i === rows.length - 1 ? '0 0 0 8px' : '0'}">${label}</td>
-    <td style="padding:10px 14px;background:${i % 2 === 0 ? '#f9fafb' : '#ffffff'};color:#111827;font-weight:500;border-radius:${i === 0 ? '0 8px 0 0' : i === rows.length - 1 ? '0 0 8px 0' : '0'}">${value ?? '—'}</td>
-  </tr>`).join('')}
-</table>`;
-
-export const badge = (text, color) =>
-  `<span style="display:inline-block;background:${color};color:#fff;padding:4px 12px;border-radius:20px;font-size:12px;font-weight:600;letter-spacing:.4px">${text}</span>`;
-
-export const divider = () => '<hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">';
-
-export const signOff = (hotelName) =>
-  `<p style="margin:24px 0 0;font-size:14px;color:#6b7280">Warm regards,<br><strong style="color:#111827">${hotelName}</strong></p>`;
-
-// ─── Email functions ──────────────────────────────────────────────────────────
-
-export const sendBookingConfirmation = async (guest, reservation, roomTypeName) => {
-  if (!guest?.email) return;
-  const hotel   = await getHotel();
-  const nights  = reservation.daysOfStay ?? 1;
-  const arrival = new Date(reservation.arrivalDate).toLocaleDateString('en-MY', { weekday:'short', day:'2-digit', month:'long', year:'numeric' });
-  const depart  = new Date(reservation.departureDate).toLocaleDateString('en-MY', { weekday:'short', day:'2-digit', month:'long', year:'numeric' });
-
-  await send({
-    to: guest.email,
-    subject: `Booking Confirmed – ${reservation.reservationId} · ${hotel.name || 'Hotel'}`,
-    html: baseLayout({
-      hotelName: hotel.name, address: hotel.address, accent: '#1d4ed8',
-      body: `
-        ${greeting(guest.firstName)}
-        <p style="margin:0 0 4px;font-size:15px;color:#374151">Your booking has been confirmed.</p>
-        <p style="margin:0 0 20px;font-size:13px;color:#6b7280">Please save this email as your booking reference.</p>
-        ${badge('CONFIRMED', '#16a34a')}
-        ${infoTable([
-          ['Reservation ID', `<strong style="font-family:monospace">${reservation.reservationId}</strong>`],
-          ['Room Type',       roomTypeName ?? '—'],
-          ['Check-In',        arrival],
-          ['Check-Out',       depart],
-          ['Nights',          nights],
-          ['Adults',          reservation.numAdults],
-        ])}
-        ${divider()}
-        <p style="margin:0;font-size:13px;color:#6b7280">
-          <strong>Check-in time:</strong> ${hotel.checkInTime || '14:00'} &nbsp;|&nbsp;
-          <strong>Check-out time:</strong> ${hotel.checkOutTime || '11:00'}
-        </p>
-        ${hotel.phone ? `<p style="margin:8px 0 0;font-size:13px;color:#6b7280">For enquiries: <a href="tel:${hotel.phone}" style="color:#2563eb">${hotel.phone}</a></p>` : ''}
-        ${signOff(hotel.name || 'Hotel Team')}
-      `,
-    }),
-  }).catch(() => {});
+const mailTo = async (guest, key, ctx) => {
+  if (!guest?.email) return null;
+  const mail = await composeEmail(key, { guest, ...ctx });
+  return mail && { to: guest.email, ...mail };
 };
 
-export const sendCheckInConfirmation = async (guest, reservation, roomNumber) => {
-  if (!guest?.email) return;
-  const hotel  = await getHotel();
-  const depart = new Date(reservation.departureDate).toLocaleDateString('en-MY', { weekday:'short', day:'2-digit', month:'long', year:'numeric' });
+const stayFrom = (reservation, roomType) => ({
+  reservationId: reservation.reservationId, roomType, arrivalDate: reservation.arrivalDate, departureDate: reservation.departureDate,
+  daysOfStay: reservation.daysOfStay, numAdults: reservation.numAdults,
+});
 
-  await send({
-    to: guest.email,
-    subject: `Welcome! You're checked in – Room ${roomNumber}`,
-    html: baseLayout({
-      hotelName: hotel.name, address: hotel.address, accent: '#0f766e',
-      body: `
-        ${greeting(guest.firstName)}
-        <p style="margin:0 0 20px;font-size:15px;color:#374151">You have successfully checked in. Enjoy your stay!</p>
-        ${badge('CHECKED IN', '#0f766e')}
-        ${infoTable([
-          ['Room Number',  `<strong style="font-size:18px">#${roomNumber}</strong>`],
-          ['Reservation',  reservation.reservationId],
-          ['Check-Out',    depart],
-          ['Nights',       reservation.daysOfStay],
-        ])}
-        ${divider()}
-        <p style="margin:0;font-size:13px;color:#6b7280">
-          <strong>Check-out time:</strong> ${hotel.checkOutTime || '11:00'}.
-          Late check-out available on request.
-        </p>
-        ${hotel.phone ? `<p style="margin:8px 0 0;font-size:13px;color:#6b7280">Front desk: <a href="tel:${hotel.phone}" style="color:#2563eb">${hotel.phone}</a></p>` : ''}
-        ${signOff(hotel.name || 'Hotel Team')}
-      `,
-    }),
-  }).catch(() => {});
-};
+export const sendBookingConfirmation = (guest, reservation, roomTypeName) =>
+  deliver('Booking confirmation', () => mailTo(guest, 'booking_confirmation', { stay: stayFrom(reservation, roomTypeName) }));
 
-export const sendCheckOutSummary = async (guest, reservation) => {
-  if (!guest?.email) return;
-  const hotel  = await getHotel();
-  const nights = reservation.daysOfStay ?? 1;
-  const symbol = hotel.currencySymbol ?? '$';
-  const total  = reservation.totalPrice ? `${symbol}${Number(reservation.totalPrice).toFixed(2)}` : '—';
+export const sendCheckInConfirmation = (guest, reservation, roomNumber) =>
+  deliver('Check-in welcome', () => mailTo(guest, 'check_in', { stay: stayFrom(reservation), roomNumber }));
 
-  await send({
-    to: guest.email,
-    subject: `Thank you for staying with us – ${hotel.name || 'Hotel'}`,
-    html: baseLayout({
-      hotelName: hotel.name, address: hotel.address, accent: '#374151',
-      body: `
-        ${greeting(guest.firstName)}
-        <p style="margin:0 0 20px;font-size:15px;color:#374151">
-          Thank you for your stay! We hope you had a wonderful experience and look forward to welcoming you back.
-        </p>
-        ${badge('CHECKED OUT', '#374151')}
-        ${infoTable([
-          ['Reservation',  reservation.reservationId],
-          ['Nights stayed', nights],
-          ['Total',         total],
-        ])}
-        ${divider()}
-        <p style="margin:0;font-size:13px;color:#6b7280">
-          Your invoice will be sent separately. For any queries regarding your bill,
-          please contact us${hotel.email ? ` at <a href="mailto:${hotel.email}" style="color:#2563eb">${hotel.email}</a>` : ''}.
-        </p>
-        ${signOff(hotel.name || 'Hotel Team')}
-      `,
-    }),
-  }).catch(() => {});
-};
+export const sendCheckOutSummary = (guest, reservation) =>
+  deliver('Check-out summary', () => mailTo(guest, 'check_out', { stay: stayFrom(reservation), total: reservation.totalPrice ?? null }));
 
+/** Unlike the background emails, staff pressed Send, so a problem is reported to them rather than hidden. */
 export const sendInvoiceEmail = async (guest, invoice, pdfBuffer) => {
-  if (!guest?.email) return;
-  const hotel  = await getHotel();
-  const symbol = hotel.currencySymbol ?? '$';
-  const fmt    = (n) => `${symbol}${Number(n).toFixed(2)}`;
-  const res    = typeof invoice.reservationId === 'object' ? invoice.reservationId : null;
+  if (!guest?.email) throw new Error('Guest has no email address');
+  if (!emailStatus().connected) throw new Error('Email is not connected yet. See Hotel Settings → Email Confirmations.');
+  const res = typeof invoice.reservationId === 'object' ? invoice.reservationId : null;
+  const mail = await mailTo(guest, 'invoice', { invoice, reservationCode: res?.reservationId });
+  if (!mail) throw new Error('The invoice email is switched off in Hotel Settings → Email Confirmations.');
+  await send({ ...mail, attachments: pdfBuffer ? [{ filename: `${invoice.invoiceNumber}.pdf`, content: pdfBuffer, contentType: 'application/pdf' }] : [] });
+};
 
-  const bankRows = (hotel.bankName || hotel.bankAccountNumber) ? `
-    ${divider()}
-    <p style="margin:0 0 10px;font-size:13px;font-weight:600;color:#374151">Bank Transfer Details</p>
-    <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:14px 18px;font-size:13px;color:#14532d;line-height:1.8">
-      <strong>Bank:</strong> ${hotel.bankName || 'Maybank'}<br>
-      <strong>Account Name:</strong> ${hotel.bankAccountName || ''}<br>
-      <strong>Account Number:</strong> ${hotel.bankAccountNumber || ''}<br>
-      <strong>Reference:</strong> <span style="font-family:monospace;font-weight:700">${invoice.invoiceNumber}</span>
-    </div>
-    <p style="margin:10px 0 0;font-size:12px;color:#6b7280">Please include the invoice number as your payment reference.</p>
-  ` : '';
+// ─── Status and test message, for Hotel Settings ─────────────────────────────
 
+/** What is connected and what is still missing. Reads only whether keys are set, never their values. */
+export const emailStatus = ({ senderName = '', senderAddress = '' } = {}) => {
+  const resend = Boolean(process.env.RESEND_API_KEY);
+  const smtp = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER);
+  const provider = resend ? 'resend' : smtp ? 'smtp' : null;
+  const hasSender = Boolean(senderAddress.trim() || process.env.FROM_EMAIL || process.env.SMTP_FROM || (provider === 'smtp' && process.env.SMTP_USER));
+  const missing = [];
+  if (!provider) missing.push('RESEND_API_KEY (or SMTP_HOST and SMTP_USER)');
+  else if (!hasSender) missing.push('FROM_EMAIL');
+  return { connected: missing.length === 0, provider, from: hasSender ? (senderAddress.trim() ? formatSender(senderName, senderAddress) : fromAddress()) : null, missing };
+};
+
+/** Sends a short message so an administrator can see the sender address and delivery working. Throws if it fails. */
+export const sendTestEmail = async (to) => {
+  const hotel = await getHotel();
+  const { from } = emailStatus({ senderName: hotel.emailSenderName ?? '', senderAddress: hotel.emailSenderAddress ?? '' });
   await send({
-    to: guest.email,
-    subject: `Invoice ${invoice.invoiceNumber} – ${hotel.name || 'Hotel'}`,
+    to,
+    subject: `Test email from ${hotel.name || 'your hotel'}`,
     html: baseLayout({
-      hotelName: hotel.name, address: hotel.address, accent: '#1d4ed8',
+      hotelName: esc(hotel.name), address: esc(hotel.address),
       body: `
-        ${greeting(guest.firstName)}
-        <p style="margin:0 0 20px;font-size:15px;color:#374151">Please find your invoice attached to this email.</p>
-        ${infoTable([
-          ['Invoice No.',  `<strong style="font-family:monospace">${invoice.invoiceNumber}</strong>`],
-          ...(res?.reservationId ? [['Reservation', res.reservationId]] : []),
-          ['Total',         fmt(invoice.total)],
-          ['Amount Paid',   fmt(invoice.amountPaid)],
-          ['Balance Due',   `<strong style="${invoice.balance <= 0 ? 'color:#16a34a' : 'color:#dc2626'}">${fmt(invoice.balance)}</strong>`],
-          ['Status',        invoice.status.charAt(0).toUpperCase() + invoice.status.slice(1)],
-        ])}
-        ${invoice.dueDate ? `<p style="margin:0 0 20px;font-size:13px;color:#6b7280">Due date: <strong>${new Date(invoice.dueDate).toLocaleDateString('en-MY')}</strong></p>` : ''}
-        ${invoice.balance > 0 ? bankRows : `
-          ${divider()}
-          <p style="margin:0;font-size:14px;color:#16a34a;font-weight:600">✓ Invoice fully paid — thank you!</p>
-        `}
-        ${signOff(hotel.name || 'Hotel Team')}
-      `,
+        <p style="margin:0 0 16px;font-size:15px;color:#374151">This is a test message from your hotel system.</p>
+        <p style="margin:0 0 16px;font-size:15px;color:#374151">If you can read it, guest emails are being sent from <strong>${esc(from)}</strong> and delivered.</p>
+        ${signOff(esc(hotel.name || 'Hotel Team'))}`,
     }),
-    attachments: pdfBuffer ? [{ filename: `${invoice.invoiceNumber}.pdf`, content: pdfBuffer, contentType: 'application/pdf' }] : [],
-  }).catch(() => {});
+  });
 };

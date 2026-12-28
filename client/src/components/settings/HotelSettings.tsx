@@ -5,6 +5,7 @@ import { toastSuccess, toastError, reportError } from '../../lib/toast';
 import { setCurrencySymbol } from '../../lib/money';
 import PaymentGateways from './PaymentGateways';
 import ChannelConnections from './ChannelConnections';
+import EmailConfirmations from './EmailConfirmations';
 
 const inputCls = 'block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 px-3 text-sm focus:ring-blue-500 focus:border-blue-500';
 const labelCls = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1';
@@ -208,22 +209,6 @@ const HotelSettings = () => {
           </p>
         </div>
 
-        {/* Email (SMTP info) */}
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6 space-y-2">
-          <h3 className="text-base font-semibold text-gray-800 dark:text-white border-b dark:border-gray-700 pb-3">Email Confirmations</h3>
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            To enable guest email confirmations, set the following environment variables on your server:
-          </p>
-          <code className="block bg-gray-50 dark:bg-gray-900 rounded p-3 text-xs text-gray-700 dark:text-gray-300 font-mono leading-relaxed">
-            SMTP_HOST=smtp.gmail.com<br />
-            SMTP_PORT=587<br />
-            SMTP_USER=your@email.com<br />
-            SMTP_PASS=your-app-password<br />
-            SMTP_FROM="Hotel Name &lt;noreply@hotel.com&gt;"
-          </code>
-          <p className="text-xs text-gray-400">Confirmation emails will be sent automatically on booking, check-in, and check-out.</p>
-        </div>
-
         {error && <p className="text-sm text-red-500">{error}</p>}
 
         <div className="flex items-center gap-3">
@@ -238,6 +223,7 @@ const HotelSettings = () => {
         </div>
       </form>
 
+      <EmailConfirmations />
       <PaymentGateways />
       <ChannelConnections />
 

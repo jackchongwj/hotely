@@ -13,6 +13,7 @@ import { initSocket } from './socket.js';
 import { setIO } from './services/socket.service.js';
 import { getDb, closeDb } from './db/client.js';
 import { refreshTokens } from './db/schema.js';
+import { reminderHours, sendDueReminders } from './services/paymentLinks.service.js';
 
 import authRoutes from './routes/auth.routes.js';
 import clientRoutes from './routes/client.routes.js';
@@ -88,6 +89,18 @@ connectDB().then(() => {
   };
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT',  () => shutdown('SIGINT'));
+
+  // Pay link reminders: hourly, for links about to expire (PAY_LINK_REMINDER_HOURS, default 24; 0 turns it off)
+  if (reminderHours() > 0) {
+    cron.schedule('15 * * * *', async () => {
+      try {
+        const { sent } = await sendDueReminders();
+        if (sent) console.log(`[cron] Pay link reminders sent: ${sent}`);
+      } catch (err) {
+        console.error('[cron] Pay link reminders failed:', err);
+      }
+    });
+  }
 
   // Midnight session sweep — force all users to re-authenticate each day
   cron.schedule('0 0 * * *', async () => {
