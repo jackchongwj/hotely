@@ -33,3 +33,16 @@ export const forgetAnonymousLogs = async (db, since) => {
   const { gte } = await import('drizzle-orm');
   await db.delete(activityLogs).where(gte(activityLogs.createdAt, since));
 };
+
+/**
+ * Prices in some tests assume no tax. Sets the tax settings to 0 for the file and returns a function that puts the
+ * hotel's own values back (call it in `after`).
+ */
+export const pinNoTaxes = async (db, hotelSettings) => {
+  const keys = ['taxRate', 'sstRate', 'tourismTaxPerNight'];
+  const [row] = await db.select().from(hotelSettings).limit(1);
+  const saved = Object.fromEntries(keys.map((k) => [k, row[k] ?? 0]));
+  await db.update(hotelSettings).set(Object.fromEntries(keys.map((k) => [k, 0])));
+  return () => db.update(hotelSettings).set(saved);
+};
+

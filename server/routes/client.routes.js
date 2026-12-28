@@ -17,6 +17,7 @@ import { createReservation, getAllReservations, getReservationSummary, getArriva
 import { getCalendar } from '../controllers/calendar.controller.js';
 import { getAvailableRooms, createRoom, updateRoom, getAllRooms, deleteRoom } from '../controllers/room.controller.js';
 import { createGuest, deleteGuest, updateGuest, getAllGuests, getGuestReservations, checkDuplicates, uploadDocument, deleteDocument } from '../controllers/guest.controller.js';
+import { listCards, addCard, makeCardDefault, removeCard } from '../controllers/guestCards.controller.js';
 import { getStaffList, getAllUsers, createUser, getUser, updateUser, deleteUser } from '../controllers/user.controller.js';
 import { createTask, getAllTasks, getTasksByRoomId, updateTask, deleteTask } from '../controllers/housekeeping.controller.js';
 import { createRoomDetail, getAllRoomDetails, updateRoomDetail, deleteRoomDetail } from '../controllers/roomdetail.controller.js';
@@ -92,6 +93,10 @@ router.post('/guests', requireAuth, validate(createGuestSchema), createGuest);
 router.put('/guests/:id', requireAuth, updateGuest);
 router.delete('/guests/:id', requireAuth, approvable('guest.delete', 'Delete a guest', deleteGuest, describeGuest('Delete guest')));
 router.post('/guests/:id/documents', requireAuth, heavyLimiter, upload.single('document'), uploadDocument);
+router.get('/guests/:id/cards', requireAuth, listCards);
+router.post('/guests/:id/cards', requireAuth, addCard);
+router.put('/guests/:id/cards/:cardId/default', requireAuth, makeCardDefault);
+router.delete('/guests/:id/cards/:cardId', requireAuth, approvable('guest.delete-card', 'Remove a saved card', removeCard, describeGuest('Remove a saved card of guest')));
 router.delete('/guests/:id/documents/:docId', requireAuth, approvable('guest.delete-document', 'Delete a guest document', deleteDocument, describeGuest('Delete a document of guest')));
 
 // Staff list (all authenticated users)

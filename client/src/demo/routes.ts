@@ -358,6 +358,42 @@ post('/api/guests/:id/documents', ({ params, form }) => {
   guest.documents.push({ _id: uid(), filename: file.name, originalName: file.name, uploadedAt: new Date().toISOString() });
   return { message: 'Document uploaded', guest };
 }, 200);
+const demoCards = new Map<string, Rec[]>();
+const cardsOf = (guestId: string): Rec[] => {
+  find(db.guests, guestId, 'Guest');
+  const list = demoCards.get(guestId) ?? [];
+  demoCards.set(guestId, list);
+  return list;
+};
+get('/api/guests/:id/cards', ({ params }) => ({ cards: cardsOf(params.id) }));
+post('/api/guests/:id/cards', ({ params, body }) => {
+  const list = cardsOf(params.id);
+  const brand = String(body.brand ?? ''), last4 = String(body.last4 ?? '').trim(), holderName = String(body.holderName ?? '').trim();
+  const expiryMonth = Number(body.expiryMonth), expiryYear = Number(body.expiryYear);
+  if (!holderName) throw new HttpError(400, 'Enter the name on the card (up to 80 characters).');
+  if (!/^\d{4}$/.test(last4)) throw new HttpError(400, 'Enter only the last 4 digits of the card. Full card numbers are never stored.');
+  const now = new Date();
+  if (expiryYear < now.getFullYear() || (expiryYear === now.getFullYear() && expiryMonth < now.getMonth() + 1)) throw new HttpError(400, 'That card has expired.');
+  if (list.length >= 5) throw new HttpError(400, 'A guest can have at most 5 saved cards. Remove one first.');
+  if (list.some((c) => c.brand === brand && c.last4 === last4 && c.expiryMonth === expiryMonth && c.expiryYear === expiryYear)) throw new HttpError(409, 'That card is already saved for this guest.');
+  const card = { _id: uid(), guestId: params.id, holderName, brand, last4, expiryMonth, expiryYear, isDefault: list.length === 0 };
+  list.push(card);
+  return { card };
+});
+put('/api/guests/:id/cards/:cardId/default', ({ params }) => {
+  const list = cardsOf(params.id);
+  find(list, params.cardId, 'Card');
+  for (const c of list) c.isDefault = c._id === params.cardId;
+  return { cards: [...list].sort((a, b) => Number(b.isDefault) - Number(a.isDefault)) };
+});
+del('/api/guests/:id/cards/:cardId', ({ params }) => {
+  const list = cardsOf(params.id);
+  const i = list.findIndex((c) => c._id === params.cardId);
+  if (i < 0) throw new HttpError(404, 'Card not found');
+  const [gone] = list.splice(i, 1);
+  if (gone.isDefault && list[0]) list[0].isDefault = true;
+  return { message: 'Card removed' };
+});
 del('/api/guests/:id/documents/:docId', ({ params }) => {
   const guest = find(db.guests, params.id, 'Guest');
   guest.documents = guest.documents.filter((d: Rec) => d._id !== params.docId);
@@ -489,7 +525,14 @@ function invoiceFor(reservationId: string): Rec {
     ];
     const subtotal = lineItems.reduce((s, l) => s + l.total, 0);
     const taxAmount = +(subtotal * (db.settings.taxRate / 100)).toFixed(2);
-    Object.assign(inv, { lineItems, subtotal, taxRate: db.settings.taxRate, taxAmount, total: subtotal + taxAmount });
+    const roomCharge = res.daysOfStay * (type?.price ?? 0);
+    const sstRate = db.settings.sstRate ?? 0;
+    const sstAmount = +(roomCharge * sstRate / 100).toFixed(2);
+    const stayer = db.guests.find((g) => g._id === res.customerId);
+    const local = ['malaysia', 'malaysian'].includes(String(stayer?.nationality ?? '').trim().toLowerCase());
+    const tourismTaxRate = local ? 0 : db.settings.tourismTaxPerNight ?? 0;
+    const tourismTaxAmount = +(tourismTaxRate * res.daysOfStay).toFixed(2);
+    Object.assign(inv, { lineItems, subtotal, taxRate: db.settings.taxRate, taxAmount, sstRate, sstAmount, tourismTaxRate, tourismTaxAmount, total: +(subtotal + taxAmount + sstAmount + tourismTaxAmount).toFixed(2) });
     inv.balance = +(inv.total - inv.amountPaid).toFixed(2);
   }
   const guest = db.guests.find((g) => g._id === res.customerId) ?? null;
@@ -552,10 +595,29 @@ const GATEWAYS = [
   { id: 'sandbox', label: 'Test gateway (no real money)', description: 'For trying the pay-link flow end to end. Nothing is charged.', currencies: ['any'], envNames: ['PAYMENTS_SANDBOX'], configured: true, missing: [], webhookUrl: null },
 ];
 get('/api/payments/providers', () => ({ providers: GATEWAYS }));
+// A handful of platform stays arrive prepaid, some already paid out, so the Booking Platforms page has something to show.
+const seedPlatformPayments = () => {
+  const stays = db.reservations
+    .filter((r) => ['Booking.com', 'Agoda'].includes(r.bookingChannel) && !r.cancelled)
+    .sort((a, b) => String(a.arrivalDate).localeCompare(String(b.arrivalDate)))
+    .slice(0, 8);
+  stays.forEach((stay, i) => {
+    const inv = invoiceFor(stay._id);
+    const paidAt = new Date(Date.parse(stay.arrivalDate) - 4 * 86_400_000).toISOString();
+    const received = i < 3;
+    inv.payments.push({
+      _id: uid(), method: 'ota', kind: 'payment', amount: inv.total, reference: `${stay.bookingChannel === 'Agoda' ? 'AGD' : 'BDC'}-${5000100 + i * 37}`, isDeposit: false, paidAt,
+      otaName: stay.bookingChannel, payoutStatus: received ? 'received' : 'pending', payoutReceivedAt: received ? new Date(Date.parse(paidAt) + 6 * 86_400_000).toISOString() : null,
+      payoutReference: received ? `MBB-TRF-${88200 + i * 11}` : null, recordedBy: recorder(),
+    });
+    settle(inv);
+  });
+};
+seedPlatformPayments();
 const otaRows = () => db.invoices.flatMap((inv) => inv.payments.filter((p: Rec) => p.method === 'ota').map((p: Rec) => {
   const res = db.reservations.find((r) => r._id === inv.reservation);
   const guest = db.guests.find((g) => g._id === res?.customerId);
-  return { paymentId: p._id, invoiceId: inv._id, invoiceNumber: inv.invoiceNumber, reservationCode: res?.reservationId, guestName: guest ? `${guest.firstName} ${guest.lastName}` : '', otaName: p.otaName, reference: p.reference, amount: p.amount, paidAt: p.paidAt, payoutStatus: p.payoutStatus, payoutReference: p.payoutReference ?? null };
+  return { paymentId: p._id, invoiceId: inv._id, invoiceNumber: inv.invoiceNumber, reservationCode: res?.reservationId, guestName: guest ? `${guest.firstName} ${guest.lastName}` : '', otaName: p.otaName, reference: p.reference, amount: p.amount, paidAt: p.paidAt, payoutStatus: p.payoutStatus, payoutReference: p.payoutReference ?? null, payoutReceivedAt: p.payoutReceivedAt ?? null };
 }));
 get('/api/payments/ota-payouts', ({ query }) => {
   const status = query.get('status') ?? 'all';
@@ -698,8 +760,8 @@ post('/api/settings/email/test', ({ body }) => {
 }, 200);
 get('/api/channels', () => ({
   platforms: [
-    { id: 'booking-com', name: 'Booking.com', connected: false, missing: ['BOOKINGCOM_HOTEL_ID', 'CHANNEL_WEBHOOK_SECRET'], bookingsUrl: 'https://your-server.example/api/channels/booking-com/bookings', imported: 0, needsAttention: 0, lastReceivedAt: null },
-    { id: 'agoda', name: 'Agoda', connected: false, missing: ['AGODA_PROPERTY_ID', 'CHANNEL_WEBHOOK_SECRET'], bookingsUrl: 'https://your-server.example/api/channels/agoda/bookings', imported: 0, needsAttention: 0, lastReceivedAt: null },
+    { id: 'booking-com', name: 'Booking.com', connected: false, missing: ['BOOKINGCOM_HOTEL_ID', 'CHANNEL_WEBHOOK_SECRET'], envNames: ['BOOKINGCOM_HOTEL_ID', 'CHANNEL_WEBHOOK_SECRET'], propertyLabel: 'Hotel ID', bookingsUrl: 'https://your-server.example/api/channels/booking-com/bookings', imported: 0, needsAttention: 0, lastReceivedAt: null },
+    { id: 'agoda', name: 'Agoda', connected: false, missing: ['AGODA_PROPERTY_ID', 'CHANNEL_WEBHOOK_SECRET'], envNames: ['AGODA_PROPERTY_ID', 'CHANNEL_WEBHOOK_SECRET'], propertyLabel: 'Property ID', bookingsUrl: 'https://your-server.example/api/channels/agoda/bookings', imported: 0, needsAttention: 0, lastReceivedAt: null },
   ],
   recent: [],
 }));

@@ -7,8 +7,6 @@ import { reservationApi, reservationStatus, reservationTotal, Reservation, Guest
 import Pagination from '../common/Pagination';
 import FolioModal from './FolioModal';
 import InvoiceModal from './InvoiceModal';
-import OtaPayouts from './OtaPayouts';
-import { useAuth } from '../../context/AuthContext';
 import { reportError } from '../../lib/toast';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { useSort } from '../../hooks/useSort';
@@ -31,7 +29,6 @@ const BillingSystem = () => {
   const [limit, setLimit] = useState(10);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const isAdmin = useAuth().user?.role === 'Administrator';
   const [summary, setSummary] = useState({ todayRevenue: 0, pending: 0, totalRevenue: 0 });
   const [folioReservation,   setFolioReservation]   = useState<Reservation | null>(null);
   // The open invoice lives in the address (?invoice=), so coming back from the payment page reopens it.
@@ -103,8 +100,6 @@ const BillingSystem = () => {
           </div>
         ))}
       </div>
-
-      {isAdmin && <OtaPayouts />}
 
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow">
         <div className="px-6 py-4 border-b dark:border-gray-700 flex items-center justify-between">

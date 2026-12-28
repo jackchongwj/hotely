@@ -4,10 +4,11 @@ import { SkeletonTableRows } from '../common/Skeleton';
 import useEscapeKey from '../../hooks/useEscapeKey';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { toastSuccess, toastError, reportError } from '../../lib/toast';
-import { SearchIcon, PlusIcon, TrashIcon, PencilIcon, ClockIcon, XIcon, AlertTriangleIcon, UploadIcon, FileIcon, Trash2Icon } from 'lucide-react';
+import { SearchIcon, PlusIcon, TrashIcon, PencilIcon, ClockIcon, XIcon, AlertTriangleIcon, UploadIcon, FileIcon, Trash2Icon, CreditCardIcon } from 'lucide-react';
 import { guestApi, Guest, GuestDocument, Reservation, RoomDetail, reservationStatus, reservationTotal } from '../../services/api';
 import Pagination from '../common/Pagination';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
+import GuestCards from './GuestCards';
 import IdDocumentPicker, { attachIdDocument } from '../common/IdDocumentPicker';
 import { useSort } from '../../hooks/useSort';
 import SortableTh, { THEAD_CLASS } from '../common/SortableTh';
@@ -58,17 +59,19 @@ const GuestManagement = () => {
   const [historyLoading, setHistoryLoading] = useState(false);
 
   const [docGuest, setDocGuest] = useState<Guest | null>(null);
+  const [cardGuest, setCardGuest] = useState<Guest | null>(null);
   const [idFile, setIdFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const anyModalOpen = !!(showModal || docGuest || historyGuest);
+  const anyModalOpen = !!(showModal || docGuest || historyGuest || cardGuest);
   const closeTopModal = useCallback(() => {
     if (showModal) setShowModal(false);
+    else if (cardGuest) setCardGuest(null);
     else if (docGuest) setDocGuest(null);
     else if (historyGuest) setHistoryGuest(null);
-  }, [showModal, docGuest, historyGuest]);
+  }, [showModal, docGuest, historyGuest, cardGuest]);
   useEscapeKey(anyModalOpen, closeTopModal);
 
   const load = (p: number, l: number, search: string) => {
@@ -265,6 +268,7 @@ const GuestManagement = () => {
                             <FileIcon className="w-4 h-4" />
                             {(g.documents?.length ?? 0) > 0 && <span className="sr-only">{g.documents!.length}</span>}
                           </button>
+                          <button onClick={() => setCardGuest(g)} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200" title="Cards on file" aria-label={`Cards on file for ${g.firstName} ${g.lastName}`}><CreditCardIcon className="w-4 h-4" /></button>
                           <button onClick={() => openEdit(g)} className="p-1 text-blue-500 hover:text-blue-700"><PencilIcon className="w-4 h-4" /></button>
                           <button onClick={() => handleDelete(g._id)} className="p-1 text-red-400 hover:text-red-600"><TrashIcon className="w-4 h-4" /></button>
                         </div>
@@ -340,6 +344,8 @@ const GuestManagement = () => {
           </div>
         </div>
       )}
+
+      {cardGuest && <GuestCards guest={cardGuest} onClose={() => setCardGuest(null)} />}
 
       {/* Documents modal */}
       {docGuest && (

@@ -4,6 +4,7 @@ import { asc, eq } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { invoices, invoiceLineItems, invoicePayments, reservations, guests, roomDetails, folios, hotelSettings, users } from '../db/schema.js';
 import { nextInvoiceNumber } from '../db/sequences.js';
+import { invoiceTaxes } from '../utils/invoiceTaxes.js';
 import { toClient } from '../utils/serialize.js';
 import { sendInvoiceEmail } from '../services/email.service.js';
 import { sendPaymentReceiptEmail, sendRefundEmail } from '../services/paymentEmails.js';
@@ -67,6 +68,10 @@ export const populateInvoice = async (id) => {
     subtotal: invoices.subtotal,
     taxRate: invoices.taxRate,
     taxAmount: invoices.taxAmount,
+    sstRate: invoices.sstRate,
+    sstAmount: invoices.sstAmount,
+    tourismTaxRate: invoices.tourismTaxRate,
+    tourismTaxAmount: invoices.tourismTaxAmount,
     total: invoices.total,
     status: invoices.status,
     amountPaid: invoices.amountPaid,
@@ -122,9 +127,10 @@ export const ensureInvoice = async (reservationId) => {
   const [settings] = await db.select().from(hotelSettings).limit(1);
   const lineItems = await buildLineItems(reservation, roomType);
   const subtotal  = +lineItems.reduce((s, i) => s + i.total, 0).toFixed(2);
-  const taxRate   = settings?.taxRate ?? 0;
-  const taxAmount = +(subtotal * taxRate / 100).toFixed(2);
-  const total     = +(subtotal + taxAmount).toFixed(2);
+  const [guest]   = reservation.customerId ? await db.select().from(guests).where(eq(guests.id, reservation.customerId)) : [];
+  const nights    = reservation.daysOfStay ?? 0;
+  const taxes     = invoiceTaxes({ subtotal, roomCharge: +((roomType?.price ?? 0) * nights).toFixed(2), nights, nationality: guest?.nationality, settings });
+  const { total } = taxes;
 
   const invoiceNumber = await nextInvoiceNumber();
   const [invoice] = await db.insert(invoices).values({
@@ -132,9 +138,7 @@ export const ensureInvoice = async (reservationId) => {
     reservationId,
     guestId: reservation.customerId ?? null,
     subtotal,
-    taxRate,
-    taxAmount,
-    total,
+    ...taxes,
     amountPaid: 0,
     balance: total,
     dueDate: reservation.departureDate,
@@ -345,6 +349,8 @@ async function buildPDFBuffer(invoice, settings) {
 
     totRow('Subtotal', fmt(invoice.subtotal));
     if (invoice.taxRate > 0) totRow(`Tax (${invoice.taxRate}%)`, fmt(invoice.taxAmount));
+    if (invoice.sstRate > 0) totRow(`SST (${invoice.sstRate}%)`, fmt(invoice.sstAmount));
+    if (invoice.tourismTaxAmount > 0) totRow('Tourism tax', fmt(invoice.tourismTaxAmount));
     doc.moveDown(0.1); line(doc.y); doc.moveDown(0.3);
     totRow('TOTAL', fmt(invoice.total), true);
     if (invoice.amountPaid > 0) {

@@ -1,6 +1,7 @@
 import { and, count, eq, gt, gte, lt, sql } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { reservations, rooms, roomDetails, hotelSettings } from '../db/schema.js';
+import { inInventory } from '../utils/roomInventory.js';
 
 const db = getDb();
 // Server config, not user input — safe to inline as a raw literal. Must be
@@ -26,7 +27,7 @@ const revenueExpr = sql`(${reservations.daysOfStay} * COALESCE(${roomDetails.pri
 export const getOccupancyTrend = async (req, res) => {
   try {
     const days = req.query.period === '90d' ? 90 : 30;
-    const [{ total: totalRooms }] = await db.select({ total: count() }).from(rooms);
+    const [{ total: totalRooms }] = await db.select({ total: count() }).from(rooms).where(inInventory);
     const result = [];
 
     for (let i = days - 1; i >= 0; i--) {
@@ -72,7 +73,7 @@ export const getRevenueByType = async (req, res) => {
 export const getKPIs = async (req, res) => {
   try {
     const days = req.query.period === '90d' ? 90 : req.query.period === 'all' ? null : 30;
-    const [{ total: totalRooms }] = await db.select({ total: count() }).from(rooms);
+    const [{ total: totalRooms }] = await db.select({ total: count() }).from(rooms).where(inInventory);
     const [settings] = await db.select().from(hotelSettings).limit(1);
 
     const matchConditions = [eq(reservations.cancelled, false)];

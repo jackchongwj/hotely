@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { getDb, closeDb } from './db/client.js';
 import * as schema from './db/schema.js';
+import { invoiceTaxes } from './utils/invoiceTaxes.js';
 
 const db = getDb();
 
@@ -55,8 +56,9 @@ async function seed() {
   if (!settings.email) fill.email = 'reservations@hotely.example';
   if (!settings.website) fill.website = 'https://hotely.example';
   if (!settings.depositPercent && settings.depositType !== 'fixed') fill.depositPercent = 30;
+  if (!settings.sstRate) fill.sstRate = 8;
+  if (!settings.tourismTaxPerNight) fill.tourismTaxPerNight = 10;
   if (Object.keys(fill).length) [settings] = await db.update(schema.hotelSettings).set(fill).where(eq(schema.hotelSettings.id, settings.id)).returning();
-  const taxRate = settings.taxRate ?? 0;
   const depositOf = (roomCharge) => money(settings.depositType === 'fixed' ? Math.min(settings.depositFixed ?? 0, roomCharge) : roomCharge * (settings.depositPercent ?? 0) / 100);
 
   // ── Users: two administrators, four staff ───────────────────────────────────
@@ -120,6 +122,7 @@ async function seed() {
     isDeleted: i === DELETED, // a second "Farhan Ismail", removed from the guest list
   }));
   const g = await db.insert(schema.guests).values(guestData).returning();
+  const nationalityById = Object.fromEntries(g.map((x) => [x.id, x.nationality]));
   console.log('Guests seeded');
 
   const uploadsDir = fileURLToPath(new URL('./uploads/', import.meta.url));
@@ -128,6 +131,15 @@ async function seed() {
   const docs = [[0, 'seed-passport-C0001.pdf', 'passport.pdf'], [5, 'seed-passport-C0006.pdf', 'passport.pdf'], [11, 'seed-licence-C0012.pdf', 'driving-licence.pdf'], [11, 'seed-booking-C0012.pdf', 'booking-confirmation.pdf']];
   for (const [, filename] of docs) writeFileSync(`${uploadsDir}${filename}`, tinyPdf);
   await db.insert(schema.guestDocuments).values(docs.map(([i, filename, originalName]) => ({ guestId: g[i].id, filename, originalName })));
+
+  // Cards guests left on file: brand, last four digits and expiry only, as the app itself stores them.
+  const thisYear = new Date().getFullYear();
+  const cards = [[0, 'Visa', '4242', 12, thisYear + 2, true], [0, 'Mastercard', '5100', 6, thisYear + 1, false], [3, 'Mastercard', '4444', 11, thisYear + 1, true],
+    [5, 'Visa', '1881', 3, thisYear + 3, true], [8, 'UnionPay', '6212', 2, thisYear + 2, true], [11, 'American Express', '0005', 9, thisYear + 2, true], [11, 'Visa', '0119', 1, thisYear + 4, false]];
+  await db.insert(schema.guestCards).values(cards.map(([i, brand, last4, expiryMonth, expiryYear, isDefault]) => ({
+    guestId: g[i].id, holderName: `${g[i].firstName} ${g[i].lastName}`, brand, last4, expiryMonth, expiryYear, isDefault,
+  })));
+  console.log('Guest cards seeded');
 
   // ── Reservations ────────────────────────────────────────────────────────────
   // status: out = checked out, in = checked in, ok = confirmed, x = cancelled, ns = no-show.
@@ -257,9 +269,9 @@ async function seed() {
   const nightsOf = (p) => p.dep - p.arr;
   const roomCharge = (p) => type[p.t].price * nightsOf(p);
   const extrasOf = (p) => (p.tag ? folioPlan[p.tag] ?? [] : []).reduce((s, f) => s + f[2], 0);
-  const grand = (subtotal) => money(subtotal + money(subtotal * taxRate / 100));
-  const roomTotal = (p) => grand(roomCharge(p));
-  const fullTotal = (p) => grand(roomCharge(p) + extrasOf(p));
+  const taxesFor = (p, subtotal) => invoiceTaxes({ subtotal, roomCharge: money(roomCharge(p)), nights: nightsOf(p), nationality: nationalityById[p.row.customerId], settings });
+  const roomTotal = (p) => taxesFor(p, roomCharge(p)).total;
+  const fullTotal = (p) => taxesFor(p, roomCharge(p) + extrasOf(p)).total;
   const depositFor = (p) => depositOf(roomCharge(p));
 
   let receiptCount = 0;
@@ -285,15 +297,15 @@ async function seed() {
     const items = [{ description: `${typeName[p.row.roomTypeId]} × ${nightsOf(p)} night${nightsOf(p) !== 1 ? 's' : ''}`, quantity: nightsOf(p), unitPrice: type[p.t].price, total: money(roomCharge(p)) }];
     for (const [category, description, amount] of (p.tag ? folioPlan[p.tag] ?? [] : [])) items.push({ description: `${category}: ${description}`, quantity: 1, unitPrice: amount, total: money(amount) });
     const subtotal = money(items.reduce((s, i) => s + i.total, 0));
-    const taxAmount = money(subtotal * taxRate / 100);
-    const total = money(subtotal + taxAmount);
+    const taxes = taxesFor(p, subtotal);
+    const { total } = taxes;
     const rows = payments.map((row) => ({ kind: 'payment', status: 'succeeded', isDeposit: false, reference: '', ...row }));
     const amountPaid = money(rows.reduce((s, r) => (r.status !== 'succeeded' ? s : s + (r.kind === 'refund' ? -r.amount : r.amount)), 0));
     const balance = Math.max(money(total - amountPaid), 0);
     const finalStatus = status === 'void' ? 'void' : balance <= 0 ? 'paid' : amountPaid > 0 ? 'partial' : extra.sentAt ? 'sent' : 'draft';
     const [inv] = await db.insert(schema.invoices).values({
       invoiceNumber: `INV-${String(++invoiceCount).padStart(4, '0')}`,
-      reservationId: p.row.id, guestId: p.row.customerId, subtotal, taxRate, taxAmount, total, status: finalStatus,
+      reservationId: p.row.id, guestId: p.row.customerId, subtotal, ...taxes, status: finalStatus,
       amountPaid, balance, dueDate: p.row.departureDate, createdAt: day(Math.min(p.arr, 0)), ...extra,
     }).returning();
     await db.insert(schema.invoiceLineItems).values(items.map((it, position) => ({ ...it, invoiceId: inv.id, position })));

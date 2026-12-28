@@ -208,6 +208,8 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
                 {[
                   ['Subtotal', fmt(invoice.subtotal)],
                   ...(invoice.taxRate > 0 ? [[`Tax (${invoice.taxRate}%)`, fmt(invoice.taxAmount)]] : []),
+                  ...((invoice.sstRate ?? 0) > 0 ? [[`SST (${invoice.sstRate}%)`, fmt(invoice.sstAmount ?? 0)]] : []),
+                  ...((invoice.tourismTaxAmount ?? 0) > 0 ? [[`Tourism tax (${fmt(invoice.tourismTaxRate ?? 0)}/night)`, fmt(invoice.tourismTaxAmount ?? 0)]] : []),
                 ].map(([l, v]) => (
                   <div key={l} className="flex justify-between text-sm text-gray-600 dark:text-gray-400">
                     <span>{l}</span><span>{v}</span>

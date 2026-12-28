@@ -10,6 +10,7 @@ import { notifyAll } from "../services/notification.service.js";
 import { logActivity } from "../services/activityLog.service.js";
 import { sendBookingConfirmation, sendCheckInConfirmation, sendCheckOutSummary } from "../services/email.service.js";
 import { sendCancellationEmail } from "../services/paymentEmails.js";
+import { inInventory } from '../utils/roomInventory.js';
 
 const db = getDb();
 
@@ -18,7 +19,7 @@ const db = getDb();
 // Pass tx to run inside a Postgres transaction.
 const checkAvailability = async (roomTypeId, arrival, departure, excludeId = null, tx = null) => {
   const conn = tx ?? db;
-  const [{ total: totalRooms }] = await conn.select({ total: count() }).from(rooms).where(eq(rooms.roomTypeId, roomTypeId));
+  const [{ total: totalRooms }] = await conn.select({ total: count() }).from(rooms).where(and(eq(rooms.roomTypeId, roomTypeId), inInventory));
   if (totalRooms === 0) return { ok: false, total: 0, booked: 0 };
 
   const conditions = [

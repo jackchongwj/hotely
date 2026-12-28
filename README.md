@@ -25,6 +25,8 @@ It runs the real UI against sample data in your browser (details [below](#try-it
 
 **Guests and money**
 - Guest records with ID documents, reservation history and CSV export
+- Cards on file per guest (brand, last 4 digits, expiry and name only; the full number and security code are never accepted or stored)
+- A Booking Platforms page under Finance: what Booking.com and Agoda still owe the hotel, with payouts ticked off as they reach the bank
 - In-stay charges on a folio, invoices with payments and PDF export, and email delivery
 - Reports: revenue, occupancy, RevPAR, average daily rate, booking channels and monthly summaries
 

@@ -225,7 +225,7 @@ const ProcessPayment = () => {
         <dl className="mt-3 grid grid-cols-2 sm:grid-cols-5 gap-3 rounded-md bg-blue-50/60 dark:bg-blue-900/10 p-4">
           {[
             ['Room charges', money(invoice.subtotal, true)],
-            [invoice.taxRate > 0 ? `Tax (${invoice.taxRate}%)` : 'Tax', money(invoice.taxAmount, true)],
+            ['Taxes', money(invoice.taxAmount + (invoice.sstAmount ?? 0) + (invoice.tourismTaxAmount ?? 0), true)],
             ['Total', money(invoice.total, true)],
             ['Paid so far', money(invoice.amountPaid, true)],
             ['Balance due', money(invoice.balance, true)],
@@ -339,7 +339,7 @@ const ProcessPayment = () => {
                       <label className={label} htmlFor="pp-ota-ref">{channel.title.replace('Prepaid by ', '')} booking reference</label>
                       <input id="pp-ota-ref" className={field} placeholder="As shown on the platform" value={reference} onChange={e => setReference(e.target.value)} />
                     </div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">No money is taken here. The amount is listed under Owed by booking platforms until the payout arrives.</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">No money is taken here. The amount is listed under Finance → Booking Platforms until the payout arrives.</p>
                   </div>
                 )}
 

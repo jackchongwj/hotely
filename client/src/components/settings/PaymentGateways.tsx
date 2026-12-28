@@ -1,12 +1,33 @@
 import { useEffect, useState } from 'react';
-import { CheckCircleIcon, CircleDashedIcon, CopyIcon } from 'lucide-react';
+import { CheckCircleIcon, CircleDashedIcon, CopyIcon, SettingsIcon } from 'lucide-react';
 import { paymentApi, GatewayInfo } from '../../services/api';
 import { toastSuccess, toastError } from '../../lib/toast';
+import SetupPanel, { SetupInfo } from './SetupPanel';
+
+const setupFor = (g: GatewayInfo): SetupInfo => ({
+  title: g.label,
+  connected: g.configured,
+  intro: g.description,
+  envNames: g.envNames,
+  missing: g.missing,
+  address: g.webhookUrl ? { label: `Webhook address for ${g.label.split(' (')[0]}`, value: g.webhookUrl } : undefined,
+  steps: g.id === 'sandbox' ? [
+    'This gateway only lets you try the pay-link flow end to end. Nothing is charged.',
+    'Set PAYMENTS_SANDBOX=1 in the server\'s environment file (server/.env). Never do this on the live server.',
+    'Restart the server. Remove the setting again before going live.',
+  ] : [
+    `Create or open your ${g.label.split(' (')[0]} account and find the keys it gives you for this hotel.`,
+    'Add each setting listed above to the server\'s environment file (server/.env), with the key as its value.',
+    ...(g.webhookUrl ? [`In ${g.label.split(' (')[0]}, register the webhook address above so it can tell Hotely when a guest has paid.`] : []),
+    'Restart the server. This card shows Connected once every setting is present.',
+  ],
+});
 
 /** Which online payment gateways are connected, and what to set on the server to connect the rest. */
 const PaymentGateways = () => {
   const [gateways, setGateways] = useState<GatewayInfo[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [setup, setSetup] = useState<GatewayInfo | null>(null);
 
   useEffect(() => { paymentApi.gateways().then(({ providers }) => setGateways(providers)).catch(() => setFailed(true)); }, []);
 
@@ -40,6 +61,8 @@ const PaymentGateways = () => {
               <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">Still to set on the server: <code className="font-mono">{g.missing.join(', ')}</code></p>
             )}
 
+            <button type="button" onClick={() => setSetup(g)} className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-gray-300 dark:border-gray-600 px-2.5 py-1 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700"><SettingsIcon className="h-3.5 w-3.5" aria-hidden />Configure<span className="sr-only"> {g.label}</span></button>
+
             {g.webhookUrl && (
               <div className="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
                 <span className="shrink-0">Webhook address to give {g.label.split(' (')[0]}:</span>
@@ -50,6 +73,7 @@ const PaymentGateways = () => {
           </li>
         ))}
       </ul>
+      {setup && <SetupPanel info={setupFor(setup)} onClose={() => setSetup(null)} />}
     </div>
   );
 };

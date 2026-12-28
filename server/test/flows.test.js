@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { eq, inArray, like, ne } from 'drizzle-orm';
-import { startServer, stopServer, forgetAnonymousLogs } from './server.js';
+import { startServer, stopServer, forgetAnonymousLogs, pinNoTaxes } from './server.js';
 
 const { getDb, closeDb } = await import('../db/client.js');
 const s = await import('../db/schema.js');
@@ -16,7 +16,7 @@ const password = 'Password@123';
 const email = 'flows-test@example.com';
 const surname = 'Flowstest';
 const startedAt = new Date();
-let server, db, user, guest, roomType, room, cookies, adminCookie;
+let restoreTaxes, server, db, user, guest, roomType, room, cookies, adminCookie;
 
 const call = async (method, path, { body, cookie = cookies } = {}) => {
   const res = await fetch(base + path, {
@@ -79,10 +79,12 @@ before(async () => {
   [room] = await db.insert(s.rooms).values({ roomNumber: 99999, roomTypeId: roomType.id, roomStatus: 'Vacant' }).returning();
   const [admin] = await db.select().from(s.users).where(eq(s.users.role, 'Administrator'));
   adminCookie = `accessToken=${jwt.sign({ id: admin.id, email: admin.email }, process.env.JWT_SECRET, { expiresIn: '5m' })}`;
+  restoreTaxes = await pinNoTaxes(db, s.hotelSettings);
   server = await startServer(PORT);
 });
 
 after(async () => {
+  await restoreTaxes?.();
   if (server) await stopServer(server);
   // Activity logging and notifications are fire-and-forget; let them finish.
   await new Promise((resolve) => setTimeout(resolve, 500));

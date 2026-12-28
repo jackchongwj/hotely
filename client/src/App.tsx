@@ -13,6 +13,7 @@ import GuestManagement from './components/guests/GuestManagement';
 import CheckInOut from './components/guests/CheckInOut';
 import BillingSystem from './components/billing/BillingSystem';
 import ProcessPayment from './components/billing/ProcessPayment';
+import PlatformPayouts from './components/billing/PlatformPayouts';
 import Reports from './components/reports/Reports';
 import RoomOperations from './components/operations/RoomOperations';
 import RoomTypes from './components/rooms/RoomTypes';
@@ -85,6 +86,9 @@ function AppRoutes() {
       } />
       <Route path="/finance/billing/:reservationId/pay" element={
         <ProtectedRoute><DashboardLayout><ProcessPayment /></DashboardLayout></ProtectedRoute>
+      } />
+      <Route path="/finance/platforms" element={
+        <ProtectedRoute><DashboardLayout><PlatformPayouts /></DashboardLayout></ProtectedRoute>
       } />
       <Route path="/finance/reports" element={
         <ProtectedRoute><DashboardLayout><Reports /></DashboardLayout></ProtectedRoute>

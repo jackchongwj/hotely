@@ -406,7 +406,29 @@ export const guestApi = {
 
   deleteDocument: (id: string, docId: string) =>
     request<{ message: string }>(`/api/guests/${id}/documents/${docId}`, { method: 'DELETE' }),
+
+  cards: (id: string) => request<{ cards: GuestCard[] }>(`/api/guests/${id}/cards`).then((r) => r.cards),
+  addCard: (id: string, card: GuestCardInput) =>
+    request<{ card: GuestCard }>(`/api/guests/${id}/cards`, { method: 'POST', body: JSON.stringify(card) }).then((r) => r.card),
+  makeCardDefault: (id: string, cardId: string) =>
+    request<{ cards: GuestCard[] }>(`/api/guests/${id}/cards/${cardId}/default`, { method: 'PUT' }).then((r) => r.cards),
+  removeCard: (id: string, cardId: string) =>
+    request<{ message: string }>(`/api/guests/${id}/cards/${cardId}`, { method: 'DELETE' }),
 };
+
+/** A card kept on file for a guest. Only the last four digits are ever held, never the full number or security code. */
+export interface GuestCard {
+  _id: string;
+  guestId: string;
+  holderName: string;
+  brand: string;
+  last4: string;
+  expiryMonth: number;
+  expiryYear: number;
+  isDefault: boolean;
+}
+export type GuestCardInput = Pick<GuestCard, 'holderName' | 'brand' | 'last4' | 'expiryMonth' | 'expiryYear'>;
+export const CARD_BRANDS = ['Visa', 'Mastercard', 'American Express', 'UnionPay', 'JCB', 'Other'] as const;
 
 // ─── Housekeeping API ─────────────────────────────────────────────────────────
 
@@ -679,6 +701,10 @@ export interface Invoice {
   subtotal: number;
   taxRate: number;
   taxAmount: number;
+  sstRate?: number;
+  sstAmount?: number;
+  tourismTaxRate?: number;
+  tourismTaxAmount?: number;
   total: number;
   status: InvoiceStatus;
   payments: InvoicePayment[];
@@ -804,6 +830,7 @@ export interface OtaPayout {
   paidAt: string;
   payoutStatus: 'pending' | 'received';
   payoutReference?: string | null;
+  payoutReceivedAt?: string | null;
 }
 export type OtaPayoutTotals = Record<string, { pending: number; received: number }>;
 
@@ -812,6 +839,8 @@ export interface ChannelPlatform {
   name: string;
   connected: boolean;
   missing: string[];
+  envNames: string[];
+  propertyLabel: string;
   bookingsUrl: string;
   imported: number;
   needsAttention: number;
@@ -982,8 +1011,12 @@ export interface HotelSettings {
   checkInTime: string;
   checkOutTime: string;
   taxRate: number;
+  sstRate?: number;
+  tourismTaxPerNight?: number;
   currency: string;
   currencySymbol: string;
+  taxId?: string;
+  eInvoiceClassification?: string;
   bankName?: string;
   bankAccountName?: string;
   bankAccountNumber?: string;

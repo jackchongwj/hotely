@@ -17,6 +17,25 @@ export const getHotelSettings = async (req, res) => {
   }
 };
 
+// The columns the settings form owns. Anything else in the request (the row id, the email sender, which has its
+// own validated endpoint) is ignored rather than written.
+const EDITABLE = [
+  'name', 'address', 'phone', 'email', 'website', 'checkInTime', 'checkOutTime',
+  'taxRate', 'sstRate', 'tourismTaxPerNight', 'currency', 'currencySymbol', 'taxId', 'eInvoiceClassification',
+  'bankName', 'bankAccountName', 'bankAccountNumber',
+  'depositType', 'depositPercent', 'depositFixed', 'depositRefundDays',
+];
+const editable = (body) => Object.fromEntries(EDITABLE.filter((key) => body?.[key] !== undefined).map((key) => [key, body[key]]));
+
+const invalidTaxRates = (body) => {
+  const { taxRate, sstRate, tourismTaxPerNight } = body;
+  for (const [label, value] of [['Tax rate', taxRate], ['SST rate', sstRate]]) {
+    if (value !== undefined && !(Number.isFinite(Number(value)) && value !== '' && Number(value) >= 0 && Number(value) <= 100)) return `${label} must be between 0 and 100.`;
+  }
+  if (tourismTaxPerNight !== undefined && !(Number.isFinite(Number(tourismTaxPerNight)) && tourismTaxPerNight !== '' && Number(tourismTaxPerNight) >= 0)) return 'Tourism tax per night must be 0 or more.';
+  return null;
+};
+
 const invalidDeposit = (body) => {
   const { depositType, depositPercent, depositFixed, depositRefundDays } = body ?? {};
   if (depositType !== undefined && !['percent', 'fixed'].includes(depositType)) return 'Deposit type must be a percentage or a fixed amount.';
@@ -26,15 +45,30 @@ const invalidDeposit = (body) => {
   return null;
 };
 
+const invalidTaxDetails = (body) => {
+  const { taxId, eInvoiceClassification } = body ?? {};
+  if (taxId !== undefined && !/^[A-Za-z0-9-]{0,20}$/.test(String(taxId))) return 'The tax identification number can have letters, digits and hyphens only, up to 20 characters.';
+  if (eInvoiceClassification !== undefined && !/^[A-Za-z0-9]{0,10}$/.test(String(eInvoiceClassification))) return 'The e-invoice classification code can have letters and digits only, up to 10 characters.';
+  return null;
+};
+
+const trimmed = (body) => {
+  const out = editable(body);
+  for (const key of ['taxId', 'eInvoiceClassification']) if (typeof out[key] === 'string') out[key] = out[key].trim();
+  return out;
+};
+
 export const updateHotelSettings = async (req, res) => {
   try {
-    const problem = invalidDeposit(req.body);
+    const values = trimmed(req.body);
+    const problem = invalidDeposit(values) ?? invalidTaxRates(values) ?? invalidTaxDetails(values);
     if (problem) return res.status(400).json({ message: problem });
+    if (Object.keys(values).length === 0) return res.status(400).json({ message: 'Nothing to save.' });
     let [settings] = await db.select().from(hotelSettings).limit(1);
     if (!settings) {
-      [settings] = await db.insert(hotelSettings).values(req.body).returning();
+      [settings] = await db.insert(hotelSettings).values(values).returning();
     } else {
-      [settings] = await db.update(hotelSettings).set(req.body).where(eq(hotelSettings.id, settings.id)).returning();
+      [settings] = await db.update(hotelSettings).set(values).where(eq(hotelSettings.id, settings.id)).returning();
     }
     res.json({ message: 'Settings updated', settings: toClient(settings) });
   } catch (error) {

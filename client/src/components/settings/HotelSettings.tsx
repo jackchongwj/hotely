@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { hotelSettingsApi, HotelSettings as HotelSettingsType } from '../../services/api';
-import { CheckCircleIcon } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { CheckCircleIcon, BuildingIcon, WalletIcon, MailIcon, PlugIcon, DatabaseIcon, type LucideIcon } from 'lucide-react';
 import { toastSuccess, toastError, reportError } from '../../lib/toast';
 import { setCurrencySymbol } from '../../lib/money';
 import PaymentGateways from './PaymentGateways';
@@ -9,6 +10,16 @@ import EmailConfirmations from './EmailConfirmations';
 
 const inputCls = 'block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 px-3 text-sm focus:ring-blue-500 focus:border-blue-500';
 const labelCls = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1';
+
+type Category = 'general' | 'billing' | 'communication' | 'integrations' | 'data';
+const CATEGORIES: { id: Category; label: string; hint: string; icon: LucideIcon }[] = [
+  { id: 'general', label: 'General', hint: 'Hotel profile and default times', icon: BuildingIcon },
+  { id: 'billing', label: 'Billing & Payments', hint: 'Currency, tax, deposits, bank and online payments', icon: WalletIcon },
+  { id: 'communication', label: 'Communication', hint: 'Sender address and guest email templates', icon: MailIcon },
+  { id: 'integrations', label: 'Integrations', hint: 'Booking.com and Agoda', icon: PlugIcon },
+  { id: 'data', label: 'Data & Backup', hint: 'Export your records', icon: DatabaseIcon },
+];
+const card = 'bg-white dark:bg-gray-800 rounded-lg shadow p-6 space-y-4';
 
 const CURRENCIES = [
   { code: 'USD', symbol: '$', label: 'US Dollar' },
@@ -24,12 +35,17 @@ const CURRENCIES = [
 const DEFAULTS: HotelSettingsType = {
   name: '', address: '', phone: '', email: '', website: '',
   checkInTime: '14:00', checkOutTime: '11:00',
-  taxRate: 0, currency: 'USD', currencySymbol: '$',
+  taxRate: 0, sstRate: 0, tourismTaxPerNight: 0, currency: 'USD', currencySymbol: '$',
+  taxId: '', eInvoiceClassification: '',
   bankName: 'Maybank', bankAccountName: '', bankAccountNumber: '',
   depositType: 'percent', depositPercent: 0, depositFixed: 0, depositRefundDays: 7,
 };
 
 const HotelSettings = () => {
+  const [params, setParams] = useSearchParams();
+  const requested = params.get('tab');
+  const tab: Category = CATEGORIES.some(c => c.id === requested) ? requested as Category : 'general';
+  const setTab = (id: Category) => setParams(id === 'general' ? {} : { tab: id }, { replace: true });
   const [form, setForm] = useState<HotelSettingsType>({ ...DEFAULTS });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -70,14 +86,45 @@ const HotelSettings = () => {
     }
   };
 
+  const current = CATEGORIES.find(c => c.id === tab) ?? CATEGORIES[0];
+
   if (loading) return <div className="py-12 text-center text-sm text-gray-500">Loading…</div>;
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
+    <div className="w-full max-w-[96rem] mx-auto lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-10 items-start">
+      <nav aria-label="Settings categories" className="mb-6 lg:mb-0 lg:sticky lg:top-4">
+        <ul className="flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible">
+          {CATEGORIES.map(({ id, label, hint, icon: Icon }) => {
+            const active = id === tab;
+            return (
+              <li key={id} className="shrink-0">
+                <button type="button" onClick={() => setTab(id)} aria-current={active ? 'page' : undefined} title={hint}
+                  className={`w-full flex items-start gap-3 rounded-md px-3 py-2.5 text-left transition-colors ${active ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'}`}>
+                  <Icon className="h-4 w-4 mt-0.5 shrink-0" aria-hidden />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium whitespace-nowrap">{label}</span>
+                    <span className="hidden lg:block text-xs font-normal text-gray-500 dark:text-gray-400 leading-snug">{hint}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
+      <div className="min-w-0 space-y-6">
+      <header>
+        <h2 className="text-lg font-semibold text-gray-900 dark:text-white">{current.label}</h2>
+        <p className="text-sm text-gray-500 dark:text-gray-400">{current.hint}.</p>
+      </header>
+
+      {(tab === 'general' || tab === 'billing') && (
       <form onSubmit={handleSubmit} className="space-y-6">
 
+        {tab === 'general' && (
+        <div className="grid gap-6 xl:grid-cols-2 items-start">
         {/* Hotel Profile */}
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6 space-y-4">
+        <div className={card}>
           <h3 className="text-base font-semibold text-gray-800 dark:text-white border-b dark:border-gray-700 pb-3">Hotel Profile</h3>
           <div>
             <label className={labelCls}>Hotel Name</label>
@@ -104,7 +151,7 @@ const HotelSettings = () => {
         </div>
 
         {/* Check-In / Check-Out Times */}
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6 space-y-4">
+        <div className={card}>
           <h3 className="text-base font-semibold text-gray-800 dark:text-white border-b dark:border-gray-700 pb-3">Default Times</h3>
           <div className="grid grid-cols-2 gap-4">
             <div>
@@ -118,8 +165,14 @@ const HotelSettings = () => {
           </div>
         </div>
 
+        </div>
+        )}
+
+        {tab === 'billing' && (
+        <div className="grid gap-6 xl:grid-cols-2 items-start">
+        <div className="space-y-6">
         {/* Tax & Currency */}
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6 space-y-4">
+        <div className={card}>
           <h3 className="text-base font-semibold text-gray-800 dark:text-white border-b dark:border-gray-700 pb-3">Tax & Currency</h3>
           <div className="grid grid-cols-2 gap-4">
             <div>
@@ -131,7 +184,7 @@ const HotelSettings = () => {
               </select>
             </div>
             <div>
-              <label className={labelCls}>Tax Rate (%)</label>
+              <label className={labelCls}>Other tax rate (%)</label>
               <input type="number" min={0} max={100} step={0.01} className={inputCls}
                 value={form.taxRate}
                 onChange={e => set('taxRate', parseFloat(e.target.value) || 0)} />
@@ -139,13 +192,47 @@ const HotelSettings = () => {
           </div>
           {form.taxRate > 0 && (
             <p className="text-xs text-gray-500 dark:text-gray-400">
-              A {form.taxRate}% tax will be applied to displayed totals ({form.currencySymbol}100 → {form.currencySymbol}{(100 * (1 + form.taxRate / 100)).toFixed(2)}).
+              A {form.taxRate}% tax is added to the whole bill ({form.currencySymbol}100 → {form.currencySymbol}{(100 * (1 + form.taxRate / 100)).toFixed(2)}), on top of the taxes below.
             </p>
           )}
+          <div className="grid grid-cols-2 gap-4 border-t dark:border-gray-700 pt-4">
+            <div>
+              <label className={labelCls} htmlFor="sst-rate">SST on the room (%)</label>
+              <input id="sst-rate" type="number" min={0} max={100} step={0.01} className={inputCls}
+                value={form.sstRate ?? 0} onChange={e => set('sstRate', parseFloat(e.target.value) || 0)} />
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="tourism-tax">Tourism tax per night ({form.currencySymbol || 'RM'})</label>
+              <input id="tourism-tax" type="number" min={0} step={0.01} className={inputCls}
+                value={form.tourismTaxPerNight ?? 0} onChange={e => set('tourismTaxPerNight', parseFloat(e.target.value) || 0)} />
+            </div>
+          </div>
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            SST is charged on the room charge only, not on extras. Tourism tax is charged per room per night to guests whose nationality is not Malaysian. Each is its own line on the invoice; 0 turns it off. Only new invoices use a changed rate.
+          </p>
         </div>
 
+        {/* Tax registration */}
+        <div className={card}>
+          <h3 className="text-base font-semibold text-gray-800 dark:text-white border-b dark:border-gray-700 pb-3">Tax Registration</h3>
+          <p className="text-xs text-gray-500 dark:text-gray-400">Identifies the hotel on invoices and is needed for e-invoicing. Use the details registered with the tax authority.</p>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className={labelCls} htmlFor="tax-id">Tax ID (TIN)</label>
+              <input id="tax-id" type="text" className={inputCls} maxLength={20} value={form.taxId ?? ''} onChange={e => set('taxId', e.target.value)} placeholder="e.g. C2584563020" />
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="einvoice-class">e-Invoice classification</label>
+              <input id="einvoice-class" type="text" className={inputCls} maxLength={10} value={form.eInvoiceClassification ?? ''} onChange={e => set('eInvoiceClassification', e.target.value)} placeholder="e.g. 022" />
+            </div>
+          </div>
+          <p className="text-xs text-gray-500 dark:text-gray-400">The classification is the code from the tax authority's list, used as the default for every invoice line.</p>
+        </div>
+
+        </div>
+        <div className="space-y-6">
         {/* Bank Transfer Details */}
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6 space-y-4">
+        <div className={card}>
           <h3 className="text-base font-semibold text-gray-800 dark:text-white border-b dark:border-gray-700 pb-3">Bank Transfer Details</h3>
           <p className="text-xs text-gray-500 dark:text-gray-400">Displayed on invoices when balance is outstanding. Guests pay directly to this account.</p>
           <div>
@@ -165,20 +252,20 @@ const HotelSettings = () => {
         </div>
 
         {/* Deposits */}
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6 space-y-4">
+        <div className={card}>
           <h3 className="text-base font-semibold text-gray-800 dark:text-white border-b dark:border-gray-700 pb-3">Booking Deposit</h3>
           <fieldset>
             <legend className={labelCls}>How the deposit is worked out</legend>
-            <div className="flex gap-4 text-sm text-gray-700 dark:text-gray-300">
-              {([['percent', 'Percentage of the room charge'], ['fixed', 'Fixed amount per booking']] as const).map(([value, text]) => (
-                <label key={value} className="flex items-center gap-2">
+            <div className="grid gap-2 sm:grid-cols-2 text-sm text-gray-700 dark:text-gray-300">
+              {([['percent', '% of the room charge'], ['fixed', 'Fixed amount per booking']] as const).map(([value, text]) => (
+                <label key={value} className={`flex items-center gap-2 rounded-md border px-3 py-2 cursor-pointer ${(form.depositType ?? 'percent') === value ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'border-gray-300 dark:border-gray-600'}`}>
                   <input type="radio" name="deposit-type" checked={(form.depositType ?? 'percent') === value} onChange={() => set('depositType', value)} />
                   {text}
                 </label>
               ))}
             </div>
           </fieldset>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
             {(form.depositType ?? 'percent') === 'fixed' ? (
               <div>
                 <label className={labelCls} htmlFor="deposit-fixed">Deposit amount ({form.currencySymbol || 'RM'})</label>
@@ -193,7 +280,7 @@ const HotelSettings = () => {
               </div>
             )}
             <div>
-              <label className={labelCls} htmlFor="deposit-days">Full refund if cancelled (days before arrival)</label>
+              <label className={labelCls} htmlFor="deposit-days">Refundable until (days before)</label>
               <input id="deposit-days" type="number" min="0" step="1" className={inputCls}
                 value={form.depositRefundDays ?? 7} onChange={e => set('depositRefundDays', Number(e.target.value))} />
             </div>
@@ -209,6 +296,10 @@ const HotelSettings = () => {
           </p>
         </div>
 
+        </div>
+        </div>
+        )}
+
         {error && <p className="text-sm text-red-500">{error}</p>}
 
         <div className="flex items-center gap-3">
@@ -222,12 +313,13 @@ const HotelSettings = () => {
           )}
         </div>
       </form>
+      )}
 
-      <EmailConfirmations />
-      <PaymentGateways />
-      <ChannelConnections />
+      {tab === 'billing' && <PaymentGateways />}
+      {tab === 'communication' && <EmailConfirmations />}
+      {tab === 'integrations' && <ChannelConnections />}
 
-      {/* Data Export */}
+      {tab === 'data' && (
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6 space-y-3">
         <h3 className="text-base font-semibold text-gray-800 dark:text-white border-b dark:border-gray-700 pb-3">Data Export / Backup</h3>
         <p className="text-sm text-gray-500 dark:text-gray-400">Download all data as CSV files for backup or analysis.</p>
@@ -242,6 +334,8 @@ const HotelSettings = () => {
             Export Housekeeping
           </a>
         </div>
+      </div>
+      )}
       </div>
     </div>
   );

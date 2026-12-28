@@ -20,3 +20,7 @@
 
 - Email wording lives in templates (server/emails/events.js has the defaults). A new placeholder must be added to that event's `tokens` AND provided by its `build()`; the demo mock in client/src/demo/routes.ts keeps its own copy of the token lists, so update both or its defaults fail validation.
 - Template values are escaped by the engine; never put raw guest text into a `blocks` value. Blocks are trusted HTML built from esc()'d data only.
+- Room totals (availability, occupancy, RevPAR) must use `inInventory` from server/utils/roomInventory.js, never a bare count of `rooms`: deleted and Out Of Order rooms are not sellable.
+- Tests that assume untaxed totals must call `pinNoTaxes(db, s.hotelSettings)` in `before` and its returned restore in `after` (dev DB now has SST 8% and tourism tax RM10). Settings fields the form may write are listed in `EDITABLE` in hotelSettings.controller.js: add new columns there.
+- Guest cards: never add a card-number or CVV column or accept one in the API; the controller rejects anything but exactly 4 digits. New `guest_cards` rows need `npm run db:push` on other databases.
+- Test fixture cleanup order: delete `activity_logs` before `approval_requests` (activity_logs.approval_id references it) or the `before` hook fails with a foreign key error.

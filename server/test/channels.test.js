@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { eq, inArray, like } from 'drizzle-orm';
-import { startServer, stopServer, forgetAnonymousLogs } from './server.js';
+import { startServer, stopServer, forgetAnonymousLogs, pinNoTaxes } from './server.js';
 
 const { getDb, closeDb } = await import('../db/client.js');
 const s = await import('../db/schema.js');
@@ -15,7 +15,7 @@ const SECRET = 'channel-secret-test';
 const base = `http://localhost:${PORT}`;
 const surname = 'Chantest';
 const startedAt = new Date();
-let server, db, admin, staff, roomType, adminCookie, staffCookie;
+let restoreTaxes, server, db, admin, staff, roomType, adminCookie, staffCookie;
 
 const call = async (method, path, { body, cookie = adminCookie, headers = {} } = {}) => {
   const res = await fetch(base + path, {
@@ -69,10 +69,12 @@ before(async () => {
   staffCookie = cookieFor(staff);
   [roomType] = await db.insert(s.roomDetails).values({ name: `${surname} Suite`, description: 'Test', price: 100 }).returning();
   await db.insert(s.rooms).values({ roomNumber: 99970, roomTypeId: roomType.id, roomStatus: 'Vacant' });
+  restoreTaxes = await pinNoTaxes(db, s.hotelSettings);
   server = await startServer(PORT, { CHANNEL_WEBHOOK_SECRET: SECRET, BOOKINGCOM_HOTEL_ID: 'BDC-1', AGODA_PROPERTY_ID: '', PUBLIC_RATE_LIMIT_MAX: '500' });
 });
 
 after(async () => {
+  await restoreTaxes?.();
   await stopServer(server);
   await new Promise((resolve) => setTimeout(resolve, 300));
   await removeFixtures();

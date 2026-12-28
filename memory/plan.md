@@ -23,3 +23,76 @@ Design: `payments` become channel-aware. A channel is `cash | card_terminal | wa
 5. Slice E  Deposits at booking (percent or fixed from hotel settings), refund rules on cancellation.
 6. Slice F  Second (local) gateway adapter.
 Open: local gateway provider; what "card/wallet at the desk" means without a terminal vendor; deposit policy; currency (UI hard-codes `$`, settings has currency fields).
+
+## Gap analysis vs Oracle Opera (noted 2026-12-29; from general knowledge of Opera plus our code, see audit.md)
+Missing, in priority order: (1) rate plans / seasons / restrictions / packages; (2) night audit + business date + nightly room posting;
+(3) cashiering depth: split folios, routing, transfers, city ledger/AR, cashier shift close, GL export; (4) profiles/CRM: companies,
+travel agents, loyalty, preferences, merge; (5) groups/blocks/allotments; (6) two-way channel manager (rates+availability out; today bookings in only,
+generic JSON unverified against real Booking.com/Agoda); (7) connecting rooms, waitlist, auto room assignment, housekeeping credits;
+(8) integrations: POS, key cards, PBX, terminals, online/mobile check-in; (9) forecast/pickup/flash reports, revenue management; (10) multi-property, granular roles, GDPR purge, fiscal rules (MY tourism tax, LHDN e-invoice: confirm current rules first).
+Out of scope for this project size: POS, sales and catering, multi-property, revenue management.
+
+## Future: key-card (door lock) integration (noted 2026-12-29, not scheduled)
+Hotely never talks to locks. The lock vendor (ASSA ABLOY Visionline, Salto, Dormakaba, Onity) runs a key server + desk encoder; Hotely asks it to cut keys.
+- Adapter per vendor behind one interface `issueKey({room, extraDoors, validFrom, validTo, count}) / cancelKey / readCard`, same pattern as server/payments/.
+- `key_issues` log table (reservation, room, validity, issued_by, count, status) + activity log; permission to issue; duplicate keys optional approval.
+- UI: Make key / Duplicate key at check-in and on the reservation; failure never blocks check-in (manual fallback).
+- Settings: vendor, key-server address; credentials env-only.
+- Hard part: encoder/key server sit on the hotel LAN, a cloud server cannot reach them, so a small local agent (or vendor cloud gateway) is needed. Vendor API docs and test kit usually need a commercial agreement, so the real adapter stays untested until then.
+- Buildable now: interface, log, UI, settings, and a simulated vendor (success / fail / timeout) to test flows. Mobile keys (BLE/NFC SDK) are a separate native-app project.
+
+## Plan: Rates, Night Audit, Company accounts (drafted 2026-12-29, awaiting owner answers on the open points)
+Build order: Phase 0 foundation, then Rates, then Night Audit, then Company accounts. Rates come first because the audit posts per-night rates.
+Verify each slice with tests first (watch red), full server suite, tsc, lint, both vite builds. Keep to about five files per slice.
+
+### Phase 0: per-night rate snapshot (prerequisite, also fixes audit finding F2)
+Today a reservation has no price: revenue and invoice use daysOfStay x the room type's CURRENT price, so repricing rewrites history.
+- `reservation_nights` (reservation_id, stay_date, rate, rate_plan_id nullable), unique (reservation_id, stay_date). Written at booking, extend and edit (rate from the current price until Rates ships).
+- Backfill existing reservations from current room-type price. Invoice room line and all revenue queries read this table.
+- Done when: changing a room type price does not change an existing reservation's invoice or revenue (test).
+
+### Item 1: Rate plans, seasons, restrictions, packages
+Schema: `rate_plans` (code, name, kind public|corporate|package|member, active, is_default, company_id nullable);
+`rates` (rate_plan_id, room_type_id, valid_from, valid_to, dow_mask, price, extra_adult, min_los, max_los, closed, closed_to_arrival, closed_to_departure);
+`packages` (code, name, price, posting per_night|per_stay|per_person, taxable) and `rate_plan_packages`. `room_details.price` stays as the rack-rate fallback.
+Slices:
+- R1 Pricing engine `quote(roomType, ratePlan, arrival, departure, adults, children)` returns per-night rates + restriction violations (pure, unit tested; most specific/latest rate wins on overlap).
+- R2 Schema + CRUD API + default "BAR" plan per room type from existing prices (migration + seed).
+- R3 Booking uses a plan: reservations.rate_plan_id, nights written from the quote, restrictions enforced in bookRoom/extend/edit and in the public/channel import paths (reject or flag needs_review).
+- R4 Packages: components posted per night/stay as folio lines (breakfast etc.), shown on the invoice.
+- R5 UI: Rates page (grid by room type x date range, seasons, restrictions, stop-sell), booking form plan picker with live quote, reservation shows plan.
+- R6 Demo mocks, README, seed (seasons, a corporate plan, a breakfast package).
+Risks: overlapping ranges, day-of-week masks, extend/edit re-quoting, channel imports that name no plan (use default).
+
+### Item 2: Night audit, business date, nightly posting
+Schema: `hotel_settings.business_date` (date); `audit_runs` (business_date unique, status running|done|failed, run_by, run_at, summary jsonb); folio rows get `kind` (room|tax|package|extra), `stay_date`, unique (reservation_id, kind, stay_date) so posting is idempotent.
+Audit steps, in one transaction under an advisory lock: (1) pre-checks listed to the user: arrivals not checked in, departures not checked out, rooms Occupied with no stay; (2) mark chosen no-shows (through the approvals flow for staff, direct for admin); (3) post tonight's room charge, package lines and tax for every in-house stay from reservation_nights; (4) store the day's snapshot (occupancy, ADR, RevPAR, room revenue, payments by method, arrivals/departures); (5) advance business_date. Refuse to run twice for a date or to skip a date.
+Slices:
+- N1 Business date + `getBusinessDate()` used instead of `new Date()` in dashboard/analytics/arrivals (fixes UTC "today" finding F4). Tests with a fake clock.
+- N2 Posting service (idempotent, per-stay, tested incl. mid-stay extend, room move, late check-out).
+- N3 Audit run: pre-checks, no-show handling, snapshot, roll; admin-only endpoint `POST /api/night-audit` + `GET /api/night-audit/preview`.
+- N4 Reports read posted revenue and snapshots (daily revenue = posted lines for the business date, not "departed today x price").
+- N5 UI: Night Audit page (checklist, preview totals, Run), audit history; optional cron off by default.
+- N6 Backfill/seed, demo mocks, README.
+Risks: invoice currently builds the room line from nights x price at creation, so it must switch to posted nights without double counting; tax must be posted once; time zone (`HOTEL_TIMEZONE`).
+
+### Item 3: Company accounts, city ledger, split folios
+Schema: `companies` (name, type company|travel_agent, reg no, billing contact/email/address, terms_days, credit_limit, rate_plan_id, commission_pct, active); `reservations.company_id`;
+`invoices` unique(reservation_id) becomes one invoice per window: `folio_windows` (reservation_id, window_no, label, bill_to guest|company) and `folios.window_id`, `invoice_payments` stay on their invoice;
+`routing_rules` (company_id or reservation_id, category, to_window); `ar_entries` (company_id, invoice_id, amount, due_date, status open|partial|paid) + payment method `city_ledger`.
+Slices:
+- C1 Companies CRUD + link on booking; duplicate check; UI under Guests or Finance.
+- C2 Folio windows: charges assigned to a window, split and transfer a line between windows (and between rooms of one company), invoice per window; migration keeps today's single window.
+- C3 Routing rules applied when a charge is posted (room+tax to company window, extras to guest).
+- C4 City ledger: settle a window to a company (creates ar_entry, ledger entry `city_ledger`, not cash), company payments allocated to open invoices, credit limit warning (soft) or block (owner choice).
+- C5 AR aging report (current/30/60/90), company statement PDF + email via the template system.
+- C6 UI, demo, seed, README. Money changes go through approvable().
+Risks: `invoices.reservation_id` unique constraint, getOrCreateInvoice, invoice PDF/email, receipts and refunds assume one invoice per reservation; totals are rebuilt from the ledger so AR must not double count.
+
+### Owner decisions (2026-12-29)
+1. Night audit is AUTOMATIC (cron at the roll time, plus a manual Run for admins as a fallback). Roll time CONFIRMED: 03:00 hotel time (`HOTEL_TIMEZONE`).
+2. SST as its own tax line, "follow what the market does" (owner delegated). Market picture from web search (travel/vendor blogs, NOT official RMCD/LHDN text, so re-check before go-live): service tax 8% on accommodation (since 1 Mar 2024); tourism tax RM10 per ROOM per night for foreign guests only (Malaysians and PRs exempt), reported separately; state levies exist locally (e.g. Melaka/Penang heritage fees, Selangor sustainability fee). UNSETTLED in sources: whether SST applies to a hotel service charge. Plan: SST = configurable rate (default 8%) on room + package lines, own line on the invoice; tourism tax = separate configurable per-room-night amount applied when the guest's nationality is not Malaysian; service charge not modelled yet. E-invoice rule noted: a single transaction over RM10,000 needs its own e-invoice; phase-in dates conflict between sources, so confirm hotel's revenue band with the owner/accountant.
+   DONE 2026-12-29: Hotel Settings → Billing → Tax Registration holds `tax_id` (TIN) and `e_invoice_classification` (default line classification code), validated (A-Za-z0-9-, max 20 / A-Za-z0-9 max 10). DONE 2026-12-29: SST (`sst_rate`, on the room charge only) and tourism tax (`tourism_tax_per_night`, per room per night, skipped when nationality is Malaysia/Malaysian) are separate lines on new invoices (invoices.sst_rate/sst_amount/tourism_tax_rate/tourism_tax_amount; utils/invoiceTaxes.js). The older `tax_rate` still applies to the whole subtotal ("Other tax rate"). Invoices are snapshots: a rate change affects only new invoices; folio extras added after creation are still not re-priced (known, addressed by Night Audit). Per the owner NO tax registration numbers are configured: SST registration number, tourism tax registration number, per-line tax type, printing the TIN on invoices/PDF and MyInvois submission are NOT built.
+3. Rates v1 INCLUDES packages.
+4. Credit limit: WARN only, never block.
+5. Backfill nightly rates for existing reservations from today's prices.

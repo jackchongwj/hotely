@@ -79,6 +79,22 @@ export const guestDocuments = pgTable('guest_documents', {
   uploadedAt: timestamp('uploaded_at', { withTimezone: true }).defaultNow(),
 });
 
+// A card a guest has given the hotel to keep on file. Only what is safe to store: never the full number or the security code.
+export const guestCards = pgTable('guest_cards', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  guestId: uuid('guest_id').notNull().references(() => guests.id, { onDelete: 'cascade' }),
+  holderName: text('holder_name').notNull(),
+  brand: text('brand').notNull(),
+  last4: text('last4').notNull(),
+  expiryMonth: integer('expiry_month').notNull(),
+  expiryYear: integer('expiry_year').notNull(),
+  isDefault: boolean('is_default').notNull().default(false),
+  addedById: uuid('added_by_id').references(() => users.id),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+}, (t) => ({
+  guestIdx: index('guest_cards_guest_idx').on(t.guestId),
+}));
+
 // ─── Rooms ──────────────────────────────────────────────────────────────────────
 
 export const roomDetails = pgTable('room_details', {
@@ -157,6 +173,10 @@ export const invoices = pgTable('invoices', {
   subtotal: doublePrecision('subtotal').notNull(),
   taxRate: doublePrecision('tax_rate').default(0),
   taxAmount: doublePrecision('tax_amount').default(0),
+  sstRate: doublePrecision('sst_rate').default(0),
+  sstAmount: doublePrecision('sst_amount').default(0),
+  tourismTaxRate: doublePrecision('tourism_tax_rate').default(0), // per room per night, 0 when the guest is exempt
+  tourismTaxAmount: doublePrecision('tourism_tax_amount').default(0),
   total: doublePrecision('total').notNull(),
   status: text('status').default('draft'), // draft | sent | partial | paid | void
   amountPaid: doublePrecision('amount_paid').default(0),
@@ -508,6 +528,10 @@ export const hotelSettings = pgTable('hotel_settings', {
   depositType: text('deposit_type').default('percent'),                 // percent | fixed
   depositPercent: doublePrecision('deposit_percent').default(0),       // share of the room total asked at booking
   depositFixed: doublePrecision('deposit_fixed').default(0),           // or a flat amount per booking
+  sstRate: doublePrecision('sst_rate').default(0),                      // service tax (SST) %, charged on the room charge; 0 = not charged
+  tourismTaxPerNight: doublePrecision('tourism_tax_per_night').default(0), // tourism tax per room per night for foreign guests; 0 = not charged
+  taxId: text('tax_id').default(''),                                    // the business's tax identification number (TIN) for invoices and e-invoices
+  eInvoiceClassification: text('e_invoice_classification').default(''), // default e-invoice classification code for invoice lines
   emailSenderName: text('email_sender_name').default(''),               // shown as the sender of guest emails, e.g. "Hotely Reservations"
   emailSenderAddress: text('email_sender_address').default(''),         // the business address guest emails come from; blank falls back to FROM_EMAIL
   depositRefundDays: integer('deposit_refund_days').default(7),         // full refund if cancelled this many days or more before arrival

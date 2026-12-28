@@ -1,6 +1,7 @@
 import { and, count, eq, gte, lt, sql } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { users, rooms, reservations, roomDetails } from '../db/schema.js';
+import { inInventory } from '../utils/roomInventory.js';
 
 const db = getDb();
 
@@ -46,10 +47,10 @@ export const getWeeklyRevenue = async (req, res) => {
 
 export const getOccupancy = async (req, res) => {
   try {
-    const [{ total: totalRooms }] = await db.select({ total: count() }).from(rooms);
-    const [{ total: occupiedRooms }] = await db.select({ total: count() }).from(rooms).where(eq(rooms.roomStatus, "Occupied"));
+    const [{ total: totalRooms }] = await db.select({ total: count() }).from(rooms).where(inInventory);
+    const [{ total: occupiedRooms }] = await db.select({ total: count() }).from(rooms).where(and(inInventory, eq(rooms.roomStatus, "Occupied")));
 
-    const occupancyPercentage = (occupiedRooms / totalRooms) * 100;
+    const occupancyPercentage = totalRooms > 0 ? (occupiedRooms / totalRooms) * 100 : 0;
 
     res.status(200).json({
       total: totalRooms,
