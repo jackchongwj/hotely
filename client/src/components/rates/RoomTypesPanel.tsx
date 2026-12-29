@@ -72,7 +72,7 @@ const RoomTypesPanel = ({ types, plans, rates, loading, onChanged }: { types: Ro
           <div>
             <h2 className="text-base font-medium text-gray-800 dark:text-white">Room types</h2>
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-              Each card shows what the room costs under every rate plan. Change seasonal, weekend and corporate prices under <Link to="?tab=plans" className="text-blue-600 dark:text-blue-400 hover:underline">Rate plans</Link>.
+              Each card shows what the room costs under every rate plan. See the day-by-day prices in the <Link to="?tab=calendar" className="text-blue-600 dark:text-blue-400 hover:underline">Price calendar</Link>, and change them under <Link to="?tab=plans" className="text-blue-600 dark:text-blue-400 hover:underline">Rate plans</Link>.
             </p>
           </div>
           <button onClick={openAdd} className="inline-flex items-center px-3 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700">

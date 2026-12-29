@@ -8,18 +8,19 @@ import EmptyState from '../common/EmptyState';
 import PlanPanel from './PlanPanel';
 import PackagesPanel from './PackagesPanel';
 import RoomTypesPanel from './RoomTypesPanel';
+import PriceCalendar from './PriceCalendar';
 import PlanModal from './PlanModal';
 import { KIND_LABELS } from './rateFormat';
 
-type Tab = 'types' | 'plans' | 'packages';
-const TABS: Tab[] = ['types', 'plans', 'packages'];
+type Tab = 'calendar' | 'plans' | 'types' | 'packages';
+const TABS: Tab[] = ['calendar', 'plans', 'types', 'packages'];
 
 /** How rooms are priced: rate plans with seasonal rates and stay restrictions, and the packages sold with them. */
 const RatesPage = () => {
   const isAdmin = useAuth().user?.role === 'Administrator';
   const [params, setParams] = useSearchParams();
   const asked = params.get('tab') as Tab | null;
-  const tab: Tab = asked && TABS.includes(asked) ? asked : 'types';
+  const tab: Tab = asked && TABS.includes(asked) ? asked : 'calendar';
   const setTab = (t: Tab) => setParams({ tab: t }, { replace: true });
   const [loadingTypes, setLoadingTypes] = useState(true);
   const [plans, setPlans] = useState<RatePlan[] | null>(null);
@@ -37,7 +38,7 @@ const RatesPage = () => {
       setSelected((cur) => (cur && p.plans.some((x) => x._id === cur) ? cur : (p.plans.find((x) => x.isDefault) ?? p.plans[0])?._id ?? null));
     } catch (err) { reportError(err); setPlans([]); } finally { setLoadingTypes(false); }
   }, []);
-  // Rates are edited on another tab, so the room type cards are refreshed each time they are shown.
+  // Rates are edited on other tabs, so what these tabs show is refreshed each time they are opened.
   useEffect(() => { if (isAdmin) load(); }, [load, isAdmin, tab]);
 
   if (!isAdmin) return <div><EmptyState message="Only administrators can change rates and packages." /></div>;
@@ -59,7 +60,7 @@ const RatesPage = () => {
       </div>
 
       <div className="border-b dark:border-gray-700 flex gap-6" role="tablist">
-        {([['types', 'Room types'], ['plans', 'Rate plans'], ['packages', 'Packages']] as const).map(([id, text]) => (
+        {([['calendar', 'Price calendar'], ['plans', 'Rate plans'], ['types', 'Room types'], ['packages', 'Packages']] as const).map(([id, text]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
             className={`pb-3 -mb-px text-sm font-medium border-b-2 ${tab === id ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400' : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}>
             {text}
@@ -67,7 +68,7 @@ const RatesPage = () => {
         ))}
       </div>
 
-      {tab === 'types' ? <RoomTypesPanel types={roomTypes} plans={plans ?? []} rates={allRates} loading={loadingTypes} onChanged={load} /> : tab === 'packages' ? <PackagesPanel packages={packages} onChanged={load} /> : (
+      {tab === 'calendar' ? <PriceCalendar plans={plans ?? []} roomTypes={roomTypes} rates={allRates} onChanged={load} /> : tab === 'types' ? <RoomTypesPanel types={roomTypes} plans={plans ?? []} rates={allRates} loading={loadingTypes} onChanged={load} /> : tab === 'packages' ? <PackagesPanel packages={packages} onChanged={load} /> : (
         <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
           <nav aria-label="Rate plans" className="space-y-1">
             {plans === null && <p className="text-sm text-gray-500">Loading…</p>}

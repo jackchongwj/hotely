@@ -36,3 +36,13 @@ export const restrictionsOf = (rate: Pick<Rate, 'closed' | 'closedToArrival' | '
   rate.closedToArrival && 'No arrivals',
   rate.closedToDeparture && 'No departures',
 ].filter(Boolean) as string[];
+
+/** Rates that share dates, days and restrictions are one season; they differ only by the room type's price. */
+export const seasonKey = (r: Rate) =>
+  [r.validFrom, r.validTo, [...r.daysOfWeek].sort().join(''), r.extraAdult, r.minLos, r.maxLos, r.closed, r.closedToArrival, r.closedToDeparture].join('|');
+
+export const groupSeasons = (rates: Rate[]): Rate[][] => {
+  const groups = new Map<string, Rate[]>();
+  for (const r of rates) groups.set(seasonKey(r), [...(groups.get(seasonKey(r)) ?? []), r]);
+  return [...groups.values()].sort((a, b) => a[0].validFrom.localeCompare(b[0].validFrom) || a[0].validTo.localeCompare(b[0].validTo));
+};

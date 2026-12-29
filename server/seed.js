@@ -8,6 +8,7 @@ import { getDb, closeDb } from './db/client.js';
 import * as schema from './db/schema.js';
 import { invoiceTaxes } from './utils/invoiceTaxes.js';
 import { backfillNights } from './db/backfillNights.js';
+import { ensureSeasonalRates } from './db/seasonalRates.js';
 
 const db = getDb();
 
@@ -103,6 +104,7 @@ async function seed() {
     ...[standard, deluxe, suite, executive].map((t) => yearRate(corporate, t, Math.round(t.price * 0.85))),
     ...[standard, deluxe, suite, executive].map((t) => yearRate(bedAndBreakfast, t, t.price)),
   ]);
+  await ensureSeasonalRates(db);
   console.log('Rate plans seeded');
 
   const roomPlan = [

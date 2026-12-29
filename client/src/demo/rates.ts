@@ -2,25 +2,11 @@
 // precedence: the narrowest range wins, then the later start, then the later row.
 import type { Rec } from './store';
 
-const DAY = 86_400_000;
-const cents = (n: number) => Math.round(n * 100) / 100;
-const dow = (key: string) => new Date(`${key}T00:00:00Z`).getUTCDay();
-const dayNumber = (key: string) => Date.parse(`${key}T00:00:00Z`) / DAY;
-export const dayKey = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-export const ALL_DAYS = 127;
-export const maskOf = (days: number[]) => days.reduce((m, d) => m | (1 << d), 0);
-export const daysOf = (mask: number) => [0, 1, 2, 3, 4, 5, 6].filter((d) => mask & (1 << d));
+import { pickRate, dayKey, ALL_DAYS, maskOf, daysOf, DAY_MS as DAY } from '../lib/ratePricing';
+export { dayKey, maskOf, daysOf, ALL_DAYS };
 
-export function pickRate(rates: Rec[], key: string): Rec | null {
-  let best: Rec | null = null;
-  let bestSpan = Infinity;
-  for (const r of rates) {
-    if (!(r.validFrom <= key && key <= r.validTo && (r.dowMask & (1 << dow(key))))) continue;
-    const span = dayNumber(r.validTo) - dayNumber(r.validFrom);
-    if (!best || span < bestSpan || (span === bestSpan && r.validFrom >= best.validFrom)) { best = r; bestSpan = span; }
-  }
-  return best;
-}
+const cents = (n: number) => Math.round(n * 100) / 100;
+const dayNumber = (key: string) => Date.parse(`${key}T00:00:00Z`) / DAY;
 
 export interface Violation { code: string; date: string; message: string }
 
@@ -66,14 +52,25 @@ export function seedRates(db: Rec, uid: () => string) {
   const transfer = { _id: uid(), code: 'AIRPORT', name: 'Airport transfer', price: 80, posting: 'per_stay', taxable: false };
   const year = new Date().getUTCFullYear();
   const row = (plan: Rec, type: Rec, price: number) => ({
-    _id: uid(), ratePlanId: plan._id, roomTypeId: type._id, validFrom: `${year}-01-01`, validTo: `${year + 1}-12-31`, dowMask: ALL_DAYS,
+    _id: uid(), ratePlanId: plan._id, roomTypeId: type._id, validFrom: `${year - 1}-01-01`, validTo: `${year + 1}-12-31`, dowMask: ALL_DAYS,
     price, extraAdult: 30, minLos: null, maxLos: null, closed: false, closedToArrival: false, closedToDeparture: false,
   });
-  db.ratePlans = [bar, corp, bnb];
+  const longStay = { _id: uid(), code: 'LONG', name: 'Long stay', description: '20% under standard for five nights or more', kind: 'public', active: true, isDefault: false };
+  db.ratePlans = [bar, corp, bnb, longStay];
   db.packages = [breakfast, transfer];
   db.ratePlanPackages = [{ ratePlanId: bnb._id, packageId: breakfast._id }];
+  // Seasons on the default plan, as the server seed: year-end peak +40%, June +20%, September and October -10%, Friday and Saturday +15%.
+  const season = (t: Rec, validFrom: string, validTo: string, pct: number, dowMask = ALL_DAYS) =>
+    ({ ...row(bar, t, Math.round(t.price * (1 + pct / 100))), validFrom, validTo, dowMask });
+  const seasons = db.roomDetails.flatMap((t: Rec) => [
+    season(t, `${year - 1}-01-01`, `${year + 1}-12-31`, 15, maskOf([5, 6])),
+    ...[year - 1, year].map((y) => season(t, `${y}-12-20`, `${y + 1}-01-05`, 40)),
+    ...[year, year + 1].flatMap((y) => [season(t, `${y}-06-01`, `${y}-06-30`, 20), season(t, `${y}-09-01`, `${y}-10-31`, -10)]),
+  ]);
   db.rates = [
+    ...seasons,
     ...db.roomDetails.map((t: Rec) => row(corp, t, Math.round(t.price * 0.85))),
     ...db.roomDetails.map((t: Rec) => row(bnb, t, t.price)),
+    ...db.roomDetails.map((t: Rec) => ({ ...row(longStay, t, Math.round(t.price * 0.8)), minLos: 5 })),
   ];
 }
