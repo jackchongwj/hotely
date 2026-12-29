@@ -25,6 +25,8 @@ It runs the real UI against sample data in your browser (details [below](#try-it
 
 **Guests and money**
 - Guest records with ID documents, reservation history and CSV export
+- Each night of a stay keeps the price it was booked at, so changing a room price never changes a booking that already exists. Revenue is counted on the night it is earned (the guest has checked in and the night has come)
+- Rate plans (best available, corporate, bed and breakfast) with seasonal and weekday rates, extra adult prices and stay restrictions (minimum or maximum nights, closed, no arrivals, no departures); packages such as breakfast posted as invoice lines. The booking form quotes live. Administrators manage them under Finance > Rates
 - Cards on file per guest (brand, last 4 digits, expiry and name only; the full number and security code are never accepted or stored)
 - A Booking Platforms page under Finance: what Booking.com and Agoda still owe the hotel, with payouts ticked off as they reach the bank
 - In-stay charges on a folio, invoices with payments and PDF export, and email delivery

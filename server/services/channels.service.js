@@ -98,7 +98,7 @@ const importNew = async (platform, booking) => {
     reservation = await bookRoom(guest, roomType, {
       numAdults: booking.adults, numChildren: booking.children, daysOfStay: nights,
       arrivalDate: booking.arrival, departureDate: booking.departure, bookingChannel: platform.name,
-    });
+    }, { override: true });
   } catch (error) {
     if (error.status) return fail(`${error.message}. The hotel still has to honour this booking, so make room or contact ${platform.name}.`);
     throw error;

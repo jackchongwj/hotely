@@ -2,6 +2,7 @@
 // real seed script by scripts/capture-demo-fixtures.mjs), with all dates shifted so
 // the data is centred on the visitor's "today".
 import raw from './fixtures.json';
+import { quoteStay, seedRates, dayKey } from './rates';
 
 export type Rec = Record<string, any>;
 
@@ -64,6 +65,11 @@ function load() {
     })) as Rec[],
     notifications: shift(fx.notifications) as Rec[],
     activity: shift(fx.activity) as Rec[],
+    // Filled by seedRates once the room types exist.
+    ratePlans: [] as Rec[],
+    rates: [] as Rec[],
+    packages: [] as Rec[],
+    ratePlanPackages: [] as Rec[],
     announcements: [] as Rec[],
     shifts: [] as Rec[],
     tickets: [] as Rec[],
@@ -169,6 +175,58 @@ function seedExtras(d: ReturnType<typeof load>) {
 }
 
 export const db = load();
+seedRates(db, uid);
+
+// Each night of a stay keeps the price it was booked at, as the real server stores it, so repricing a room type
+// never changes a booking that already exists. Moving the dates keeps the nights that overlap; a new room type reprices them all.
+const rateBook = new Map<string, { type: string; rates: Record<string, number> }>();
+const nightKeys = (r: Rec): string[] =>
+  Array.from({ length: Math.max(1, r.daysOfStay) }, (_, i) => iso(Date.parse(String(r.arrivalDate).slice(0, 10)) + i * DAY).slice(0, 10));
+
+export function defaultPlanOf(): Rec {
+  const plan = db.ratePlans.find((p: Rec) => p.isDefault);
+  if (!plan) throw new Error('The demo has no default rate plan.');
+  return plan;
+}
+
+/** The plan a stay was sold under (the default plan for one booked before plans existed). */
+export const planOf = (r: Rec): Rec => db.ratePlans.find((p: Rec) => p._id === r.ratePlanId) ?? defaultPlanOf();
+
+/** What a new night costs under the stay's plan, at today's rates. */
+function nightPrice(r: Rec, key: string): number {
+  const type = db.roomDetails.find((t) => t._id === r.roomType);
+  const plan = planOf(r);
+  const rows = db.rates.filter((x: Rec) => x.ratePlanId === plan._id && x.roomTypeId === r.roomType);
+  const next = dayKey(Date.parse(`${key}T00:00:00Z`) + DAY);
+  return quoteStay(rows, type?.price ?? 0, key, next, r.numAdults ?? 1).nights[0].rate;
+}
+
+/** Repricing every night, as when the plan or room type changes. */
+export const forgetNights = (r: Rec) => rateBook.delete(r._id);
+
+export function nightRatesOf(r: Rec): Record<string, number> {
+  let book = rateBook.get(r._id);
+  if (!book || book.type !== r.roomType) { book = { type: r.roomType, rates: {} }; rateBook.set(r._id, book); }
+  const keys = nightKeys(r);
+  for (const k of Object.keys(book.rates)) if (!keys.includes(k)) delete book.rates[k];
+  for (const k of keys) book.rates[k] ??= nightPrice(r, k);
+  return book.rates;
+}
+export const roomChargeOf = (r: Rec): number => +Object.values(nightRatesOf(r)).reduce((s, x) => s + x, 0).toFixed(2);
+/** The stay as invoice lines: one per run of nights at the same rate. */
+export function rateGroupsOf(r: Rec): { rate: number; nights: number; total: number }[] {
+  const groups: { rate: number; nights: number; total: number }[] = [];
+  for (const [, rate] of Object.entries(nightRatesOf(r)).sort(([a], [b]) => a.localeCompare(b))) {
+    const last = groups[groups.length - 1];
+    if (last && last.rate === rate) last.nights += 1;
+    else groups.push({ rate, nights: 1, total: 0 });
+  }
+  return groups.map((g) => ({ ...g, total: +(g.rate * g.nights).toFixed(2) }));
+}
+/** Room revenue earned on a day (YYYY-MM-DD): that night at its booked rate, for guests who have checked in. */
+export const earnedOn = (dateKey: string): number =>
+  +db.reservations.filter((r) => !r.cancelled && !r.noShow && r.checkedIn).reduce((s, r) => s + (nightRatesOf(r)[dateKey] ?? 0), 0).toFixed(2);
+db.reservations.forEach(nightRatesOf);
 
 // ─── Hydration (ids → populated objects, matching the real API's response shapes) ──
 
@@ -190,6 +248,8 @@ export function hydrateReservation(r: Rec): Rec {
   const room = r.room ? byId(db.rooms, r.room) : null;
   return {
     ...r,
+    roomCharge: roomChargeOf(r),
+    ratePlan: (() => { const p = planOf(r); return p ? { _id: p._id, code: p.code, name: p.name } : null; })(),
     customerId: byId(db.guests, r.customerId),
     roomType: byId(db.roomDetails, r.roomType),
     room: room ? { ...room, roomType: byId(db.roomDetails, room.roomType) } : null,

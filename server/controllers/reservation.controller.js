@@ -1,6 +1,6 @@
 import { and, asc, count, eq, gt, ilike, lt, ne, or, sql } from 'drizzle-orm';
 import { getDb } from "../db/client.js";
-import { reservations, rooms, guests, roomDetails, housekeeping, invoices } from "../db/schema.js";
+import { reservations, rooms, guests, roomDetails, housekeeping, invoices, ratePlans, reservationNights } from "../db/schema.js";
 import { nextReservationId } from "../db/sequences.js";
 import { settleDepositOnCancel } from "../services/deposits.service.js";
 import { toClient } from "../utils/serialize.js";
@@ -11,6 +11,9 @@ import { logActivity } from "../services/activityLog.service.js";
 import { sendBookingConfirmation, sendCheckInConfirmation, sendCheckOutSummary } from "../services/email.service.js";
 import { sendCancellationEmail } from "../services/paymentEmails.js";
 import { inInventory } from '../utils/roomInventory.js';
+import { syncNights, stayRoomCharge, hotelToday, dateKey } from '../utils/stayNights.js';
+import { earnedByDay } from '../services/revenue.service.js';
+import { priceStay } from '../services/ratePlans.service.js';
 
 const db = getDb();
 
@@ -64,6 +67,7 @@ const RESERVATION_WITH_JOINS_COLUMNS = {
   arrivalDate: reservations.arrivalDate,
   departureDate: reservations.departureDate,
   daysOfStay: reservations.daysOfStay,
+  roomCharge: stayRoomCharge,
   bookingChannel: reservations.bookingChannel,
   checkedIn: reservations.checkedIn,
   checkedOut: reservations.checkedOut,
@@ -73,6 +77,7 @@ const RESERVATION_WITH_JOINS_COLUMNS = {
   noShow: reservations.noShow,
   createdAt: reservations.createdAt,
   modifiedAt: reservations.modifiedAt,
+  ratePlan: { id: ratePlans.id, code: ratePlans.code, name: ratePlans.name },
   customerId: GUEST_SHAPE,
   roomType: ROOM_TYPE_SHAPE,
   room: ROOM_SHAPE,
@@ -82,6 +87,7 @@ function withJoins(query) {
   return query
     .leftJoin(guests, eq(reservations.customerId, guests.id))
     .leftJoin(roomDetails, eq(reservations.roomTypeId, roomDetails.id))
+    .leftJoin(ratePlans, eq(reservations.ratePlanId, ratePlans.id))
     .leftJoin(rooms, eq(reservations.roomId, rooms.id));
 }
 
@@ -92,17 +98,19 @@ const dayBounds = () => {
 };
 
 // Money on the Billing page, summed over every reservation rather than one page of them.
+// Today's revenue is the nights earned today; the total is the full room charge of every stay that has checked out.
 export const getReservationSummary = async (req, res) => {
   try {
-    const { start, end } = dayBounds();
-    const price = sql`${reservations.daysOfStay} * ${roomDetails.price}`;
-    const sum = (condition) => sql`coalesce(sum(${price}) filter (where ${condition}), 0)`.mapWith(Number);
-    const [row] = await db.select({
-      totalRevenue: sum(sql`${reservations.checkedOut}`),
-      todayRevenue: sum(sql`${reservations.checkedOut} and ${reservations.departureDate} >= ${start.toISOString()}::timestamptz and ${reservations.departureDate} < ${end.toISOString()}::timestamptz`),
-      pending: sum(sql`not ${reservations.checkedIn} and not ${reservations.cancelled}`),
-    }).from(reservations).leftJoin(roomDetails, eq(reservations.roomTypeId, roomDetails.id));
-    res.status(200).json(row);
+    const sum = (condition) => sql`coalesce(sum(${stayRoomCharge}) filter (where ${condition}), 0)`.mapWith(Number);
+    const today = hotelToday();
+    const [[row], [tonight]] = await Promise.all([
+      db.select({
+        totalRevenue: sum(sql`${reservations.checkedOut}`),
+        pending: sum(sql`not ${reservations.checkedIn} and not ${reservations.cancelled}`),
+      }).from(reservations),
+      earnedByDay(today, today),
+    ]);
+    res.status(200).json({ totalRevenue: row.totalRevenue, todayRevenue: tonight?.revenue ?? 0, pending: row.pending });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -197,7 +205,8 @@ const buildReservationData = (guest, roomType, body) => ({
 });
 
 /** Books a room type for a guest, refusing when it is full. Throws an error carrying `status` when it cannot. */
-export const bookRoom = async (guest, roomType, body) => {
+/** `override` sells the stay even when its rate plan forbids it: for an administrator, and for bookings a platform has already confirmed. */
+export const bookRoom = async (guest, roomType, body, { override = false } = {}) => {
   let reservation;
   await db.transaction(async (tx) => {
     // Serializes concurrent booking attempts for the same room type.
@@ -210,12 +219,16 @@ export const bookRoom = async (guest, roomType, body) => {
       throw err;
     }
     if (body.roomId) await checkRequestedRoom(body.roomId, roomType, body.arrivalDate, body.departureDate, tx);
+    const priced = await priceStay({ roomType, ratePlanId: body.ratePlanId, arrival: body.arrivalDate, departure: body.departureDate, adults: Number(body.numAdults), override }, tx);
     const reservationId = await nextReservationId();
     const data = buildReservationData(guest, roomType, body);
-    [reservation] = await tx.insert(reservations).values({ reservationId, ...data, roomId: body.roomId || null }).returning();
+    [reservation] = await tx.insert(reservations).values({ reservationId, ...data, ratePlanId: priced.plan.id, roomId: body.roomId || null }).returning();
+    await syncNights(tx, reservation, priced.nights);
   });
   return reservation;
 };
+
+const canOverride = (req) => req.body?.overrideRestrictions === true && req.user?.role === 'Administrator';
 
 export const createReservation = async (req, res) => {
   try {
@@ -227,9 +240,9 @@ export const createReservation = async (req, res) => {
 
     let reservation;
     try {
-      reservation = await bookRoom(guest, roomType, req.body);
+      reservation = await bookRoom(guest, roomType, req.body, { override: canOverride(req) });
     } catch (txErr) {
-      if (txErr.status) return res.status(txErr.status).json({ message: txErr.message });
+      if (txErr.status) return res.status(txErr.status).json({ message: txErr.message, violations: txErr.violations });
       throw txErr;
     }
 
@@ -258,7 +271,7 @@ export const editReservation = async (req, res) => {
       return res.status(400).json({ message: 'Only confirmed reservations can be edited' });
     }
 
-    const { guestId, roomType, arrivalDate, departureDate, numAdults, numChildren, bookingChannel } = req.body;
+    const { guestId, roomType, arrivalDate, departureDate, numAdults, numChildren, bookingChannel, ratePlanId } = req.body;
 
     const newRoomType  = roomType    || reservation.roomTypeId;
     const newArrival   = arrivalDate   || reservation.arrivalDate;
@@ -286,12 +299,40 @@ export const editReservation = async (req, res) => {
     if (numChildren != null) updates.numChildren = numChildren;
     if (bookingChannel) updates.bookingChannel = bookingChannel;
 
-    await db.update(reservations).set(updates).where(eq(reservations.id, id));
+    const roomTypeChanged = !!updates.roomTypeId && updates.roomTypeId !== reservation.roomTypeId;
+    const planChanged = !!ratePlanId && ratePlanId !== reservation.ratePlanId;
+    const repriceAll = roomTypeChanged || planChanged;
+    const datesChanged = !!(updates.arrivalDate || updates.departureDate);
+
+    await db.transaction(async (tx) => {
+      let priced = null;
+      if (repriceAll || datesChanged) {
+        const [type] = await tx.select().from(roomDetails).where(eq(roomDetails.id, newRoomType));
+        const kept = new Set((await tx.select({ d: reservationNights.stayDate }).from(reservationNights).where(eq(reservationNights.reservationId, id))).map((n) => n.d));
+        const arrivalSame = !updates.arrivalDate || dateKey(updates.arrivalDate) === dateKey(reservation.arrivalDate);
+        const departureSame = !updates.departureDate || dateKey(updates.departureDate) === dateKey(reservation.departureDate);
+        // A night that stays as it was is not held to a restriction added after it was sold.
+        const ignore = repriceAll ? () => false : (v) =>
+          ((v.code === 'closed' || v.code === 'no_rate') && kept.has(v.date)) ||
+          (v.code === 'closed_to_arrival' && arrivalSame) || (v.code === 'closed_to_departure' && departureSame);
+        priced = await priceStay({
+          roomType: type, ratePlanId: ratePlanId || reservation.ratePlanId, arrival: newArrival, departure: newDeparture,
+          adults: Number(numAdults ?? reservation.numAdults), ignore, override: canOverride(req), allowInactive: !planChanged,
+        }, tx);
+        updates.ratePlanId = priced.plan.id;
+      }
+      await tx.update(reservations).set(updates).where(eq(reservations.id, id));
+      if (priced) {
+        const [after] = await tx.select().from(reservations).where(eq(reservations.id, id));
+        await syncNights(tx, after, priced.nights, { repriceAll });
+      }
+    });
     const [updated] = await withJoins(db.select(RESERVATION_WITH_JOINS_COLUMNS).from(reservations))
       .where(eq(reservations.id, id));
 
     res.json({ message: 'Reservation updated successfully', reservation: toClient(updated) });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message, violations: error.violations });
     res.status(400).json({ message: error.message });
   }
 };
@@ -341,10 +382,22 @@ export const extendReservation = async (req, res) => {
     const daysOfStay = Math.ceil((departure - arrival) / 86400000);
     if (daysOfStay <= 0) return res.status(400).json({ message: 'Departure must be after arrival' });
 
-    const [updated] = await db.update(reservations)
-      .set({ departureDate: departure, daysOfStay })
-      .where(eq(reservations.id, id))
-      .returning();
+    const updated = await db.transaction(async (tx) => {
+      const [type] = await tx.select().from(roomDetails).where(eq(roomDetails.id, reservation.roomTypeId));
+      const oldDeparture = dateKey(reservation.departureDate);
+      // Only the nights being added are checked: the stay already sold keeps what it was sold under.
+      const ignore = (v) => (v.code === 'closed_to_arrival' || v.code === 'min_los' || ((v.code === 'closed' || v.code === 'no_rate') && v.date < oldDeparture));
+      const priced = await priceStay({
+        roomType: type, ratePlanId: reservation.ratePlanId, arrival: reservation.arrivalDate, departure,
+        adults: reservation.numAdults, ignore, override: canOverride(req), allowInactive: true,
+      }, tx);
+      const [row] = await tx.update(reservations)
+        .set({ departureDate: departure, daysOfStay, ratePlanId: priced.plan.id })
+        .where(eq(reservations.id, id))
+        .returning();
+      await syncNights(tx, row, priced.nights);
+      return row;
+    });
 
     const [g] = await db.select().from(guests).where(eq(guests.id, updated.customerId));
     notifyAll('extended', 'Stay Extended',
@@ -353,6 +406,7 @@ export const extendReservation = async (req, res) => {
 
     res.status(200).json({ message: 'Reservation extended successfully', reservation: toClient(updated) });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message, violations: error.violations });
     res.status(400).json({ message: error.message });
   }
 };

@@ -5,6 +5,10 @@ import { getDb } from '../db/client.js';
 import { invoices, invoiceLineItems, invoicePayments, reservations, guests, roomDetails, folios, hotelSettings, users } from '../db/schema.js';
 import { nextInvoiceNumber } from '../db/sequences.js';
 import { invoiceTaxes } from '../utils/invoiceTaxes.js';
+import { rateGroups } from '../utils/stayNights.js';
+import { nightsFor } from '../services/stayRates.service.js';
+import { defaultPlan, packagesOfPlan } from '../services/ratePlans.service.js';
+import { packageLines } from '../utils/packages.js';
 import { toClient } from '../utils/serialize.js';
 import { sendInvoiceEmail } from '../services/email.service.js';
 import { sendPaymentReceiptEmail, sendRefundEmail } from '../services/paymentEmails.js';
@@ -17,19 +21,19 @@ const reservationGuest = alias(guests, 'reservation_guest');
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const buildLineItems = async (reservation, roomType) => {
+const buildLineItems = async (reservation, roomType, groups, packageRows = []) => {
   const items = [];
 
-  if (roomType && reservation.daysOfStay) {
-    const nights = reservation.daysOfStay;
-    const price  = roomType.price ?? 0;
+  for (const { rate, nights, total } of groups) {
     items.push({
-      description: `${roomType.name} × ${nights} night${nights !== 1 ? 's' : ''}`,
+      description: `${roomType?.name ?? 'Room'} × ${nights} night${nights !== 1 ? 's' : ''}`,
       quantity:    nights,
-      unitPrice:   price,
-      total:       +(price * nights).toFixed(2),
+      unitPrice:   rate,
+      total,
     });
   }
+
+  for (const { description, quantity, unitPrice, total } of packageRows) items.push({ description, quantity, unitPrice, total });
 
   const reservationFolios = await db.select().from(folios).where(eq(folios.reservationId, reservation.id));
   for (const f of reservationFolios) {
@@ -125,11 +129,16 @@ export const ensureInvoice = async (reservationId) => {
   const [roomType] = await db.select().from(roomDetails).where(eq(roomDetails.id, reservation.roomTypeId));
 
   const [settings] = await db.select().from(hotelSettings).limit(1);
-  const lineItems = await buildLineItems(reservation, roomType);
+  const nightRows = await nightsFor(reservationId);
+  const groups    = rateGroups(nightRows);
+  const planId    = reservation.ratePlanId ?? (await defaultPlan()).id;
+  const packageRows = packageLines(await packagesOfPlan(planId), { nights: nightRows.length, adults: reservation.numAdults });
+  const lineItems = await buildLineItems(reservation, roomType, groups, packageRows);
   const subtotal  = +lineItems.reduce((s, i) => s + i.total, 0).toFixed(2);
   const [guest]   = reservation.customerId ? await db.select().from(guests).where(eq(guests.id, reservation.customerId)) : [];
-  const nights    = reservation.daysOfStay ?? 0;
-  const taxes     = invoiceTaxes({ subtotal, roomCharge: +((roomType?.price ?? 0) * nights).toFixed(2), nights, nationality: guest?.nationality, settings });
+  const nights    = nightRows.length;
+  const taxablePackages = +packageRows.filter((l) => l.taxable).reduce((sum, l) => sum + l.total, 0).toFixed(2);
+  const taxes     = invoiceTaxes({ subtotal, roomCharge: +groups.reduce((sum, g) => sum + g.total, 0).toFixed(2), taxablePackages, nights, nationality: guest?.nationality, settings });
   const { total } = taxes;
 
   const invoiceNumber = await nextInvoiceNumber();

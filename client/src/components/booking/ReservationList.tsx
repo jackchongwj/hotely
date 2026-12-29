@@ -531,6 +531,7 @@ const ReservationList = () => {
                 <DetailRow label="Adults" value={r.numAdults} />
                 {(r.numChildren ?? 0) > 0 && <DetailRow label="Children" value={r.numChildren} />}
                 <DetailRow label="Booking Channel" value={r.bookingChannel} />
+                {r.ratePlan && <DetailRow label="Rate Plan" value={`${r.ratePlan.name} (${r.ratePlan.code})`} />}
                 <DetailRow label="Total" value={total > 0 ? money(total) : '—'} />
                 <DetailRow label="Created" value={new Date(r.created_at).toLocaleDateString()} />
               </div>

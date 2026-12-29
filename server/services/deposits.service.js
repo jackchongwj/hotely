@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { hotelSettings, invoicePayments, invoices, reservations, roomDetails } from '../db/schema.js';
 import { addRefund, PaymentError } from './payments.service.js';
+import { roomChargeFor } from './stayRates.service.js';
 
 const db = getDb();
 
@@ -31,11 +32,11 @@ const depositRows = (ledger) => {
 
 /** How much deposit the hotel asks for on this booking, how much has come in, and how much is still due. */
 export const depositSummary = async (reservationId) => {
-  const { reservation, roomType, settings, invoice, ledger } = await load(reservationId);
+  const { settings, invoice, ledger } = await load(reservationId);
   const type = settings?.depositType === 'fixed' ? 'fixed' : 'percent';
   const percent = settings?.depositPercent ?? 0;
   const fixed = settings?.depositFixed ?? 0;
-  const roomCharge = (roomType?.price ?? 0) * (reservation.daysOfStay ?? 0);
+  const roomCharge = await roomChargeFor(reservationId);
   // A flat deposit can never ask for more than the room itself costs.
   const required = type === 'fixed' ? Math.min(cents(fixed), cents(roomCharge)) : percent > 0 ? cents(roomCharge * percent / 100) : 0;
   const paid = cents(depositRows(ledger).reduce((sum, row) => sum + row.remaining, 0));

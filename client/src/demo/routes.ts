@@ -1,7 +1,8 @@
 // Mock implementation of the Hotely HTTP API for the demo build. Request and
 // response shapes mirror server/controllers so the real client code runs unchanged.
+import { quoteStay, packageLines, maskOf, daysOf, ALL_DAYS, dayKey } from './rates';
 import {
-  db, DAY, uid, iso, todayStart, person, logActivity, notify,
+  db, DAY, uid, iso, todayStart, person, logActivity, notify, nightRatesOf, roomChargeOf, rateGroupsOf, earnedOn, planOf, defaultPlanOf, forgetNights,
   hydrateRoom, hydrateReservation, hydrateTask, hydrateTicket,
   type Rec,
 } from './store';
@@ -65,8 +66,7 @@ const guestName = (g: Rec | null) => (g ? `${g.firstName} ${g.lastName}` : 'Gues
 const nextCode = (prefix: string, list: Rec[], key: string) =>
   `${prefix}${String(Math.max(0, ...list.map((x) => parseInt(String(x[key]).slice(prefix.length), 10) || 0)) + 1).padStart(4, '0')}`;
 const nights = (arrival: string, departure: string) => Math.max(1, Math.round((Date.parse(departure) - Date.parse(arrival)) / DAY));
-const priceOf = (r: Rec) => db.roomDetails.find((t) => t._id === r.roomType)?.price ?? 0;
-const revenueOf = (r: Rec) => r.daysOfStay * priceOf(r);
+const revenueOf = roomChargeOf;
 const live = (r: Rec) => !r.cancelled && !r.noShow;
 const sameDay = (iso1: string, dayMs: number) => Math.floor(Date.parse(iso1) / DAY) * DAY === dayMs;
 
@@ -116,17 +116,12 @@ get('/api/dashboard/getOccupancy', () => {
 get('/api/dashboard/getCurrentGuests', () => ({ count: db.reservations.filter((r) => r.checkedIn && !r.checkedOut && live(r)).length }));
 get('/api/dashboard/getArrivals', () => ({ count: db.reservations.filter((r) => !r.checkedIn && live(r) && sameDay(r.arrivalDate, todayStart())).length }));
 get('/api/dashboard/getDepartures', () => ({ count: db.reservations.filter((r) => r.checkedIn && !r.checkedOut && sameDay(r.departureDate, todayStart())).length }));
-get('/api/dashboard/getDailyRevenue', () => ({
-  revenue: db.reservations.filter((r) => live(r) && sameDay(r.arrivalDate, todayStart())).reduce((s, r) => s + revenueOf(r), 0),
-}));
+get('/api/dashboard/getDailyRevenue', () => ({ revenue: earnedOn(iso(todayStart()).slice(0, 10)) }));
 
 get('/api/dashboard/getWeeklyRevenue', () => {
-  const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const today = new Date(); today.setHours(0, 0, 0, 0);
   const days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(today); d.setDate(today.getDate() - (6 - i));
-    const date = localDay(d);
-    return { date, revenue: db.reservations.filter((r) => live(r) && localDay(new Date(r.arrivalDate)) === date).reduce((s, r) => s + revenueOf(r), 0) };
+    const date = iso(todayStart() - (6 - i) * DAY).slice(0, 10);
+    return { date, revenue: earnedOn(date) };
   });
   return { days };
 });
@@ -140,7 +135,7 @@ get('/api/reservation-list/summary', () => {
   const done = db.reservations.filter((r) => r.checkedOut);
   return {
     totalRevenue: done.reduce((s, r) => s + revenueOf(r), 0),
-    todayRevenue: done.filter((r) => sameDay(r.departureDate, todayStart())).reduce((s, r) => s + revenueOf(r), 0),
+    todayRevenue: earnedOn(iso(todayStart()).slice(0, 10)),
     pending: db.reservations.filter((r) => !r.checkedIn && !r.cancelled).reduce((s, r) => s + revenueOf(r), 0),
   };
 });
@@ -148,6 +143,14 @@ get('/api/reservation-list/arrivals-today', () => {
   const due = db.reservations.filter((r) => !r.checkedIn && !r.cancelled && sameDay(r.arrivalDate, todayStart()));
   return { reservations: due.slice(0, 5).map(hydrateReservation), count: due.length };
 });
+
+/** What the plan charges for a stay of a room type, with anything that stops it being sold. */
+const ratesFor = (plan: Rec, typeId: string) => db.rates.filter((r: Rec) => r.ratePlanId === plan._id && r.roomTypeId === typeId);
+function priceOf(plan: Rec, typeId: string, arrival: string, departure: string, adults: number) {
+  const type = db.roomDetails.find((t) => t._id === typeId);
+  return quoteStay(ratesFor(plan, typeId), plan.isDefault ? type?.price ?? 0 : null, arrival, departure, adults);
+}
+const packagesOf = (plan: Rec) => db.packages.filter((p: Rec) => db.ratePlanPackages.some((l: Rec) => l.ratePlanId === plan._id && l.packageId === p._id));
 
 get('/api/reservation-list', ({ query }) => {
   const search = query.get('search')?.trim() ?? '';
@@ -164,7 +167,13 @@ post('/api/reservation-list', ({ body }) => {
   const guest = db.guests.find((g) => g._id === body.customerId || g.customerId === body.customerId);
   if (!guest) throw new HttpError(404, 'Guest not found with this customerId');
   if (!db.roomDetails.some((t) => t._id === body.roomType)) throw new HttpError(404, 'Room type not found');
+  const plan = db.ratePlans.find((p: Rec) => p._id === (body.ratePlanId ?? defaultPlanOf()._id));
+  if (!plan) throw new HttpError(404, 'Rate plan not found');
+  if (!plan.active) throw new HttpError(409, `The rate plan ${plan.code} is switched off.`);
+  const stay = priceOf(plan, body.roomType, body.arrivalDate, body.departureDate, body.numAdults);
+  if (stay.violations.length && !body.overrideRestrictions) throw new HttpError(409, stay.violations.map((v) => v.message).join(' '));
   const res = {
+    ratePlanId: plan._id,
     _id: uid(), reservationId: nextCode('R', db.reservations, 'reservationId'), customerId: guest._id,
     numAdults: body.numAdults, numChildren: body.numChildren ?? 0,
     arrivalDate: iso(Date.parse(body.arrivalDate)), departureDate: iso(Date.parse(body.departureDate)),
@@ -174,6 +183,7 @@ post('/api/reservation-list', ({ body }) => {
     createdAt: new Date().toISOString(), modifiedAt: new Date().toISOString(),
   };
   db.reservations.push(res);
+  nightRatesOf(res);
   logActivity('reservation_created', `Reservation ${res.reservationId} created for ${guestName(guest)}`, 'reservation', res._id);
   notify('new_reservation', 'New Reservation', `${guestName(guest)} (${res.reservationId})`, '/booking/reservations');
   return { message: 'Reservation created successfully', reservation: hydrateReservation(res) };
@@ -182,10 +192,29 @@ post('/api/reservation-list', ({ body }) => {
 patch('/api/reservation-list/:id', ({ params, body }) => {
   const r = find(db.reservations, params.id, 'Reservation');
   if (statusOf(r) !== 'Confirmed') throw new HttpError(400, 'Only confirmed reservations can be edited');
+  const planChanged = !!body.ratePlanId && body.ratePlanId !== planOf(r)._id;
+  const typeChanged = !!body.roomType && body.roomType !== r.roomType;
+  const before = { type: r.roomType, plan: planOf(r), arrival: String(r.arrivalDate).slice(0, 10), departure: String(r.departureDate).slice(0, 10), adults: r.numAdults };
+  const kept = new Set(Object.keys(nightRatesOf(r)));
+  const next = {
+    type: body.roomType ?? r.roomType, plan: body.ratePlanId ? db.ratePlans.find((p: Rec) => p._id === body.ratePlanId) : before.plan,
+    arrival: (body.arrivalDate ?? before.arrival).slice(0, 10), departure: (body.departureDate ?? before.departure).slice(0, 10), adults: body.numAdults ?? before.adults,
+  };
+  if (!next.plan) throw new HttpError(404, 'Rate plan not found');
+  if (planChanged && !next.plan.active) throw new HttpError(409, `The rate plan ${next.plan.code} is switched off.`);
+  if (planChanged || typeChanged || next.arrival !== before.arrival || next.departure !== before.departure) {
+    const repriceAll = planChanged || typeChanged;
+    const stay = priceOf(next.plan, next.type, next.arrival, next.departure, next.adults);
+    const blocking = stay.violations.filter((v) => repriceAll || !(((v.code === 'closed' || v.code === 'no_rate') && kept.has(v.date)) || (v.code === 'closed_to_arrival' && next.arrival === before.arrival) || (v.code === 'closed_to_departure' && next.departure === before.departure)));
+    if (blocking.length && !body.overrideRestrictions) throw new HttpError(409, blocking.map((v) => v.message).join(' '));
+    if (repriceAll) forgetNights(r);
+  }
+  r.ratePlanId = next.plan._id;
   for (const k of ['numAdults', 'numChildren', 'roomType', 'bookingChannel', 'customerId'] as const) if (body[k] !== undefined) r[k] = body[k];
   if (body.arrivalDate) r.arrivalDate = iso(Date.parse(body.arrivalDate));
   if (body.departureDate) r.departureDate = iso(Date.parse(body.departureDate));
   r.daysOfStay = nights(r.arrivalDate, r.departureDate);
+  nightRatesOf(r);
   r.modifiedAt = new Date().toISOString();
   return { message: 'Reservation updated successfully', reservation: hydrateReservation(r) };
 });
@@ -208,8 +237,14 @@ put('/api/reservation-list/:id/extend', ({ params, body }) => {
   if (r.cancelled || r.checkedOut) throw new HttpError(400, 'Cannot extend a cancelled or checked-out reservation');
   const days = nights(r.arrivalDate, body.departureDate);
   if (Date.parse(body.departureDate) <= Date.parse(r.arrivalDate)) throw new HttpError(400, 'Departure must be after arrival');
+  // Only the nights being added are checked; the stay already sold keeps what it was sold under.
+  const oldDeparture = String(r.departureDate).slice(0, 10);
+  const added = priceOf(planOf(r), r.roomType, String(r.arrivalDate), body.departureDate, r.numAdults).violations
+    .filter((v) => !(v.code === 'closed_to_arrival' || v.code === 'min_los' || ((v.code === 'closed' || v.code === 'no_rate') && v.date < oldDeparture)));
+  if (added.length && !body.overrideRestrictions) throw new HttpError(409, added.map((v) => v.message).join(' '));
   r.departureDate = iso(Date.parse(body.departureDate));
   r.daysOfStay = days;
+  nightRatesOf(r);
   notify('extended', 'Stay Extended', `${r.reservationId} extended to ${String(r.departureDate).slice(0, 10)}`, '/booking/reservations');
   return { message: 'Reservation extended successfully', reservation: hydrateReservation(r) };
 });
@@ -519,15 +554,18 @@ function invoiceFor(reservationId: string): Rec {
     db.invoices.push(inv);
   }
   if (inv.status !== 'void') {
+    const packageRows = packageLines(packagesOf(planOf(res)), res.daysOfStay, res.numAdults);
     const lineItems = [
-      { description: `${type?.name ?? 'Room'} × ${res.daysOfStay} night${res.daysOfStay !== 1 ? 's' : ''}`, quantity: res.daysOfStay, unitPrice: type?.price ?? 0, total: res.daysOfStay * (type?.price ?? 0) },
+      ...rateGroupsOf(res).map((g) => ({ description: `${type?.name ?? 'Room'} × ${g.nights} night${g.nights !== 1 ? 's' : ''}`, quantity: g.nights, unitPrice: g.rate, total: g.total })),
+      ...packageRows.map(({ description, quantity, unitPrice, total }) => ({ description, quantity, unitPrice, total })),
       ...db.folio.filter((c) => c.reservationId === res._id).map((c) => ({ description: `${c.category}: ${c.description}`, quantity: 1, unitPrice: c.amount, total: c.amount })),
     ];
     const subtotal = lineItems.reduce((s, l) => s + l.total, 0);
     const taxAmount = +(subtotal * (db.settings.taxRate / 100)).toFixed(2);
-    const roomCharge = res.daysOfStay * (type?.price ?? 0);
+    const roomCharge = roomChargeOf(res);
     const sstRate = db.settings.sstRate ?? 0;
-    const sstAmount = +(roomCharge * sstRate / 100).toFixed(2);
+    const taxablePackages = packageRows.filter((l) => l.taxable).reduce((s, l) => s + l.total, 0);
+    const sstAmount = +((roomCharge + taxablePackages) * sstRate / 100).toFixed(2);
     const stayer = db.guests.find((g) => g._id === res.customerId);
     const local = ['malaysia', 'malaysian'].includes(String(stayer?.nationality ?? '').trim().toLowerCase());
     const tourismTaxRate = local ? 0 : db.settings.tourismTaxPerNight ?? 0;
@@ -890,7 +928,7 @@ get('/api/reservation-list/:id/deposit', ({ params }) => {
   const type = db.settings.depositType === 'fixed' ? 'fixed' : 'percent';
   const percent = db.settings.depositPercent ?? 0;
   const fixed = db.settings.depositFixed ?? 0;
-  const roomCharge = priceOf(res) * res.daysOfStay;
+  const roomCharge = roomChargeOf(res);
   const required = type === 'fixed' ? Math.min(+fixed.toFixed(2), +roomCharge.toFixed(2)) : +(roomCharge * percent / 100).toFixed(2);
   const inv = db.invoices.find((i) => i.reservation === res._id);
   const paid = +(inv?.payments.filter((p: Rec) => p.isDeposit && p.kind === 'payment').reduce((sum: number, p: Rec) => sum + p.amount - refundedOf(inv, p._id), 0) ?? 0).toFixed(2);
@@ -994,8 +1032,7 @@ get('/api/analytics/revenue-trend', ({ query }) => {
   return {
     trend: Array.from({ length: days }, (_, i) => {
       const day = todayStart() - (days - 1 - i) * DAY;
-      const rows = db.reservations.filter((r) => live(r) && sameDay(r.arrivalDate, day));
-      return { date: ymd(day), revenue: rows.reduce((s, r) => s + revenueOf(r), 0), bookings: rows.length };
+      return { date: ymd(day), revenue: earnedOn(ymd(day)), bookings: db.reservations.filter((r) => live(r) && sameDay(r.arrivalDate, day)).length };
     }),
   };
 });
@@ -1005,15 +1042,20 @@ get('/api/analytics/kpis', ({ query }) => {
   const days = period === 'all' ? null : periodDays(query);
   const rows = db.reservations.filter((r) => live(r) && (days === null || Date.parse(r.arrivalDate) >= todayStart() - days * DAY));
   const rooms = db.rooms.filter((r) => !r.isDeleted);
-  const totalRevenue = rows.reduce((s, r) => s + revenueOf(r), 0);
-  const totalNights = rows.reduce((s, r) => s + r.daysOfStay, 0);
+  const stayNights = rows.reduce((s, r) => s + r.daysOfStay, 0);
+  const earnedDays = days === null ? null : Array.from({ length: days }, (_, i) => ymd(todayStart() - (days - 1 - i) * DAY));
+  const earnedStays = db.reservations.filter((r) => live(r) && r.checkedIn);
+  const inWindow = (key: string) => key <= ymd(todayStart()) && (earnedDays === null || earnedDays.includes(key));
+  const earned = earnedStays.flatMap((r) => Object.entries(nightRatesOf(r)).filter(([key]) => inWindow(key)).map(([, rate]) => rate));
+  const totalRevenue = +earned.reduce((s, x) => s + x, 0).toFixed(2);
+  const totalNights = earned.length;
   const occupied = rooms.filter((r) => r.roomStatus === 'Occupied').length;
   const available = rooms.length * (days ?? 365);
   return {
     totalRevenue, totalBookings: rows.length, totalNights,
     revPAR: available ? +(totalRevenue / available).toFixed(2) : 0,
     adr: totalNights ? +(totalRevenue / totalNights).toFixed(2) : 0,
-    avgStay: rows.length ? +(totalNights / rows.length).toFixed(1) : 0,
+    avgStay: rows.length ? +(stayNights / rows.length).toFixed(1) : 0,
     occupancyRate: rooms.length ? Math.round((occupied / rooms.length) * 100) : 0,
     occupiedRooms: occupied, totalRooms: rooms.length, currencySymbol: db.settings.currencySymbol,
   };
@@ -1042,7 +1084,9 @@ get('/api/analytics/monthly', () => {
       const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (11 - i), 1));
       const month = d.toISOString().slice(0, 7);
       const rows = db.reservations.filter((r) => live(r) && String(r.arrivalDate).startsWith(month));
-      return { month, revenue: rows.reduce((s, r) => s + revenueOf(r), 0), bookings: rows.length, nights: rows.reduce((s, r) => s + r.daysOfStay, 0) };
+      const earned = db.reservations.filter((r) => live(r) && r.checkedIn)
+        .flatMap((r) => Object.entries(nightRatesOf(r)).filter(([key]) => key.startsWith(month) && key <= ymd(todayStart())).map(([, rate]) => rate));
+      return { month, revenue: +earned.reduce((s, x) => s + x, 0).toFixed(2), bookings: rows.length, nights: earned.length };
     }),
   };
 });
@@ -1086,4 +1130,140 @@ put('/api/maintenance/:id', ({ params, body }) => {
 del('/api/maintenance/:id', ({ params }) => {
   db.tickets.splice(db.tickets.indexOf(find(db.tickets, params.id, 'Ticket')), 1);
   return { message: 'Ticket deleted' };
+});
+
+// ─── Rates and packages ──────────────────────────────────────────────────────
+
+const CODE = /^[A-Z0-9][A-Z0-9-]{1,19}$/;
+const KINDS = ['public', 'corporate', 'package', 'member'];
+const POSTINGS = ['per_night', 'per_person', 'per_stay'];
+const planOut = (p: Rec) => ({ ...p, packageIds: db.ratePlanPackages.filter((l: Rec) => l.ratePlanId === p._id).map((l: Rec) => l.packageId) });
+const rateOut = (r: Rec) => ({ ...r, daysOfWeek: daysOf(r.dowMask) });
+const realDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && dayKey(Date.parse(`${v}T00:00:00Z`)) === v;
+
+get('/api/rate-plans', () => ({ plans: db.ratePlans.map(planOut) }));
+post('/api/rate-plans', ({ body }) => {
+  const code = String(body.code ?? '').trim().toUpperCase();
+  const name = String(body.name ?? '').trim();
+  if (!CODE.test(code)) throw new HttpError(400, 'The code is 2 to 20 letters, numbers or dashes, such as CORP-2026.');
+  if (!name || name.length > 60) throw new HttpError(400, 'Enter a name of up to 60 characters.');
+  if (!KINDS.includes(body.kind)) throw new HttpError(400, `The kind must be one of: ${KINDS.join(', ')}.`);
+  if (db.ratePlans.some((p: Rec) => p.code === code)) throw new HttpError(409, `A rate plan with the code ${code} already exists.`);
+  const plan = { _id: uid(), code, name, description: String(body.description ?? '').trim(), kind: body.kind, active: true, isDefault: false };
+  db.ratePlans.push(plan);
+  return { plan: planOut(plan) };
+});
+put('/api/rate-plans/:id', ({ params, body }) => {
+  const plan = find(db.ratePlans, params.id, 'Rate plan');
+  const code = String(body.code ?? plan.code).trim().toUpperCase();
+  if (plan.isDefault && (code !== plan.code || body.active === false)) throw new HttpError(400, 'The default plan keeps its code and cannot be switched off.');
+  if (!CODE.test(code)) throw new HttpError(400, 'The code is 2 to 20 letters, numbers or dashes, such as CORP-2026.');
+  if (db.ratePlans.some((p: Rec) => p.code === code && p._id !== plan._id)) throw new HttpError(409, `A rate plan with the code ${code} already exists.`);
+  if (body.name !== undefined && !String(body.name).trim()) throw new HttpError(400, 'Enter a name of up to 60 characters.');
+  Object.assign(plan, { code, name: String(body.name ?? plan.name).trim(), description: body.description ?? plan.description, active: body.active ?? plan.active, kind: plan.isDefault ? plan.kind : body.kind ?? plan.kind });
+  return { plan: planOut(plan) };
+});
+del('/api/rate-plans/:id', ({ params }) => {
+  const plan = find(db.ratePlans, params.id, 'Rate plan');
+  if (plan.isDefault) throw new HttpError(400, 'The default plan cannot be deleted.');
+  if (db.reservations.some((r) => r.ratePlanId === plan._id)) throw new HttpError(409, `${plan.code} is in use by existing bookings, so it cannot be deleted. Switch it off instead and it stops being offered.`);
+  db.ratePlans.splice(db.ratePlans.indexOf(plan), 1);
+  db.rates = db.rates.filter((r: Rec) => r.ratePlanId !== plan._id);
+  db.ratePlanPackages = db.ratePlanPackages.filter((l: Rec) => l.ratePlanId !== plan._id);
+  return { message: 'Rate plan deleted' };
+});
+put('/api/rate-plans/:id/packages', ({ params, body }) => {
+  const plan = find(db.ratePlans, params.id, 'Rate plan');
+  const ids: string[] = Array.isArray(body.packageIds) ? [...new Set<string>(body.packageIds)] : [];
+  if (!Array.isArray(body.packageIds)) throw new HttpError(400, 'Send the packages as a list of ids.');
+  if (ids.some((id) => !db.packages.some((p: Rec) => p._id === id))) throw new HttpError(400, 'One of those packages does not exist.');
+  db.ratePlanPackages = [...db.ratePlanPackages.filter((l: Rec) => l.ratePlanId !== plan._id), ...ids.map((packageId) => ({ ratePlanId: plan._id, packageId }))];
+  return { packageIds: ids };
+});
+
+get('/api/rate-plans/:id/rates', ({ params }) => {
+  const plan = find(db.ratePlans, params.id, 'Rate plan');
+  return { rates: db.rates.filter((r: Rec) => r.ratePlanId === plan._id).sort((a: Rec, b: Rec) => a.validFrom.localeCompare(b.validFrom)).map(rateOut) };
+});
+const cleanRate = (body: Rec, base: Rec = {}) => {
+  const roomTypeId = body.roomTypeId ?? base.roomTypeId;
+  if (!db.roomDetails.some((t) => t._id === roomTypeId)) throw new HttpError(400, 'That room type does not exist.');
+  const validFrom = body.validFrom ?? base.validFrom, validTo = body.validTo ?? base.validTo;
+  if (!realDate(validFrom) || !realDate(validTo)) throw new HttpError(400, 'Enter real dates as YYYY-MM-DD.');
+  if (validTo < validFrom) throw new HttpError(400, 'The end date must not be before the start date.');
+  const price = Number(body.price ?? base.price);
+  if (!Number.isFinite(price) || price < 0) throw new HttpError(400, 'Enter the nightly price as a number, zero or more.');
+  const extra = body.extraAdult === undefined ? base.extraAdult : body.extraAdult;
+  const extraAdult = extra == null || extra === '' ? null : Number(extra);
+  if (extraAdult !== null && (!Number.isFinite(extraAdult) || extraAdult < 0)) throw new HttpError(400, 'Enter the extra adult price as a number, zero or more.');
+  const days = body.daysOfWeek;
+  if (days !== undefined && (!Array.isArray(days) || days.length === 0 || !days.every((d: number) => Number.isInteger(d) && d >= 0 && d <= 6))) throw new HttpError(400, 'Choose at least one day of the week (0 is Sunday, 6 is Saturday).');
+  const los = (v: unknown, label: string) => { if (v == null || v === '') return null; const n = Number(v); if (!Number.isInteger(n) || n < 1) throw new HttpError(400, `${label} stay must be a whole number of nights, 1 or more.`); return n; };
+  const minLos = los(body.minLos === undefined ? base.minLos : body.minLos, 'Minimum'), maxLos = los(body.maxLos === undefined ? base.maxLos : body.maxLos, 'Maximum');
+  if (minLos && maxLos && maxLos < minLos) throw new HttpError(400, 'The maximum stay cannot be shorter than the minimum stay.');
+  return {
+    roomTypeId, validFrom, validTo, dowMask: days ? maskOf(days) : base.dowMask ?? ALL_DAYS, price, extraAdult, minLos, maxLos,
+    closed: body.closed ?? base.closed ?? false, closedToArrival: body.closedToArrival ?? base.closedToArrival ?? false, closedToDeparture: body.closedToDeparture ?? base.closedToDeparture ?? false,
+  };
+};
+post('/api/rate-plans/:id/rates', ({ params, body }) => {
+  const plan = find(db.ratePlans, params.id, 'Rate plan');
+  const rate = { _id: uid(), ratePlanId: plan._id, ...cleanRate(body) };
+  db.rates.push(rate);
+  return { rate: rateOut(rate) };
+});
+put('/api/rates/:id', ({ params, body }) => {
+  const rate = find(db.rates, params.id, 'Rate');
+  Object.assign(rate, cleanRate(body, rate));
+  return { rate: rateOut(rate) };
+});
+del('/api/rates/:id', ({ params }) => {
+  db.rates.splice(db.rates.indexOf(find(db.rates, params.id, 'Rate')), 1);
+  return { message: 'Rate deleted' };
+});
+
+get('/api/rates/quote', ({ query }) => {
+  const arrival = query.get('arrival') ?? '', departure = query.get('departure') ?? '';
+  const adults = Number(query.get('adults') ?? 1);
+  if (!realDate(arrival) || !realDate(departure)) throw new HttpError(400, 'Enter real arrival and departure dates as YYYY-MM-DD.');
+  if (!Number.isInteger(adults) || adults < 1) throw new HttpError(400, 'A stay needs at least one adult.');
+  if (departure <= arrival) throw new HttpError(400, 'Departure must be after arrival.');
+  const type = find(db.roomDetails, query.get('roomType') ?? '', 'Room type');
+  const planId = query.get('ratePlan');
+  const plan: Rec = planId ? find(db.ratePlans, planId, 'Rate plan') : defaultPlanOf();
+  if (!plan.active) throw new HttpError(409, 'This rate plan is not active.');
+  const result = priceOf(plan, type._id, arrival, departure, adults);
+  const lines = packageLines(packagesOf(plan), result.nights.length, adults);
+  return { plan: { _id: plan._id, code: plan.code, name: plan.name }, roomType: { _id: type._id, name: type.name }, ...result, packages: lines, grandTotal: +(result.total + lines.reduce((s, l) => s + l.total, 0)).toFixed(2) };
+});
+
+get('/api/packages', () => ({ packages: db.packages }));
+const cleanPackage = (body: Rec, base: Rec = {}) => {
+  const code = String(body.code ?? base.code ?? '').trim().toUpperCase(), name = String(body.name ?? base.name ?? '').trim(), price = Number(body.price ?? base.price);
+  const posting = body.posting ?? base.posting ?? 'per_night';
+  if (!CODE.test(code)) throw new HttpError(400, 'The code is 2 to 20 letters, numbers or dashes, such as BKF.');
+  if (!name || name.length > 60) throw new HttpError(400, 'Enter a name of up to 60 characters.');
+  if (!Number.isFinite(price) || price < 0) throw new HttpError(400, 'Enter the price as a number, zero or more.');
+  if (!POSTINGS.includes(posting)) throw new HttpError(400, `Post it ${POSTINGS.join(', ')}.`);
+  return { code, name, price, posting, taxable: body.taxable ?? base.taxable ?? true };
+};
+post('/api/packages', ({ body }) => {
+  const values = cleanPackage(body);
+  if (db.packages.some((p: Rec) => p.code === values.code)) throw new HttpError(409, `A package with the code ${values.code} already exists.`);
+  const pkg = { _id: uid(), ...values };
+  db.packages.push(pkg);
+  return { package: pkg };
+});
+put('/api/packages/:id', ({ params, body }) => {
+  const pkg = find(db.packages, params.id, 'Package');
+  const values = cleanPackage(body, pkg);
+  if (db.packages.some((p: Rec) => p.code === values.code && p._id !== pkg._id)) throw new HttpError(409, `A package with the code ${values.code} already exists.`);
+  Object.assign(pkg, values);
+  return { package: pkg };
+});
+del('/api/packages/:id', ({ params }) => {
+  const pkg = find(db.packages, params.id, 'Package');
+  db.packages.splice(db.packages.indexOf(pkg), 1);
+  db.ratePlanPackages = db.ratePlanPackages.filter((l: Rec) => l.packageId !== pkg._id);
+  return { message: 'Package deleted' };
 });

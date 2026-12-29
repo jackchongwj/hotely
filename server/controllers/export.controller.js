@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { reservations, guests, roomDetails, housekeeping, rooms, users } from '../db/schema.js';
+import { stayRoomCharge } from '../utils/stayNights.js';
 
 const db = getDb();
 
@@ -26,7 +27,7 @@ export const exportReservations = async (req, res) => {
       guestLastName: guests.lastName,
       guestCustomerId: guests.customerId,
       roomTypeName: roomDetails.name,
-      roomTypePrice: roomDetails.price,
+      roomCharge: stayRoomCharge,
     }).from(reservations)
       .leftJoin(guests, eq(reservations.customerId, guests.id))
       .leftJoin(roomDetails, eq(reservations.roomTypeId, roomDetails.id));
@@ -44,7 +45,7 @@ export const exportReservations = async (req, res) => {
         r.daysOfStay ?? '',
         r.bookingChannel ?? '',
         status,
-        (r.roomTypePrice ?? 0) * (r.daysOfStay ?? 0),
+        r.roomCharge,
         r.earlyCheckIn ? 'Yes' : 'No',
         r.lateCheckOut ? 'Yes' : 'No',
         r.createdAt?.toISOString().slice(0,10) ?? '',

@@ -73,6 +73,8 @@ export interface Reservation {
   arrivalDate: string;
   departureDate: string;
   daysOfStay: number;
+  /** What the room costs for the whole stay, from the nights as they were priced when booked. */
+  roomCharge: number;
   roomType: RoomDetail | string;
   bookingChannel: string;
   checkedIn: boolean;
@@ -82,6 +84,8 @@ export interface Reservation {
   earlyCheckIn?: boolean;
   lateCheckOut?:  boolean;
   noShow?:        boolean;
+  /** The rate plan the stay was sold under. Missing on a stay booked before rate plans existed. */
+  ratePlan?: { _id: string; code: string; name: string } | null;
   created_at: string;
 }
 
@@ -128,10 +132,9 @@ export function reservationStatus(r: Reservation): string {
   return 'Confirmed';
 }
 
-/** Compute total price client-side since it's not stored in the schema */
+/** The room charge for the stay. The server adds up each night at the price it was booked at, so a later price change does not alter it. */
 export function reservationTotal(r: Reservation): number {
-  const price = typeof r.roomType === 'object' ? (r.roomType as RoomDetail).price : 0;
-  return r.daysOfStay * price;
+  return r.roomCharge;
 }
 
 // Staff changes to money, deletions and reservations wait for an administrator (HTTP 202).
@@ -283,6 +286,10 @@ export const reservationApi = {
     daysOfStay: number;
     roomType: string;
     bookingChannel: string;
+    /** Sell under this plan; the default plan when left out. */
+    ratePlanId?: string;
+    /** Administrators only: sell even when the plan's restrictions say no. */
+    overrideRestrictions?: boolean;
   }) =>
     request<{ message: string; reservation: Reservation }>('/api/reservation-list', {
       method: 'POST',
@@ -578,6 +585,93 @@ export const roomDetailApi = {
 
   delete: (id: string) =>
     request<{ message: string }>(`/api/room-detail/${id}`, { method: 'DELETE' }),
+};
+
+// ─── Rates ─────────────────────────────────────────────────────────────────────
+
+export type RatePlanKind = 'public' | 'corporate' | 'package' | 'member';
+export type PackagePosting = 'per_night' | 'per_person' | 'per_stay';
+
+export interface RatePlan {
+  _id: string;
+  code: string;
+  name: string;
+  description: string;
+  kind: RatePlanKind;
+  active: boolean;
+  isDefault: boolean;
+  packageIds: string[];
+}
+
+export interface Rate {
+  _id: string;
+  ratePlanId: string;
+  roomTypeId: string;
+  validFrom: string;
+  validTo: string;
+  /** 0 is Sunday, 6 is Saturday. */
+  daysOfWeek: number[];
+  price: number;
+  extraAdult: number | null;
+  minLos: number | null;
+  maxLos: number | null;
+  closed: boolean;
+  closedToArrival: boolean;
+  closedToDeparture: boolean;
+}
+
+export type RateInput = Partial<Omit<Rate, '_id' | 'ratePlanId'>> & { roomTypeId: string; validFrom: string; validTo: string; price: number };
+
+export interface RoomPackage {
+  _id: string;
+  code: string;
+  name: string;
+  price: number;
+  posting: PackagePosting;
+  taxable: boolean;
+}
+
+export interface RateViolation { code: string; date: string; message: string }
+
+export interface StayQuote {
+  plan: { _id: string; code: string; name: string };
+  roomType: { _id: string; name: string };
+  nights: { stayDate: string; rate: number; base: number; extra: number; source: 'rate' | 'rack' | 'none' }[];
+  total: number;
+  violations: RateViolation[];
+  packages: { packageId: string; description: string; quantity: number; unitPrice: number; total: number; taxable: boolean }[];
+  grandTotal: number;
+}
+
+export const rateApi = {
+  plans: () => request<{ plans: RatePlan[] }>('/api/rate-plans'),
+  createPlan: (data: { code: string; name: string; kind: RatePlanKind; description?: string }) =>
+    request<{ plan: RatePlan }>('/api/rate-plans', { method: 'POST', body: JSON.stringify(data) }),
+  updatePlan: (id: string, data: Partial<Pick<RatePlan, 'code' | 'name' | 'kind' | 'description' | 'active'>>) =>
+    request<{ plan: RatePlan }>(`/api/rate-plans/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deletePlan: (id: string) => request<{ message: string }>(`/api/rate-plans/${id}`, { method: 'DELETE' }),
+  setPlanPackages: (id: string, packageIds: string[]) =>
+    request<{ packageIds: string[] }>(`/api/rate-plans/${id}/packages`, { method: 'PUT', body: JSON.stringify({ packageIds }) }),
+
+  rates: (planId: string) => request<{ rates: Rate[] }>(`/api/rate-plans/${planId}/rates`),
+  createRate: (planId: string, data: RateInput) =>
+    request<{ rate: Rate }>(`/api/rate-plans/${planId}/rates`, { method: 'POST', body: JSON.stringify(data) }),
+  updateRate: (id: string, data: Partial<RateInput>) =>
+    request<{ rate: Rate }>(`/api/rates/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteRate: (id: string) => request<{ message: string }>(`/api/rates/${id}`, { method: 'DELETE' }),
+
+  quote: (q: { roomType: string; ratePlan?: string; arrival: string; departure: string; adults: number }) => {
+    const params = new URLSearchParams({ roomType: q.roomType, arrival: q.arrival, departure: q.departure, adults: String(q.adults) });
+    if (q.ratePlan) params.set('ratePlan', q.ratePlan);
+    return request<StayQuote>(`/api/rates/quote?${params}`);
+  },
+
+  packages: () => request<{ packages: RoomPackage[] }>('/api/packages'),
+  createPackage: (data: Omit<RoomPackage, '_id'>) =>
+    request<{ package: RoomPackage }>('/api/packages', { method: 'POST', body: JSON.stringify(data) }),
+  updatePackage: (id: string, data: Partial<Omit<RoomPackage, '_id'>>) =>
+    request<{ package: RoomPackage }>(`/api/packages/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deletePackage: (id: string) => request<{ message: string }>(`/api/packages/${id}`, { method: 'DELETE' }),
 };
 
 // ─── User Management API (admin) ──────────────────────────────────────────────

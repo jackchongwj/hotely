@@ -48,6 +48,8 @@ export const createReservationSchema = z.object({
   daysOfStay:     z.coerce.number().int().min(1),
   bookingChannel: z.string().min(1, 'Booking channel is required'),
   leadTime:       z.coerce.number().int().min(0).optional().default(0),
+  ratePlanId:     z.string().min(1).optional(),
+  overrideRestrictions: z.boolean().optional(),
 });
 
 export const createInventorySchema = z.object({

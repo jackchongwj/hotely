@@ -14,6 +14,7 @@ import { setIO } from './services/socket.service.js';
 import { getDb, closeDb } from './db/client.js';
 import { refreshTokens } from './db/schema.js';
 import { reminderHours, sendDueReminders } from './services/paymentLinks.service.js';
+import { backfillNights } from './db/backfillNights.js';
 
 import authRoutes from './routes/auth.routes.js';
 import clientRoutes from './routes/client.routes.js';
@@ -64,6 +65,11 @@ const PORT = process.env.PORT || 9000;
 
 connectDB().then(() => {
   const server = app.listen(PORT, () => console.log(`Server started on port ${PORT}`));
+
+  // Bookings made before nightly rates were stored get them once; after that this finds nothing to do.
+  backfillNights(getDb())
+    .then((r) => { if (r.reservations) console.log(`Nightly rates filled in for ${r.reservations} existing bookings (${r.nights} nights)`); })
+    .catch((err) => console.error('Could not fill in nightly rates (has `npm run db:push` been run?):', err.message));
 
   const io = new Server(server, {
     pingTimeout: 60000,

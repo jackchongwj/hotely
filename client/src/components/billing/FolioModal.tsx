@@ -68,7 +68,7 @@ const FolioModal = ({ reservation, onClose }: Props) => {
     setTotal(t => +(t - amount).toFixed(2));
   };
 
-  const roomCharges = (roomType?.price ?? 0) * reservation.daysOfStay;
+  const roomCharges = reservation.roomCharge;
   const grandTotal = roomCharges + total;
 
   return (

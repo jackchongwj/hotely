@@ -1,0 +1,84 @@
+import { useCallback, useEffect, useState } from 'react';
+import { PlusIcon } from 'lucide-react';
+import { rateApi, roomApi, RatePlan, RoomDetail, RoomPackage } from '../../services/api';
+import { reportError } from '../../lib/toast';
+import { useAuth } from '../../context/AuthContext';
+import EmptyState from '../common/EmptyState';
+import PlanPanel from './PlanPanel';
+import PackagesPanel from './PackagesPanel';
+import PlanModal from './PlanModal';
+import { KIND_LABELS } from './rateFormat';
+
+type Tab = 'plans' | 'packages';
+
+/** How rooms are priced: rate plans with seasonal rates and stay restrictions, and the packages sold with them. */
+const RatesPage = () => {
+  const isAdmin = useAuth().user?.role === 'Administrator';
+  const [tab, setTab] = useState<Tab>('plans');
+  const [plans, setPlans] = useState<RatePlan[] | null>(null);
+  const [packages, setPackages] = useState<RoomPackage[]>([]);
+  const [roomTypes, setRoomTypes] = useState<RoomDetail[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [planModal, setPlanModal] = useState<{ plan: RatePlan | null } | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [p, k, t] = await Promise.all([rateApi.plans(), rateApi.packages(), roomApi.getTypes()]);
+      setPlans(p.plans); setPackages(k.packages); setRoomTypes(t.roomDetails);
+      setSelected((cur) => (cur && p.plans.some((x) => x._id === cur) ? cur : (p.plans.find((x) => x.isDefault) ?? p.plans[0])?._id ?? null));
+    } catch (err) { reportError(err); setPlans([]); }
+  }, []);
+  useEffect(() => { if (isAdmin) load(); }, [load, isAdmin]);
+
+  if (!isAdmin) return <div><EmptyState message="Only administrators can change rates and packages." /></div>;
+
+  const plan = plans?.find((p) => p._id === selected) ?? null;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-gray-800 dark:text-gray-100">Rates</h1>
+          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            What each room type costs by season and day of the week, who can book it, and what is sold with it. A booking keeps the price it was made at when a rate changes later.
+          </p>
+        </div>
+        {tab === 'plans' && (
+          <button type="button" onClick={() => setPlanModal({ plan: null })} className="inline-flex items-center gap-1 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-sm font-medium"><PlusIcon className="h-4 w-4" aria-hidden />New rate plan</button>
+        )}
+      </div>
+
+      <div className="border-b dark:border-gray-700 flex gap-6" role="tablist">
+        {([['plans', 'Rate plans'], ['packages', 'Packages']] as const).map(([id, text]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+            className={`pb-3 -mb-px text-sm font-medium border-b-2 ${tab === id ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400' : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}>
+            {text}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'packages' ? <PackagesPanel packages={packages} onChanged={load} /> : (
+        <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
+          <nav aria-label="Rate plans" className="space-y-1">
+            {plans === null && <p className="text-sm text-gray-500">Loading…</p>}
+            {plans?.map((p) => (
+              <button key={p._id} type="button" onClick={() => setSelected(p._id)} aria-current={p._id === selected}
+                className={`w-full text-left rounded-md px-3 py-2 border ${p._id === selected ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'border-transparent hover:bg-gray-100 dark:hover:bg-gray-800'}`}>
+                <span className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs text-gray-800 dark:text-gray-100">{p.code}</span>
+                  <span className="text-xs text-gray-500 dark:text-gray-400">{p.isDefault ? 'Default' : !p.active ? 'Off' : KIND_LABELS[p.kind]}</span>
+                </span>
+                <span className={`block text-sm truncate ${p.active ? 'text-gray-600 dark:text-gray-300' : 'text-gray-400'}`}>{p.name}</span>
+              </button>
+            ))}
+          </nav>
+          {plan && <PlanPanel key={plan._id} plan={plan} roomTypes={roomTypes} packages={packages} onPlanChanged={load} onEdit={() => setPlanModal({ plan })} />}
+        </div>
+      )}
+
+      {planModal && <PlanModal plan={planModal.plan} onClose={() => setPlanModal(null)} onSaved={(saved) => { setPlanModal(null); setSelected(saved._id); load(); }} />}
+    </div>
+  );
+};
+
+export default RatesPage;

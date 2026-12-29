@@ -2,6 +2,8 @@ import { and, count, eq, gt, gte, lt, sql } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { reservations, rooms, roomDetails, hotelSettings } from '../db/schema.js';
 import { inInventory } from '../utils/roomInventory.js';
+import { stayRoomCharge, hotelToday, addDaysKey } from '../utils/stayNights.js';
+import { earnedByDay } from '../services/revenue.service.js';
 
 const db = getDb();
 // Server config, not user input — safe to inline as a raw literal. Must be
@@ -17,10 +19,9 @@ const TZ = sql.raw(`'${process.env.TZ ?? 'UTC'}'`);
 const dayStart = (d) => { const x = new Date(d); x.setHours(0,0,0,0); return x; };
 const addDays  = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 
-// Behaves as an INNER JOIN: reservations with no matching room type are dropped.
-//
-// switching this to a left join would change every revenue figure below.
-const revenueExpr = sql`(${reservations.daysOfStay} * COALESCE(${roomDetails.price}, 0))`;
+// By room type and by channel, a booking is worth its whole stay at the rates it was booked at (cancelled ones left out).
+// The inner join to room types drops reservations that have none, as these breakdowns always have.
+const revenueExpr = stayRoomCharge;
 
 // ─── Occupancy trend (existing, kept) ────────────────────────────────────────
 
@@ -79,31 +80,32 @@ export const getKPIs = async (req, res) => {
     const matchConditions = [eq(reservations.cancelled, false)];
     if (days) matchConditions.push(gte(reservations.arrivalDate, addDays(new Date(), -days)));
 
-    const [[agg], [{ occupied: currentOcc }]] = await Promise.all([
+    const today = hotelToday();
+    const [earned, [stays], [{ occupied: currentOcc }]] = await Promise.all([
+      earnedByDay(days ? addDaysKey(today, -(days - 1)) : null, today),
       db.select({
-        totalRevenue: sql`COALESCE(SUM(${revenueExpr}), 0)`.mapWith(Number),
         totalBookings: count(),
-        totalNights: sql`COALESCE(SUM(${reservations.daysOfStay}), 0)`.mapWith(Number),
-      }).from(reservations)
-        .innerJoin(roomDetails, eq(reservations.roomTypeId, roomDetails.id))
-        .where(and(...matchConditions)),
+        stayNights: sql`COALESCE(SUM(${reservations.daysOfStay}), 0)`.mapWith(Number),
+      }).from(reservations).where(and(...matchConditions)),
       db.select({ occupied: count() }).from(reservations).where(and(
         eq(reservations.cancelled, false), eq(reservations.checkedIn, true), eq(reservations.checkedOut, false),
       )),
     ]);
 
-    const data = agg ?? { totalRevenue: 0, totalBookings: 0, totalNights: 0 };
+    const totalRevenue = Math.round(earned.reduce((sum, r) => sum + r.revenue, 0) * 100) / 100;
+    const totalNights = earned.reduce((sum, r) => sum + r.nights, 0);
+    const totalBookings = stays?.totalBookings ?? 0;
     const periodDays = days ?? 365;
     const availableRoomNights = totalRooms * periodDays;
-    const revPAR = availableRoomNights > 0 ? data.totalRevenue / availableRoomNights : 0;
-    const adr = data.totalNights > 0 ? data.totalRevenue / data.totalNights : 0;
-    const avgStay = data.totalBookings > 0 ? data.totalNights / data.totalBookings : 0;
+    const revPAR = availableRoomNights > 0 ? totalRevenue / availableRoomNights : 0;
+    const adr = totalNights > 0 ? totalRevenue / totalNights : 0;
+    const avgStay = totalBookings > 0 ? (stays?.stayNights ?? 0) / totalBookings : 0;
     const occupancyRate = totalRooms > 0 ? Math.round((currentOcc / totalRooms) * 100) : 0;
 
     res.json({
-      totalRevenue: data.totalRevenue,
-      totalBookings: data.totalBookings,
-      totalNights: data.totalNights,
+      totalRevenue,
+      totalBookings,
+      totalNights,
       revPAR: Math.round(revPAR * 100) / 100,
       adr: Math.round(adr * 100) / 100,
       avgStay: Math.round(avgStay * 10) / 10,
@@ -122,26 +124,23 @@ export const getKPIs = async (req, res) => {
 export const getRevenueTrend = async (req, res) => {
   try {
     const days = req.query.period === '90d' ? 90 : 30;
-    const from = dayStart(addDays(new Date(), -(days - 1)));
+    const today = hotelToday();
+    const fromKey = addDaysKey(today, -(days - 1));
 
     const dateKey = sql`to_char(${reservations.arrivalDate} AT TIME ZONE ${TZ}, 'YYYY-MM-DD')`;
-    const rows = await db.select({
-      date: dateKey.as('date'),
-      revenue: sql`SUM(${revenueExpr})`.mapWith(Number),
-      bookings: count(),
-    }).from(reservations)
-      .innerJoin(roomDetails, eq(reservations.roomTypeId, roomDetails.id))
-      .where(and(eq(reservations.cancelled, false), gte(reservations.arrivalDate, from)))
-      .groupBy(dateKey)
-      .orderBy(dateKey);
+    const [earned, arrivals] = await Promise.all([
+      earnedByDay(fromKey, today),
+      db.select({ date: dateKey.as('date'), bookings: count() }).from(reservations)
+        .where(and(eq(reservations.cancelled, false), gte(reservations.arrivalDate, new Date(`${fromKey}T00:00:00Z`))))
+        .groupBy(dateKey),
+    ]);
 
-    // Fill in missing days with 0
-    const map = Object.fromEntries(rows.map(r => [r.date, r]));
-    const trend = [];
-    for (let i = 0; i < days; i++) {
-      const date = dayStart(addDays(from, i)).toISOString().slice(0, 10);
-      trend.push(map[date] ?? { date, revenue: 0, bookings: 0 });
-    }
+    const revenueOf = Object.fromEntries(earned.map((r) => [r.date, r.revenue]));
+    const bookingsOf = Object.fromEntries(arrivals.map((r) => [r.date, r.bookings]));
+    const trend = Array.from({ length: days }, (_, i) => {
+      const date = addDaysKey(fromKey, i);
+      return { date, revenue: revenueOf[date] ?? 0, bookings: bookingsOf[date] ?? 0 };
+    });
     res.json({ trend });
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -171,32 +170,31 @@ export const getBookingChannels = async (req, res) => {
 
 export const getMonthlySummary = async (req, res) => {
   try {
-    const from = new Date();
-    from.setMonth(from.getMonth() - 11);
-    from.setDate(1);
-    from.setHours(0, 0, 0, 0);
+    // The last 12 months at the hotel, this month last.
+    const [year, month] = hotelToday().split('-').map(Number);
+    const months = Array.from({ length: 12 }, (_, i) => {
+      const index = year * 12 + (month - 1) - 11 + i;
+      return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
+    });
+    const from = new Date(`${months[0]}-01T00:00:00Z`);
 
     const monthKey = sql`to_char(${reservations.arrivalDate} AT TIME ZONE ${TZ}, 'YYYY-MM')`;
-    const rows = await db.select({
-      month: monthKey.as('month'),
-      revenue: sql`SUM(${revenueExpr})`.mapWith(Number),
-      bookings: count(),
-      nights: sql`COALESCE(SUM(${reservations.daysOfStay}), 0)`.mapWith(Number),
-    }).from(reservations)
-      .innerJoin(roomDetails, eq(reservations.roomTypeId, roomDetails.id))
-      .where(and(eq(reservations.cancelled, false), gte(reservations.arrivalDate, from)))
-      .groupBy(monthKey)
-      .orderBy(monthKey);
+    const [earned, arrivals] = await Promise.all([
+      earnedByDay(`${months[0]}-01`, hotelToday()),
+      db.select({ month: monthKey.as('month'), bookings: count() }).from(reservations)
+        .where(and(eq(reservations.cancelled, false), gte(reservations.arrivalDate, from)))
+        .groupBy(monthKey),
+    ]);
 
-    // Ensure all 12 months are present
-    const map = Object.fromEntries(rows.map(r => [r.month, r]));
-    const summary = [];
-    for (let i = 0; i < 12; i++) {
-      const d = new Date(from);
-      d.setMonth(d.getMonth() + i);
-      const key = d.toISOString().slice(0, 7);
-      summary.push(map[key] ?? { month: key, revenue: 0, bookings: 0, nights: 0 });
+    const byMonth = {};
+    for (const r of earned) {
+      const m = (byMonth[r.date.slice(0, 7)] ??= { revenue: 0, nights: 0 });
+      m.revenue = Math.round((m.revenue + r.revenue) * 100) / 100;
+      m.nights += r.nights;
     }
+    const bookingsOf = Object.fromEntries(arrivals.map((r) => [r.month, r.bookings]));
+
+    const summary = months.map((key) => ({ month: key, revenue: byMonth[key]?.revenue ?? 0, bookings: bookingsOf[key] ?? 0, nights: byMonth[key]?.nights ?? 0 }));
     res.json({ summary });
   } catch (err) {
     res.status(500).json({ message: err.message });

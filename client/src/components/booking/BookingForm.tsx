@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { UsersIcon, BedIcon, CheckIcon } from 'lucide-react';
-import { guestApi, roomApi, reservationApi, Guest, RoomDetail } from '../../services/api';
+import { guestApi, roomApi, reservationApi, rateApi, Guest, RoomDetail, RatePlan, StayQuote } from '../../services/api';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { reportError } from '../../lib/toast';
 import { useCurrency } from '../../context/CurrencyContext';
+import { useAuth } from '../../context/AuthContext';
 import IdDocumentPicker, { attachIdDocument } from '../common/IdDocumentPicker';
 
 const CHANNELS = ['Walk-in', 'Phone', 'Online', 'Travel Agent', 'Booking.com', 'Agoda'];
@@ -13,6 +14,7 @@ const labelCls = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-
 
 const BookingForm = () => {
   const { money } = useCurrency();
+  const isAdmin = useAuth().user?.role === 'Administrator';
   const navigate = useNavigate();
   // "Book now" on Room Availability links here with the chosen room and its type.
   const [params] = useSearchParams();
@@ -30,6 +32,28 @@ const BookingForm = () => {
   const [booking, setBooking] = useState({ arrivalDate: '', departureDate: '', numAdults: 1, numChildren: 0, roomTypeId: params.get('roomType') ?? '', bookingChannel: 'Walk-in' });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [plans, setPlans] = useState<RatePlan[]>([]);
+  const [ratePlanId, setRatePlanId] = useState('');
+  const [quote, setQuote] = useState<StayQuote | null>(null);
+  const [quoteError, setQuoteError] = useState('');
+  const [override, setOverride] = useState(false);
+
+  useEffect(() => {
+    rateApi.plans().then(({ plans }) => setPlans(plans.filter(p => p.active))).catch(reportError);
+  }, []);
+
+  // The price comes from the server so the rate plan, season and weekday rules are the ones that will be charged.
+  useEffect(() => {
+    setQuote(null); setQuoteError(''); setOverride(false);
+    if (!booking.roomTypeId || !booking.arrivalDate || !booking.departureDate || booking.departureDate <= booking.arrivalDate) return;
+    let current = true;
+    rateApi.quote({ roomType: booking.roomTypeId, ratePlan: ratePlanId || undefined, arrival: booking.arrivalDate, departure: booking.departureDate, adults: Math.max(1, booking.numAdults) })
+      .then(q => { if (current) setQuote(q); })
+      .catch(e => { if (current) setQuoteError(e instanceof Error ? e.message : 'Could not work out the price.'); });
+    return () => { current = false; };
+  }, [booking.roomTypeId, booking.arrivalDate, booking.departureDate, booking.numAdults, ratePlanId]);
+
+  const blocked = !!quote && quote.violations.length > 0 && !override;
 
   useEffect(() => {
     guestApi.getAll(1, 500).then(({ guests }) => setGuests(guests)).catch(reportError);
@@ -77,6 +101,8 @@ const BookingForm = () => {
         roomType: booking.roomTypeId,
         roomId: reservedRoom?.id,
         bookingChannel: booking.bookingChannel,
+        ratePlanId: ratePlanId || undefined,
+        overrideRestrictions: override || undefined,
       });
       navigate('/booking/reservations');
     } catch (e: any) {
@@ -187,6 +213,13 @@ const BookingForm = () => {
                   <input type="number" min="0" className={inputCls} value={booking.numChildren} onChange={e => setBooking(b => ({ ...b, numChildren: Number(e.target.value) }))} />
                 </div>
                 <div>
+                  <label className={labelCls} htmlFor="booking-plan">Rate plan</label>
+                  <select id="booking-plan" className={inputCls} value={ratePlanId} onChange={e => setRatePlanId(e.target.value)}>
+                    <option value="">{plans.find(p => p.isDefault)?.name ?? 'Best Available Rate'}</option>
+                    {plans.filter(p => !p.isDefault).map(p => <option key={p._id} value={p._id}>{p.name} ({p.code})</option>)}
+                  </select>
+                </div>
+                <div>
                   <label className={labelCls}>Booking Channel</label>
                   <select className={inputCls} value={booking.bookingChannel} onChange={e => setBooking(b => ({ ...b, bookingChannel: e.target.value }))}>
                     {CHANNELS.map(c => <option key={c}>{c}</option>)}
@@ -223,6 +256,25 @@ const BookingForm = () => {
                 ))}
                 {roomTypes.length === 0 && <p className="text-sm text-gray-500">No room types available.</p>}
               </div>
+
+              {quoteError && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{quoteError}</p>}
+              {quote && (
+                <div aria-live="polite" className="rounded-md border border-gray-200 dark:border-gray-600 p-4 text-sm space-y-1">
+                  <div className="flex justify-between"><span className="text-gray-600 dark:text-gray-400">{quote.plan.name}: {quote.nights.length} night{quote.nights.length === 1 ? '' : 's'}</span><span className="font-medium text-gray-800 dark:text-white">{money(quote.total, true)}</span></div>
+                  {quote.packages.map(l => (
+                    <div key={l.packageId} className="flex justify-between"><span className="text-gray-600 dark:text-gray-400">{l.description} × {l.quantity}</span><span className="text-gray-800 dark:text-white">{money(l.total, true)}</span></div>
+                  ))}
+                  {quote.packages.length > 0 && <div className="flex justify-between border-t dark:border-gray-600 pt-1 font-medium"><span>Before tax</span><span>{money(quote.grandTotal, true)}</span></div>}
+                  {quote.violations.length > 0 && (
+                    <div role="alert" className="mt-2 rounded-md bg-amber-50 dark:bg-amber-900/20 px-3 py-2 text-amber-800 dark:text-amber-200">
+                      <ul className="list-disc pl-4">{quote.violations.map((v, i) => <li key={i}>{v.message}</li>)}</ul>
+                      {isAdmin
+                        ? <label className="mt-2 flex items-center gap-2"><input type="checkbox" checked={override} onChange={e => setOverride(e.target.checked)} />Book it anyway (administrator)</label>
+                        : <p className="mt-1 text-xs">Choose other dates or another rate plan, or ask an administrator.</p>}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -256,13 +308,17 @@ const BookingForm = () => {
                   <span className="font-medium text-gray-800 dark:text-white">{booking.numAdults} adults{booking.numChildren > 0 ? `, ${booking.numChildren} children` : ''}</span>
                 </div>
                 <div className="flex justify-between">
+                  <span className="text-gray-600 dark:text-gray-400">Rate plan</span>
+                  <span className="font-medium text-gray-800 dark:text-white">{quote?.plan.name ?? '—'}</span>
+                </div>
+                <div className="flex justify-between">
                   <span className="text-gray-600 dark:text-gray-400">Channel</span>
                   <span className="font-medium text-gray-800 dark:text-white">{booking.bookingChannel}</span>
                 </div>
                 <div className="border-t dark:border-gray-600 pt-2 mt-2 flex justify-between">
-                  <span className="font-medium text-gray-800 dark:text-white">Estimated Total</span>
+                  <span className="font-medium text-gray-800 dark:text-white">Estimated Total (before tax)</span>
                   <span className="font-bold text-gray-900 dark:text-white">
-                    {selectedType ? money(daysOfStay * selectedType.price) : '—'}
+                    {quote ? money(quote.grandTotal) : '—'}
                   </span>
                 </div>
               </div>
@@ -277,7 +333,7 @@ const BookingForm = () => {
             {step < 3 ? (
               <button
                 onClick={() => setStep(s => s + 1)}
-                disabled={step === 1 && !selectedGuest || step === 2 && (!booking.roomTypeId || !booking.arrivalDate || !booking.departureDate)}
+                disabled={step === 1 && !selectedGuest || step === 2 && (!booking.roomTypeId || !booking.arrivalDate || !booking.departureDate || blocked)}
                 className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-md text-sm font-medium"
               >
                 Next

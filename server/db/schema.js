@@ -5,6 +5,7 @@ import {
   text,
   integer,
   doublePrecision,
+  date,
   boolean,
   timestamp,
   jsonb,
@@ -12,6 +13,7 @@ import {
   primaryKey,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 
 // ─── Sequences ───────────
 // Prefix + zero-padding (e.g. "C0001", "R0001", "INV-0001") is applied in
@@ -145,6 +147,7 @@ export const reservations = pgTable('reservations', {
   departureDate: timestamp('departure_date', { withTimezone: true }).notNull(),
   daysOfStay: integer('days_of_stay').notNull(),
   roomTypeId: uuid('room_type_id').references(() => roomDetails.id),
+  ratePlanId: uuid('rate_plan_id').references(() => ratePlans.id),
   bookingChannel: text('booking_channel').notNull(),
   checkedIn: boolean('checked_in').default(false),
   checkedOut: boolean('checked_out').default(false),
@@ -161,6 +164,73 @@ export const reservations = pgTable('reservations', {
   statusIdx: index('reservations_status_idx').on(t.checkedIn, t.checkedOut, t.cancelled),
   arrivalIdx: index('reservations_arrival_idx').on(t.arrivalDate),
   departureIdx: index('reservations_departure_idx').on(t.departureDate),
+}));
+
+// The price of each night of a stay, fixed when the night was booked, so repricing a room type never rewrites a booking.
+export const reservationNights = pgTable('reservation_nights', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  reservationId: uuid('reservation_id').notNull().references(() => reservations.id, { onDelete: 'cascade' }),
+  stayDate: date('stay_date', { mode: 'string' }).notNull(),
+  rate: doublePrecision('rate').notNull(),
+  ratePlanId: uuid('rate_plan_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+}, (t) => ({
+  nightUnique: uniqueIndex('reservation_nights_unique').on(t.reservationId, t.stayDate),
+  dateIdx: index('reservation_nights_date_idx').on(t.stayDate),
+}));
+
+// ─── Rates ──────────────────────────────────────────────────────────────────────
+
+// A way of selling rooms (best available, corporate, member...). Exactly one plan is the default; it falls back to each room type's rack price.
+export const ratePlans = pgTable('rate_plans', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  code: text('code').notNull().unique(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  kind: text('kind').notNull().default('public'),
+  active: boolean('active').notNull().default(true),
+  isDefault: boolean('is_default').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+}, (t) => ({
+  oneDefault: uniqueIndex('rate_plans_one_default').on(t.isDefault).where(sql`${t.isDefault}`),
+}));
+
+// Something sold alongside the room (breakfast, airport transfer). A rate plan offers some; the invoice gets a line for each.
+export const packages = pgTable('packages', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  code: text('code').notNull().unique(),
+  name: text('name').notNull(),
+  price: doublePrecision('price').notNull(),
+  posting: text('posting').notNull().default('per_night'),
+  taxable: boolean('taxable').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+});
+
+export const ratePlanPackages = pgTable('rate_plan_packages', {
+  ratePlanId: uuid('rate_plan_id').notNull().references(() => ratePlans.id, { onDelete: 'cascade' }),
+  packageId: uuid('package_id').notNull().references(() => packages.id, { onDelete: 'cascade' }),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.ratePlanId, t.packageId] }),
+}));
+
+// The price of a room type under a plan for a range of dates and weekdays (dow_mask: bit 0 Sunday ... bit 6 Saturday), with its restrictions.
+export const rates = pgTable('rates', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  ratePlanId: uuid('rate_plan_id').notNull().references(() => ratePlans.id, { onDelete: 'cascade' }),
+  roomTypeId: uuid('room_type_id').notNull().references(() => roomDetails.id, { onDelete: 'cascade' }),
+  validFrom: date('valid_from', { mode: 'string' }).notNull(),
+  validTo: date('valid_to', { mode: 'string' }).notNull(),
+  dowMask: integer('dow_mask').notNull().default(127),
+  price: doublePrecision('price').notNull(),
+  extraAdult: doublePrecision('extra_adult'),
+  minLos: integer('min_los'),
+  maxLos: integer('max_los'),
+  closed: boolean('closed').notNull().default(false),
+  closedToArrival: boolean('closed_to_arrival').notNull().default(false),
+  closedToDeparture: boolean('closed_to_departure').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+}, (t) => ({
+  lookupIdx: index('rates_plan_room_idx').on(t.ratePlanId, t.roomTypeId),
 }));
 
 // ─── Billing ────────────────────────────────────────────────────────────────────

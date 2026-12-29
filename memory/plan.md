@@ -45,13 +45,28 @@ Hotely never talks to locks. The lock vendor (ASSA ABLOY Visionline, Salto, Dorm
 Build order: Phase 0 foundation, then Rates, then Night Audit, then Company accounts. Rates come first because the audit posts per-night rates.
 Verify each slice with tests first (watch red), full server suite, tsc, lint, both vite builds. Keep to about five files per slice.
 
-### Phase 0: per-night rate snapshot (prerequisite, also fixes audit finding F2)
+### Phase 0: per-night rate snapshot (prerequisite, also fixes audit finding F2): DONE 2026-12-29, see progress.md
+Owner decisions applied: revenue per night (earned = checked in and night has come), invoices not re-synced when a stay is extended after the invoice exists (left for Night Audit), room type change reprices all nights.
 Today a reservation has no price: revenue and invoice use daysOfStay x the room type's CURRENT price, so repricing rewrites history.
-- `reservation_nights` (reservation_id, stay_date, rate, rate_plan_id nullable), unique (reservation_id, stay_date). Written at booking, extend and edit (rate from the current price until Rates ships).
-- Backfill existing reservations from current room-type price. Invoice room line and all revenue queries read this table.
-- Done when: changing a room type price does not change an existing reservation's invoice or revenue (test).
+**Schema:** `reservation_nights` (id, reservation_id FK cascade, stay_date `date`, rate numeric(10,2), rate_plan_id uuid null, created_at), unique (reservation_id, stay_date), index on stay_date. One row per night slept (arrival date .. departure date - 1).
+**Write paths** (one helper `syncNights(tx, reservation)` in `server/utils/stayNights.js`, called inside the same transaction):
+- book (`reservation.controller` ~192) and channel import (`channels.service` ~99): write every night at the room type's current price.
+- edit dates (~283) and extend (~341): keep rows still inside the stay, price only NEW nights at the current price, delete nights at/after a shortened departure.
+- edit room type: re-snapshot all nights at the new type's current price (a different product, so a fresh price is right).
+- cancel / no-show: keep the rows (history); revenue queries already filter by status.
+**Read paths to switch** (sum `reservation_nights.rate` instead of `daysOfStay x roomDetails.price`):
+`invoice.controller` ensureInvoice (room line becomes nights x per-night rates; if rates differ across nights, one line per distinct rate), `deposits.service` roomCharge, `analytics.controller` revenueExpr (+ ADR/RevPAR), `dashboard.controller` (2 places), `reservation.controller` billing summary (~98), `export.controller`, plus a `roomCharge` field on reservation payloads so the client's `reservationTotal`, `FolioModal` and guest history stop recomputing. BookingForm's live total stays a quote at the current price.
+**Backfill:** idempotent script (also run by seed): every reservation without nights gets rows at today's room-type price (owner decision 2026-12-29). Dev DB via raw SQL, `npm run db:push` elsewhere.
+**Slices** (tests first, about five files each):
+- P0.1 table + `stayNights.js` pure functions (`nightDates`, `diffNights`) with unit tests incl. 1-night, month end, DST-free UTC dates, shorten, extend.
+- P0.2 write paths wired in book/edit/extend/room-type change/channel import; API tests assert rows and rates after each action.
+- P0.3 backfill + seed; test that backfill is idempotent and skips reservations that have nights.
+- P0.4 read paths and client `roomCharge` (server tests: reprice a room type, existing reservation's invoice, revenue, deposit unchanged, new booking uses new price). Demo mocks mirror it.
+- P0.5 README, progress, gotchas; full suite, tsc, lint, both builds, demo walk-through.
+**Done when:** changing a room type price does not change an existing reservation's invoice, deposit or revenue (test); extending a stay prices only the new nights; all suites green.
+**Risks:** (1) arrival_date is a timestamptz, so the date a night belongs to must be derived the same way everywhere (confirm the stored convention in P0.1 before anything else); (2) an invoice is created once and not re-synced when a stay is extended later (existing behaviour, left alone unless you say otherwise); (3) every revenue query changes source, so analytics tests need a before/after comparison on the seeded data; (4) channel imports that arrive without a price use the current rack rate.
 
-### Item 1: Rate plans, seasons, restrictions, packages
+### Item 1: Rate plans, seasons, restrictions, packages: DONE 2026-12-29 (see progress.md)
 Schema: `rate_plans` (code, name, kind public|corporate|package|member, active, is_default, company_id nullable);
 `rates` (rate_plan_id, room_type_id, valid_from, valid_to, dow_mask, price, extra_adult, min_los, max_los, closed, closed_to_arrival, closed_to_departure);
 `packages` (code, name, price, posting per_night|per_stay|per_person, taxable) and `rate_plan_packages`. `room_details.price` stays as the rack-rate fallback.

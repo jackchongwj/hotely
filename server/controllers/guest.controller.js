@@ -8,6 +8,7 @@ import { toClient } from '../utils/serialize.js';
 import { sortClause } from '../utils/sorting.js';
 import { nextCustomerId } from '../db/sequences.js';
 import { toDate } from '../utils/dates.js';
+import { stayRoomCharge } from '../utils/stayNights.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const db = getDb();
@@ -129,6 +130,7 @@ export const getGuestReservations = async (req, res) => {
       arrivalDate: reservations.arrivalDate,
       departureDate: reservations.departureDate,
       daysOfStay: reservations.daysOfStay,
+      roomCharge: stayRoomCharge,
       bookingChannel: reservations.bookingChannel,
       checkedIn: reservations.checkedIn,
       checkedOut: reservations.checkedOut,

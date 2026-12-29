@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { getDb, closeDb } from './db/client.js';
 import * as schema from './db/schema.js';
 import { invoiceTaxes } from './utils/invoiceTaxes.js';
+import { backfillNights } from './db/backfillNights.js';
 
 const db = getDb();
 
@@ -84,6 +85,25 @@ async function seed() {
   ]).returning();
   const type = { standard, deluxe, suite, executive };
   const typeName = Object.fromEntries(Object.entries(type).map(([k, t]) => [t.id, t.name]));
+
+  // ── Rate plans and packages: the default plan, a corporate rate 15% under standard, and bed and breakfast ──
+  const [, corporate, bedAndBreakfast] = await db.insert(schema.ratePlans).values([
+    { code: 'BAR',  name: 'Best Available Rate', description: "The standard price. With no rates set it is each room type's standard price.", kind: 'public', isDefault: true },
+    { code: 'CORP', name: 'Corporate rate',      description: 'For companies with a signed agreement', kind: 'corporate' },
+    { code: 'BNB',  name: 'Bed and breakfast',   description: 'Room with breakfast for every guest', kind: 'package' },
+  ]).returning();
+  const [breakfast] = await db.insert(schema.packages).values([
+    { code: 'BKF',     name: 'Breakfast',        price: 25, posting: 'per_person', taxable: true },
+    { code: 'AIRPORT', name: 'Airport transfer', price: 80, posting: 'per_stay',   taxable: false },
+  ]).returning();
+  await db.insert(schema.ratePlanPackages).values({ ratePlanId: bedAndBreakfast.id, packageId: breakfast.id });
+  const rateYear = new Date().getUTCFullYear();
+  const yearRate = (plan, t, price) => ({ ratePlanId: plan.id, roomTypeId: t.id, validFrom: `${rateYear}-01-01`, validTo: `${rateYear + 1}-12-31`, price, extraAdult: 30 });
+  await db.insert(schema.rates).values([
+    ...[standard, deluxe, suite, executive].map((t) => yearRate(corporate, t, Math.round(t.price * 0.85))),
+    ...[standard, deluxe, suite, executive].map((t) => yearRate(bedAndBreakfast, t, t.price)),
+  ]);
+  console.log('Rate plans seeded');
 
   const roomPlan = [
     [101, standard], [102, standard], [103, standard], [104, standard], [105, standard], [106, standard],
@@ -239,6 +259,8 @@ async function seed() {
   plan.forEach((p, i) => { p.row = R[i]; p.code = R[i].reservationId; });
   const rv = Object.fromEntries(plan.filter((p) => p.tag).map((p) => [p.tag, p]));
   console.log(`Reservations seeded (${R.length})`);
+  const nightsWritten = await backfillNights(db);
+  console.log(`Nightly rates seeded (${nightsWritten.nights} nights)`);
 
   // Room status follows the reservations: in-house rooms are Occupied, plus two unavailable rooms.
   for (const r of R.filter((x) => x.checkedIn && !x.checkedOut)) {

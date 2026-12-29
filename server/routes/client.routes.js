@@ -18,6 +18,7 @@ import { getCalendar } from '../controllers/calendar.controller.js';
 import { getAvailableRooms, createRoom, updateRoom, getAllRooms, deleteRoom } from '../controllers/room.controller.js';
 import { createGuest, deleteGuest, updateGuest, getAllGuests, getGuestReservations, checkDuplicates, uploadDocument, deleteDocument } from '../controllers/guest.controller.js';
 import { listCards, addCard, makeCardDefault, removeCard } from '../controllers/guestCards.controller.js';
+import { listPlans, createPlan, updatePlan, deletePlan, listRates, createRate, updateRate, deleteRate, quote, listPackages, createPackage, updatePackage, deletePackage, setPlanPackages } from '../controllers/rates.controller.js';
 import { getStaffList, getAllUsers, createUser, getUser, updateUser, deleteUser } from '../controllers/user.controller.js';
 import { createTask, getAllTasks, getTasksByRoomId, updateTask, deleteTask } from '../controllers/housekeeping.controller.js';
 import { createRoomDetail, getAllRoomDetails, updateRoomDetail, deleteRoomDetail } from '../controllers/roomdetail.controller.js';
@@ -73,6 +74,20 @@ router.delete('/room-rack/:id', requireAuth, approvable('room.delete', 'Delete a
 router.get('/room-types', requireAuth, getAllRoomDetails);
 
 // Room settings routes (admin only)
+router.get('/rate-plans', requireAuth, listPlans);
+router.post('/rate-plans', requireAdminAuth, createPlan);
+router.put('/rate-plans/:id', requireAdminAuth, updatePlan);
+router.delete('/rate-plans/:id', requireAdminAuth, deletePlan);
+router.get('/rate-plans/:id/rates', requireAuth, listRates);
+router.post('/rate-plans/:id/rates', requireAdminAuth, createRate);
+router.get('/rates/quote', requireAuth, quote);
+router.get('/packages', requireAuth, listPackages);
+router.post('/packages', requireAdminAuth, createPackage);
+router.put('/packages/:id', requireAdminAuth, updatePackage);
+router.delete('/packages/:id', requireAdminAuth, deletePackage);
+router.put('/rate-plans/:id/packages', requireAdminAuth, setPlanPackages);
+router.put('/rates/:id', requireAdminAuth, updateRate);
+router.delete('/rates/:id', requireAdminAuth, deleteRate);
 router.get('/room-detail', requireAdminAuth, getAllRoomDetails);
 router.post('/room-detail', requireAdminAuth, createRoomDetail);
 router.put('/room-detail/:id', requireAdminAuth, updateRoomDetail);

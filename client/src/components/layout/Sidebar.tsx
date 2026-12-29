@@ -238,6 +238,11 @@ const Sidebar = ({ mobileOpen, onMobileClose }: SidebarProps) => {
                   Booking Platforms
                 </NavLink>
               )}
+              {isAdmin && (
+                <NavLink to="/finance/rates" className={childNavLinkClass}>
+                  Rates
+                </NavLink>
+              )}
               <NavLink to="/finance/reports" className={childNavLinkClass}>
                 Reports
               </NavLink>

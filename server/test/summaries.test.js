@@ -3,11 +3,12 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { startServer, stopServer, forgetAnonymousLogs } from './server.js';
 
 const { getDb, closeDb } = await import('../db/client.js');
 const s = await import('../db/schema.js');
+const { hotelToday, addDaysKey } = await import('../utils/stayNights.js');
 
 const PORT = 5101;
 const base = `http://localhost:${PORT}`;
@@ -32,7 +33,14 @@ const allReservations = async () => {
     if (page >= pages) return out;
   }
 };
-const total = (r) => r.daysOfStay * (r.roomType?.price ?? 0);
+const total = (r) => r.roomCharge;
+// Room revenue earned on a day: its nights, at the rate they were booked at, for guests who checked in.
+const earnedOn = async (date) => {
+  const [row] = await getDb().select({ revenue: sql`coalesce(sum(${s.reservationNights.rate}), 0)`.mapWith(Number) })
+    .from(s.reservationNights).innerJoin(s.reservations, eq(s.reservationNights.reservationId, s.reservations.id))
+    .where(and(eq(s.reservationNights.stayDate, date), eq(s.reservations.checkedIn, true), eq(s.reservations.cancelled, false)));
+  return Math.round(row.revenue * 100) / 100;
+};
 const dayKey = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 const todayKey = () => dayKey(new Date());
 
@@ -55,7 +63,7 @@ test('billing totals add up every reservation, not one page of them', async () =
   const done = all.filter((r) => r.checkedOut);
   const expected = {
     totalRevenue: done.reduce((sum, r) => sum + total(r), 0),
-    todayRevenue: done.filter((r) => dayKey(r.departureDate) === todayKey()).reduce((sum, r) => sum + total(r), 0),
+    todayRevenue: await earnedOn(hotelToday()),
     pending: all.filter((r) => !r.checkedIn && !r.cancelled).reduce((sum, r) => sum + total(r), 0),
   };
   const got = await ok('/api/reservation-list/summary');
@@ -74,15 +82,13 @@ test("today's arrivals are the ones still to check in, earliest first, with the 
   assert.ok(got.reservations.every((r) => r.customerId?.firstName && r.roomType?.name), 'guest and room type come with it');
 });
 
-test('the weekly revenue chart covers seven days ending today and ignores cancellations', async () => {
-  const all = await allReservations();
+test('the weekly revenue chart covers seven days ending today and counts each night on its own day', async () => {
   const got = (await ok('/api/dashboard/getWeeklyRevenue')).days;
   assert.equal(got.length, 7);
-  assert.equal(got[6].date, todayKey());
-  for (const day of got) {
-    const expected = all.filter((r) => dayKey(r.arrivalDate) === day.date && !r.cancelled).reduce((sum, r) => sum + total(r), 0);
-    assert.equal(day.revenue, expected, day.date);
-  }
+  assert.equal(got[6].date, hotelToday());
+  assert.equal(got[0].date, addDaysKey(hotelToday(), -6));
+  for (const day of got) assert.equal(day.revenue, await earnedOn(day.date), day.date);
+  assert.ok(got.some((d) => d.revenue > 0), 'the seed has revenue this week');
 });
 
 test('inventory counts cover every item and list every type', async () => {
