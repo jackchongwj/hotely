@@ -1,23 +1,31 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { PlusIcon } from 'lucide-react';
-import { rateApi, roomApi, RatePlan, RoomDetail, RoomPackage } from '../../services/api';
+import { rateApi, roomApi, RatePlan, Rate, RoomDetail, RoomPackage } from '../../services/api';
 import { reportError } from '../../lib/toast';
 import { useAuth } from '../../context/AuthContext';
 import EmptyState from '../common/EmptyState';
 import PlanPanel from './PlanPanel';
 import PackagesPanel from './PackagesPanel';
+import RoomTypesPanel from './RoomTypesPanel';
 import PlanModal from './PlanModal';
 import { KIND_LABELS } from './rateFormat';
 
-type Tab = 'plans' | 'packages';
+type Tab = 'types' | 'plans' | 'packages';
+const TABS: Tab[] = ['types', 'plans', 'packages'];
 
 /** How rooms are priced: rate plans with seasonal rates and stay restrictions, and the packages sold with them. */
 const RatesPage = () => {
   const isAdmin = useAuth().user?.role === 'Administrator';
-  const [tab, setTab] = useState<Tab>('plans');
+  const [params, setParams] = useSearchParams();
+  const asked = params.get('tab') as Tab | null;
+  const tab: Tab = asked && TABS.includes(asked) ? asked : 'types';
+  const setTab = (t: Tab) => setParams({ tab: t }, { replace: true });
+  const [loadingTypes, setLoadingTypes] = useState(true);
   const [plans, setPlans] = useState<RatePlan[] | null>(null);
   const [packages, setPackages] = useState<RoomPackage[]>([]);
   const [roomTypes, setRoomTypes] = useState<RoomDetail[]>([]);
+  const [allRates, setAllRates] = useState<Rate[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [planModal, setPlanModal] = useState<{ plan: RatePlan | null } | null>(null);
 
@@ -25,10 +33,12 @@ const RatesPage = () => {
     try {
       const [p, k, t] = await Promise.all([rateApi.plans(), rateApi.packages(), roomApi.getTypes()]);
       setPlans(p.plans); setPackages(k.packages); setRoomTypes(t.roomDetails);
+      setAllRates((await Promise.all(p.plans.map((x) => rateApi.rates(x._id)))).flatMap((r) => r.rates));
       setSelected((cur) => (cur && p.plans.some((x) => x._id === cur) ? cur : (p.plans.find((x) => x.isDefault) ?? p.plans[0])?._id ?? null));
-    } catch (err) { reportError(err); setPlans([]); }
+    } catch (err) { reportError(err); setPlans([]); } finally { setLoadingTypes(false); }
   }, []);
-  useEffect(() => { if (isAdmin) load(); }, [load, isAdmin]);
+  // Rates are edited on another tab, so the room type cards are refreshed each time they are shown.
+  useEffect(() => { if (isAdmin) load(); }, [load, isAdmin, tab]);
 
   if (!isAdmin) return <div><EmptyState message="Only administrators can change rates and packages." /></div>;
 
@@ -38,9 +48,9 @@ const RatesPage = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-gray-800 dark:text-gray-100">Rates</h1>
+          <h1 className="text-xl font-semibold text-gray-800 dark:text-gray-100">Room Rates</h1>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            What each room type costs by season and day of the week, who can book it, and what is sold with it. A booking keeps the price it was made at when a rate changes later.
+            What each room type costs under each rate plan, and what is sold with it. A booking keeps the price it was made at when a rate changes later.
           </p>
         </div>
         {tab === 'plans' && (
@@ -49,7 +59,7 @@ const RatesPage = () => {
       </div>
 
       <div className="border-b dark:border-gray-700 flex gap-6" role="tablist">
-        {([['plans', 'Rate plans'], ['packages', 'Packages']] as const).map(([id, text]) => (
+        {([['types', 'Room types'], ['plans', 'Rate plans'], ['packages', 'Packages']] as const).map(([id, text]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
             className={`pb-3 -mb-px text-sm font-medium border-b-2 ${tab === id ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400' : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}>
             {text}
@@ -57,7 +67,7 @@ const RatesPage = () => {
         ))}
       </div>
 
-      {tab === 'packages' ? <PackagesPanel packages={packages} onChanged={load} /> : (
+      {tab === 'types' ? <RoomTypesPanel types={roomTypes} plans={plans ?? []} rates={allRates} loading={loadingTypes} onChanged={load} /> : tab === 'packages' ? <PackagesPanel packages={packages} onChanged={load} /> : (
         <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
           <nav aria-label="Rate plans" className="space-y-1">
             {plans === null && <p className="text-sm text-gray-500">Loading…</p>}

@@ -1,8 +1,9 @@
 import { confirm as confirmDialog } from '../../lib/confirm';
 import useEscapeKey from '../../hooks/useEscapeKey';
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { PlusIcon, PencilIcon, TrashIcon } from 'lucide-react';
-import { roomDetailApi, RoomDetail } from '../../services/api';
+import { Link } from 'react-router-dom';
+import { roomDetailApi, RoomDetail, RatePlan, Rate } from '../../services/api';
 import { reportError } from '../../lib/toast';
 import { useCurrency } from '../../context/CurrencyContext';
 import EmptyState from '../common/EmptyState';
@@ -11,26 +12,21 @@ const inputCls = 'block w-full border border-gray-300 dark:border-gray-600 dark:
 const labelCls = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1';
 const EMPTY = { name: '', description: '', price: 0 };
 
-const RoomTypes = () => {
+/** The room categories, each with its price under every rate plan. The standard price is the Best Available Rate. */
+const RoomTypesPanel = ({ types, plans, rates, loading, onChanged }: { types: RoomDetail[]; plans: RatePlan[]; rates: Rate[]; loading: boolean; onChanged: () => void }) => {
   const { money } = useCurrency();
-  const [types, setTypes] = useState<RoomDetail[]>([]);
-  const [loading, setLoading] = useState(true);
+  const priceText = (list: Rate[]) => {
+    const prices = list.map((r) => r.price);
+    const [low, high] = [Math.min(...prices), Math.max(...prices)];
+    return low === high ? money(low) : `${money(low)} to ${money(high)}`;
+  };
+  const offered = plans.filter((p) => p.active || p.isDefault);
   const [showModal, setShowModal] = useState(false);
   useEscapeKey(showModal, () => setShowModal(false));
   const [editing, setEditing] = useState<RoomDetail | null>(null);
   const [form, setForm] = useState(EMPTY);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-
-  const load = () => {
-    setLoading(true);
-    roomDetailApi.getAll()
-      .then(({ roomDetails }) => setTypes(roomDetails))
-      .catch(reportError)
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => { load(); }, []);
 
   const openAdd = () => { setEditing(null); setForm(EMPTY); setError(''); setShowModal(true); };
   const openEdit = (t: RoomDetail) => {
@@ -51,7 +47,7 @@ const RoomTypes = () => {
         await roomDetailApi.create(form);
       }
       setShowModal(false);
-      load();
+      onChanged();
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -66,7 +62,7 @@ const RoomTypes = () => {
     } catch (err) {
       return reportError(err);
     }
-    load();
+    onChanged();
   };
 
   return (
@@ -74,8 +70,10 @@ const RoomTypes = () => {
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow">
         <div className="px-6 py-4 border-b dark:border-gray-700 flex justify-between items-center">
           <div>
-            <h2 className="text-lg font-medium text-gray-800 dark:text-white">Room Types</h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Manage room categories and nightly rates</p>
+            <h2 className="text-base font-medium text-gray-800 dark:text-white">Room types</h2>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
+              Each card shows what the room costs under every rate plan. Change seasonal, weekend and corporate prices under <Link to="?tab=plans" className="text-blue-600 dark:text-blue-400 hover:underline">Rate plans</Link>.
+            </p>
           </div>
           <button onClick={openAdd} className="inline-flex items-center px-3 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700">
             <PlusIcon className="h-4 w-4 mr-1" />Add Type
@@ -99,7 +97,23 @@ const RoomTypes = () => {
                     </div>
                   </div>
                   {t.description && <p className="text-sm text-gray-500 dark:text-gray-400">{t.description}</p>}
-                  <p className="text-xl font-bold text-blue-600 dark:text-blue-400 mt-auto">{money(t.price)}<span className="text-sm font-normal text-gray-500 dark:text-gray-400">/night</span></p>
+                  <dl className="mt-auto pt-2 divide-y divide-gray-100 dark:divide-gray-700 text-sm">
+                    {offered.map(p => {
+                      const own = rates.filter(r => r.ratePlanId === p._id && r.roomTypeId === t._id);
+                      return (
+                        <div key={p._id} className="flex items-baseline justify-between gap-3 py-1.5">
+                          <dt className="text-gray-600 dark:text-gray-300">{p.isDefault ? 'Standard' : p.name}<span className="ml-1.5 font-mono text-xs text-gray-400">{p.code}</span></dt>
+                          <dd className="text-right">
+                            {p.isDefault ? (
+                              <><span className="font-semibold text-gray-800 dark:text-white">{money(t.price)}</span>{own.length > 0 && <span className="block text-xs text-gray-500 dark:text-gray-400">{own.length} dated rate{own.length === 1 ? '' : 's'}: {priceText(own)}</span>}</>
+                            ) : own.length > 0
+                              ? <span className="font-semibold text-gray-800 dark:text-white">{priceText(own)}</span>
+                              : <span className="text-gray-400">Not offered</span>}
+                          </dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
                 </div>
               ))}
             </div>
@@ -122,7 +136,7 @@ const RoomTypes = () => {
                 <input className={inputCls} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} />
               </div>
               <div>
-                <label className={labelCls}>Nightly Rate ($)</label>
+                <label className={labelCls}>Standard price per night (Best Available Rate)</label>
                 <input type="number" min="0" step="1" className={inputCls} value={form.price} onChange={e => setForm(f => ({ ...f, price: Number(e.target.value) }))} required />
               </div>
               <div className="flex justify-end gap-3 pt-2">
@@ -139,4 +153,4 @@ const RoomTypes = () => {
   );
 };
 
-export default RoomTypes;
+export default RoomTypesPanel;

@@ -57,7 +57,7 @@ const Sidebar = ({ mobileOpen, onMobileClose }: SidebarProps) => {
       setExpandedSections((prev) => [...prev, 'booking']);
     } else if (path.includes('/staff') && !expandedSections.includes('staff')) {
       setExpandedSections((prev) => [...prev, 'staff']);
-    } else if ((path === '/rooms/management' || path === '/rooms/types' || path === '/settings/users' || path === '/settings/hotel') && !expandedSections.includes('settings')) {
+    } else if ((path === '/rooms/management' || path === '/settings/users' || path === '/settings/hotel' || path === '/settings/rates') && !expandedSections.includes('settings')) {
       setExpandedSections((prev) => [...prev, 'settings']);
     } else if (path.includes('/rooms') && !expandedSections.includes('rooms')) {
       setExpandedSections((prev) => [...prev, 'rooms']);
@@ -92,11 +92,11 @@ const Sidebar = ({ mobileOpen, onMobileClose }: SidebarProps) => {
   const path = location.pathname;
   const sectionOf = (key: string) => {
     if (key === 'booking') return path.startsWith('/booking');
-    if (key === 'rooms') return path.startsWith('/rooms') && !['/rooms/management', '/rooms/types'].includes(path);
+    if (key === 'rooms') return path.startsWith('/rooms') && path !== '/rooms/management';
     if (key === 'guests') return path.startsWith('/guests');
     if (key === 'finance') return path.startsWith('/finance');
     if (key === 'staff') return path.startsWith('/staff');
-    return ['/rooms/management', '/rooms/types'].includes(path) || path.startsWith('/settings');
+    return path === '/rooms/management' || path.startsWith('/settings');
   };
   const sectionBtn = (key: string) =>
     `w-full flex items-center justify-between px-3.5 py-2 text-sm font-bold uppercase tracking-wider rounded-md transition-colors ${
@@ -238,11 +238,6 @@ const Sidebar = ({ mobileOpen, onMobileClose }: SidebarProps) => {
                   Booking Platforms
                 </NavLink>
               )}
-              {isAdmin && (
-                <NavLink to="/finance/rates" className={childNavLinkClass}>
-                  Rates
-                </NavLink>
-              )}
               <NavLink to="/finance/reports" className={childNavLinkClass}>
                 Reports
               </NavLink>
@@ -311,9 +306,11 @@ const Sidebar = ({ mobileOpen, onMobileClose }: SidebarProps) => {
                 <NavLink to="/rooms/management" className={childNavLinkClass}>
                   Room Management
                 </NavLink>
-                <NavLink to="/rooms/types" className={childNavLinkClass}>
-                  Room Types
-                </NavLink>
+                {isAdmin && (
+                  <NavLink to="/settings/rates" className={childNavLinkClass}>
+                    Room Rates
+                  </NavLink>
+                )}
                 <NavLink to="/settings/users" className={childNavLinkClass}>
                   User Management
                 </NavLink>

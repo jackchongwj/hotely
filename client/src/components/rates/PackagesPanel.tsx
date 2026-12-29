@@ -70,8 +70,8 @@ const PackagesPanel = ({ packages, onChanged }: { packages: RoomPackage[]; onCha
         </div>
       )}
 
-      <form onSubmit={submit} className="px-6 py-4 border-t dark:border-gray-700 grid gap-3 sm:grid-cols-6 items-end">
-        <p className="sm:col-span-6 text-sm font-medium text-gray-700 dark:text-gray-300">{editing ? 'Change package' : 'Add a package'}</p>
+      <form onSubmit={submit} className="px-6 pt-8 pb-4 border-t dark:border-gray-700 grid gap-3 sm:grid-cols-6 items-end">
+        <p className="sm:col-span-6 text-sm font-medium text-gray-700 dark:text-gray-300">{editing ? 'Edit package' : 'Add a package'}</p>
         <label className="sm:col-span-1 text-xs text-gray-500 dark:text-gray-400">Code<input className={`${field} mt-1 w-full uppercase`} value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} maxLength={20} placeholder="BKF" required /></label>
         <label className="sm:col-span-2 text-xs text-gray-500 dark:text-gray-400">Name<input className={`${field} mt-1 w-full`} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={60} placeholder="Breakfast" required /></label>
         <label className="sm:col-span-1 text-xs text-gray-500 dark:text-gray-400">Price<input type="number" min="0" step="0.01" className={`${field} mt-1 w-full`} value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></label>

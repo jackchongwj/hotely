@@ -17,7 +17,6 @@ import PlatformPayouts from './components/billing/PlatformPayouts';
 import RatesPage from './components/rates/RatesPage';
 import Reports from './components/reports/Reports';
 import RoomOperations from './components/operations/RoomOperations';
-import RoomTypes from './components/rooms/RoomTypes';
 import UserManagement from './components/settings/UserManagement';
 import NewBooking from './components/booking/NewBooking';
 import RoomMatrix from './components/rooms/RoomMatrix';
@@ -91,9 +90,10 @@ function AppRoutes() {
       <Route path="/finance/platforms" element={
         <ProtectedRoute><DashboardLayout><PlatformPayouts /></DashboardLayout></ProtectedRoute>
       } />
-      <Route path="/finance/rates" element={
+      <Route path="/settings/rates" element={
         <ProtectedRoute><DashboardLayout><RatesPage /></DashboardLayout></ProtectedRoute>
       } />
+      <Route path="/finance/rates" element={<Navigate to="/settings/rates?tab=plans" replace />} />
       <Route path="/finance/reports" element={
         <ProtectedRoute><DashboardLayout><Reports /></DashboardLayout></ProtectedRoute>
       } />
@@ -103,9 +103,7 @@ function AppRoutes() {
       <Route path="/booking/calendar" element={<Navigate to="/booking/reservations" replace />} />
       <Route path="/booking/walk-in" element={<Navigate to="/booking/new?mode=walk-in" replace />} />
 
-      <Route path="/rooms/types" element={
-        <ProtectedRoute><DashboardLayout><RoomTypes /></DashboardLayout></ProtectedRoute>
-      } />
+      <Route path="/rooms/types" element={<Navigate to="/settings/rates" replace />} />
       <Route path="/settings/users" element={
         <ProtectedRoute><DashboardLayout><UserManagement /></DashboardLayout></ProtectedRoute>
       } />
