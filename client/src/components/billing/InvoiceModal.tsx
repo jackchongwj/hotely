@@ -1,3 +1,4 @@
+import { Bone, SkeletonList, SkeletonParagraph, SkeletonRegion } from '../common/Skeleton';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { XIcon, LinkIcon, DownloadIcon, SendIcon, BanIcon, PlusIcon, CheckCircleIcon, AlertTriangleIcon, Undo2Icon } from 'lucide-react';
@@ -158,7 +159,12 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
         </div>
 
         {loading ? (
-          <div className="flex-1 flex items-center justify-center py-16 text-sm text-gray-500 dark:text-gray-400">Loading invoice…</div>
+          <SkeletonRegion label="Loading invoice" className="flex-1 p-6 space-y-5">
+            <div className="flex justify-between"><Bone className="h-5 w-40" /><Bone className="h-5 w-24" /></div>
+            <SkeletonParagraph lines={2} />
+            <SkeletonList n={4} lead={false} trail={false} />
+            <Bone className="h-20 w-1/3 ml-auto" />
+          </SkeletonRegion>
         ) : !invoice ? (
           <div className="flex-1 flex items-center justify-center py-16 text-sm text-red-500">Failed to load invoice</div>
         ) : (

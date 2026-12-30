@@ -1,3 +1,4 @@
+import { SkeletonTableRows } from '../common/Skeleton';
 import { useEffect, useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import { reservationApi, reservationStatus, reservationTotal, Reservation, Guest, RoomDetail } from '../../services/api';
@@ -15,11 +16,13 @@ const STATUS_COLORS: Record<string, string> = {
 export function RecentReservations() {
   const { money } = useCurrency();
   const [reservations, setReservations] = useState<Reservation[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     reservationApi.getAll(1, 5)
       .then(({ reservations }) => setReservations(reservations))
-      .catch(reportError);
+      .catch(reportError)
+      .finally(() => setLoading(false));
   }, []);
 
   return (
@@ -29,7 +32,7 @@ export function RecentReservations() {
       </div>
 
       <div className="overflow-x-auto scrollbar-hide">
-        <table className="w-full">
+        <table className="w-full" aria-busy={loading}>
           <thead>
             <tr className="text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider border-b border-gray-100 dark:border-gray-700">
               <th className="pb-3 pl-2">Guest</th>
@@ -42,6 +45,7 @@ export function RecentReservations() {
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-50 dark:divide-gray-700">
+            {loading && <SkeletonTableRows rows={5} cols={7} />}
             {reservations.map((res) => {
               const guest = typeof res.customerId === 'object' ? res.customerId as Guest : null;
               const guestName = guest ? `${guest.firstName} ${guest.lastName}` : '—';
@@ -79,7 +83,7 @@ export function RecentReservations() {
                 </tr>
               );
             })}
-            {reservations.length === 0 && (
+            {!loading && reservations.length === 0 && (
               <tr>
                 <td colSpan={7}><EmptyState message="No recent reservations." /></td>
               </tr>

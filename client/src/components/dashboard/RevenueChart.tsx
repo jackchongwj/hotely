@@ -1,3 +1,4 @@
+import { SkeletonChart, SkeletonRegion } from '../common/Skeleton';
 import { useEffect, useState } from 'react';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -14,11 +15,13 @@ const weekdayOf = (date: string) => DAY_LABELS[new Date(`${date}T00:00:00`).getD
 export function RevenueChart() {
   const { money } = useCurrency();
   const [data, setData] = useState<{ name: string; revenue: number }[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     dashboardApi.getWeeklyRevenue()
       .then(({ days }) => setData(days.map((d) => ({ name: weekdayOf(d.date), revenue: d.revenue }))))
-      .catch(reportError);
+      .catch(reportError)
+      .finally(() => setLoading(false));
   }, []);
 
   return (
@@ -31,6 +34,7 @@ export function RevenueChart() {
       </div>
 
       <div className="h-[350px] w-full">
+        {loading ? <SkeletonRegion label="Loading revenue"><SkeletonChart height={350} /></SkeletonRegion> : (
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
             <defs>
@@ -50,6 +54,7 @@ export function RevenueChart() {
             <Area type="monotone" dataKey="revenue" stroke="#2563eb" strokeWidth={3} fillOpacity={1} fill="url(#colorRevenue)" />
           </AreaChart>
         </ResponsiveContainer>
+        )}
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import { Bone, SkeletonRegion } from '../common/Skeleton';
 import type { LucideIcon } from 'lucide-react';
 import { TrendingDown, TrendingUp } from 'lucide-react';
 
@@ -8,6 +9,7 @@ interface StatCardProps {
   changeType: 'positive' | 'negative';
   icon: LucideIcon;
   index?: number;
+  loading?: boolean;
 }
 
 export function StatCard({
@@ -15,7 +17,8 @@ export function StatCard({
   value,
   change,
   changeType,
-  icon: Icon
+  icon: Icon,
+  loading = false,
 }: StatCardProps) {
   const isPositive = changeType === 'positive';
   return (
@@ -41,9 +44,13 @@ export function StatCard({
       </div>
       <div className="mt-4">
         <p className="text-sm text-gray-600 dark:text-gray-400">{title}</p>
-        <p className="text-2xl font-bold text-[#1e2433] dark:text-gray-100 mt-1">
-          {value}
-        </p>
+        {loading ? (
+          <SkeletonRegion label={`Loading ${title}`} className="mt-2"><Bone className="h-7 w-24" /></SkeletonRegion>
+        ) : (
+          <p className="text-2xl font-bold text-[#1e2433] dark:text-gray-100 mt-1">
+            {value}
+          </p>
+        )}
       </div>
     </div>
   );

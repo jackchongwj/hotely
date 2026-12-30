@@ -1,3 +1,4 @@
+import { SkeletonCalendarRows, SkeletonList, SkeletonRegion } from '../common/Skeleton';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PlusIcon } from 'lucide-react';
@@ -68,10 +69,12 @@ const RatesPage = () => {
         ))}
       </div>
 
-      {tab === 'calendar' ? <PriceCalendar plans={plans ?? []} roomTypes={roomTypes} rates={allRates} onChanged={load} /> : tab === 'types' ? <RoomTypesPanel types={roomTypes} plans={plans ?? []} rates={allRates} loading={loadingTypes} onChanged={load} /> : tab === 'packages' ? <PackagesPanel packages={packages} onChanged={load} /> : (
+      {loadingTypes && (tab === 'calendar' || tab === 'packages') ? (
+        <SkeletonRegion label="Loading rates" className="bg-white dark:bg-gray-800 rounded-lg shadow"><SkeletonCalendarRows rows={6} /></SkeletonRegion>
+      ) : tab === 'calendar' ? <PriceCalendar plans={plans ?? []} roomTypes={roomTypes} rates={allRates} onChanged={load} /> : tab === 'types' ? <RoomTypesPanel types={roomTypes} plans={plans ?? []} rates={allRates} loading={loadingTypes} onChanged={load} /> : tab === 'packages' ? <PackagesPanel packages={packages} onChanged={load} /> : (
         <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
           <nav aria-label="Rate plans" className="space-y-1">
-            {plans === null && <p className="text-sm text-gray-600 dark:text-gray-400">Loading…</p>}
+            {plans === null && <SkeletonRegion label="Loading rate plans"><SkeletonList n={4} lead={false} trail={false} /></SkeletonRegion>}
             {plans?.map((p) => (
               <button key={p._id} type="button" onClick={() => setSelected(p._id)} aria-current={p._id === selected}
                 className={`w-full text-left rounded-md px-3 py-2 border ${p._id === selected ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'border-transparent hover:bg-gray-100 dark:hover:bg-gray-800'}`}>

@@ -1,3 +1,4 @@
+import { Bone, SkeletonRegion } from '../common/Skeleton';
 import { useEffect, useState } from 'react';
 import { CheckCircle2, XCircle, AlertCircle, Clock } from 'lucide-react';
 import { roomApi, Room } from '../../services/api';
@@ -5,9 +6,10 @@ import { reportError } from '../../lib/toast';
 
 export function RoomStatusGrid() {
   const [rooms, setRooms] = useState<Room[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    roomApi.getAll().then(({ rooms }) => setRooms(rooms)).catch(reportError);
+    roomApi.getAll().then(({ rooms }) => setRooms(rooms)).catch(reportError).finally(() => setLoading(false));
   }, []);
 
   const total = rooms.length || 1;
@@ -29,11 +31,23 @@ export function RoomStatusGrid() {
     <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow border border-gray-100 dark:border-gray-700 h-full">
       <div className="flex justify-between items-center mb-6">
         <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Room Status</h3>
-        <span className="text-xs font-medium px-2 py-1 bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded-full">
-          Total: {rooms.length} Rooms
-        </span>
+        {loading ? <Bone className="h-6 w-24 rounded-full" /> : (
+          <span className="text-xs font-medium px-2 py-1 bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded-full">
+            Total: {rooms.length} Rooms
+          </span>
+        )}
       </div>
 
+      {loading ? (
+        <SkeletonRegion label="Loading room status" className="space-y-5">
+          {statuses.map((s) => (
+            <div key={s.label} className="space-y-2">
+              <div className="flex justify-between"><Bone className="h-5 w-28" /><Bone className="h-5 w-12" /></div>
+              <Bone className="h-2 w-full rounded-full" />
+            </div>
+          ))}
+        </SkeletonRegion>
+      ) : (
       <div className="space-y-5">
         {statuses.map((s) => {
           const pct = rooms.length > 0 ? Math.round((s.count / total) * 100) : 0;
@@ -58,20 +72,21 @@ export function RoomStatusGrid() {
           );
         })}
       </div>
+      )}
 
       <div className="mt-6 pt-6 border-t border-gray-100 dark:border-gray-700">
         <div className="flex justify-between text-center">
           <div>
             <p className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wide">Occupancy</p>
-            <p className="text-xl font-bold text-gray-900 dark:text-gray-100 mt-1">{occupancyPct}%</p>
+            <p className="text-xl font-bold text-gray-900 dark:text-gray-100 mt-1">{loading ? '—' : `${occupancyPct}%`}</p>
           </div>
           <div>
             <p className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wide">Vacant</p>
-            <p className="text-xl font-bold text-gray-900 dark:text-gray-100 mt-1">{vacant}</p>
+            <p className="text-xl font-bold text-gray-900 dark:text-gray-100 mt-1">{loading ? '—' : vacant}</p>
           </div>
           <div>
             <p className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wide">Maintenance</p>
-            <p className="text-xl font-bold text-gray-900 dark:text-gray-100 mt-1">{maintenance + outOfOrder}</p>
+            <p className="text-xl font-bold text-gray-900 dark:text-gray-100 mt-1">{loading ? '—' : maintenance + outOfOrder}</p>
           </div>
         </div>
       </div>

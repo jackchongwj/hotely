@@ -1,3 +1,4 @@
+import { Bone, SkeletonList, SkeletonRegion } from '../common/Skeleton';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -200,7 +201,13 @@ const ProcessPayment = () => {
   if (loadFailed) {
     return <div className={`${card} p-8 text-center text-sm text-red-500`}>Could not load this folio. <Link className="underline" to="/finance/billing">Back to billing</Link></div>;
   }
-  if (!invoice) return <div className={`${card} p-8 text-center text-sm text-gray-500 dark:text-gray-400`}>Loading folio…</div>;
+  if (!invoice) return (
+    <SkeletonRegion label="Loading folio" className={`${card} p-8 space-y-5`}>
+      <Bone className="h-6 w-48" />
+      <SkeletonList n={4} lead={false} trail={false} />
+      <Bone className="h-24 w-full" />
+    </SkeletonRegion>
+  );
 
   const closed = invoice.status === 'paid' || invoice.status === 'void';
   const status = waiting ? 'Waiting for payment' : 'Ready';

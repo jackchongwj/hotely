@@ -1,3 +1,4 @@
+import { Bone, SkeletonCalendarRows, SkeletonRegion } from '../common/Skeleton';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeftIcon, ChevronRightIcon, XIcon, LogInIcon, LogOutIcon } from 'lucide-react';
 import { calendarApi, reservationApi, roomApi, CalendarReservation, CalendarRoom, RoomDetail } from '../../services/api';
@@ -279,7 +280,7 @@ function ResPopover({
         <div className="px-4 pb-3 border-t dark:border-gray-700 pt-3 space-y-2">
           <p className="text-xs font-medium text-gray-700 dark:text-gray-300">Assign Room</p>
           {loadingRooms ? (
-            <p className="text-xs text-gray-500 dark:text-gray-400">Loading rooms…</p>
+            <SkeletonRegion label="Loading rooms"><Bone className="h-8 w-full" /></SkeletonRegion>
           ) : vacantRooms.length === 0 ? (
             <p className="text-xs text-red-500">No vacant {res.roomType?.name ?? ''} rooms available.</p>
           ) : (
@@ -421,7 +422,7 @@ const BookingCalendar = ({ embedded = false }: BookingCalendarProps) => {
       {/* Grid */}
       <div className="overflow-x-auto scrollbar-hide">
         {loading ? (
-          <div className="py-16 text-center text-sm text-gray-500 dark:text-gray-400">Loading…</div>
+          <SkeletonRegion label="Loading calendar" className="min-w-[640px]"><SkeletonCalendarRows rows={10} /></SkeletonRegion>
         ) : (
           <div style={{ minWidth: LABEL_W + DAYS * DAY_W }}>
             <DayHeader rangeStart={rangeStart} />

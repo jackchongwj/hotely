@@ -1,3 +1,4 @@
+import { SkeletonList, SkeletonRegion } from '../common/Skeleton';
 import { useEffect, useState } from 'react';
 import { CheckCircleIcon, CircleDashedIcon, CopyIcon, SettingsIcon } from 'lucide-react';
 import { channelApi, ChannelOverview, ChannelPlatform } from '../../services/api';
@@ -39,7 +40,7 @@ const ChannelConnections = () => {
       </p>
 
       {failed && <p className="text-sm text-red-500">Could not load the platform status.</p>}
-      {!data && !failed && <p className="text-sm text-gray-500 dark:text-gray-400">Loading…</p>}
+      {!data && !failed && <SkeletonRegion label="Loading platform status"><SkeletonList n={4} /></SkeletonRegion>}
 
       <ul className="divide-y divide-gray-100 dark:divide-gray-700">
         {data?.platforms.map(p => (

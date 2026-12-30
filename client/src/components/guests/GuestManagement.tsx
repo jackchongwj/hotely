@@ -1,6 +1,6 @@
 import EmptyState, { EmptyTableRow } from '../common/EmptyState';
 import { confirm as confirmDialog } from '../../lib/confirm';
-import { SkeletonTableRows } from '../common/Skeleton';
+import { SkeletonTableRows, SkeletonList, SkeletonRegion } from '../common/Skeleton';
 import useEscapeKey from '../../hooks/useEscapeKey';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { toastSuccess, toastError, reportError } from '../../lib/toast';
@@ -304,7 +304,7 @@ const GuestManagement = () => {
             </div>
             <div className="overflow-y-auto scrollbar-hide flex-1">
               {historyLoading ? (
-                <p className="text-center text-sm text-gray-600 dark:text-gray-400 py-8">Loading…</p>
+                <SkeletonRegion label="Loading stays" className="px-6"><SkeletonList n={4} lead={false} /></SkeletonRegion>
               ) : history.length === 0 ? (
                 <p className="text-center text-sm text-gray-600 dark:text-gray-400 py-8">No reservations found for this guest.</p>
               ) : (

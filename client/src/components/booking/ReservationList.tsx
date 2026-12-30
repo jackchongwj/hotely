@@ -1,6 +1,6 @@
 import { EmptyTableRow } from '../common/EmptyState';
 import { confirm as confirmDialog } from '../../lib/confirm';
-import { SkeletonTableRows } from '../common/Skeleton';
+import { SkeletonTableRows, Bone, SkeletonForm, SkeletonRegion } from '../common/Skeleton';
 import useEscapeKey from '../../hooks/useEscapeKey';
 import React, { useState, useEffect, useCallback } from 'react';
 import { toastSuccess, toastError, reportError } from '../../lib/toast';
@@ -613,7 +613,7 @@ const ReservationList = () => {
             <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">{editReservation.reservationId}</p>
             {editError && <p className="mb-3 text-sm text-red-500">{editError}</p>}
             {editLoading ? (
-              <p className="py-6 text-center text-sm text-gray-500 dark:text-gray-400">Loading…</p>
+              <SkeletonRegion label="Loading reservation" className="py-2"><SkeletonForm fields={6} columns={2} /></SkeletonRegion>
             ) : (
               <form onSubmit={handleEdit} className="space-y-4">
                 <div>
@@ -764,7 +764,7 @@ const ReservationList = () => {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Assign Room</label>
                   {vacantLoading ? (
-                    <p className="text-sm text-gray-500 dark:text-gray-400">Loading available rooms…</p>
+                    <SkeletonRegion label="Loading available rooms"><Bone className="h-9 w-full" /></SkeletonRegion>
                   ) : vacantRooms.length === 0 ? (
                     <p className="text-sm text-red-500">No vacant {rt?.name ?? ''} rooms available right now.</p>
                   ) : (

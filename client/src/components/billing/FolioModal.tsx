@@ -1,3 +1,4 @@
+import { SkeletonList, SkeletonRegion } from '../common/Skeleton';
 import React, { useState, useEffect } from 'react';
 import { XIcon, PlusIcon, TrashIcon, ReceiptIcon } from 'lucide-react';
 import { folioApi, FolioCharge, Reservation, Guest, RoomDetail, PendingApprovalError } from '../../services/api';
@@ -100,7 +101,7 @@ const FolioModal = ({ reservation, onClose }: Props) => {
 
           {/* Folio charges */}
           {loading ? (
-            <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-4">Loading…</p>
+            <SkeletonRegion label="Loading charges"><SkeletonList n={2} lead={false} trail={false} /></SkeletonRegion>
           ) : charges.length === 0 ? (
             <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-4">No additional charges yet.</p>
           ) : (

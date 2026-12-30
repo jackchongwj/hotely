@@ -1,3 +1,4 @@
+import { SkeletonForm, SkeletonRegion } from '../common/Skeleton';
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircleIcon, CircleDashedIcon, PencilIcon, PlusIcon, SendIcon } from 'lucide-react';
 import { emailApi, EmailStatus, EmailTemplate } from '../../services/api';
@@ -84,7 +85,7 @@ const EmailConfirmations = () => {
   return shell(
     <>
       {failed && <p className="text-sm text-red-500">Could not load the email settings.</p>}
-      {!status && !templates && !failed && <p className="text-sm text-gray-500 dark:text-gray-400">Loading…</p>}
+      {!status && !templates && !failed && <SkeletonRegion label="Loading email settings"><SkeletonForm fields={3} /></SkeletonRegion>}
 
       {status && (
         <section aria-labelledby="email-sender" className="space-y-3">

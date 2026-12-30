@@ -1,3 +1,4 @@
+import { SkeletonList, SkeletonRegion } from '../common/Skeleton';
 import { useEffect, useState } from 'react';
 import { CheckCircleIcon, CircleDashedIcon, CopyIcon, SettingsIcon } from 'lucide-react';
 import { paymentApi, GatewayInfo } from '../../services/api';
@@ -41,7 +42,7 @@ const PaymentGateways = () => {
       </p>
 
       {failed && <p className="text-sm text-red-500">Could not load the gateway status.</p>}
-      {!gateways && !failed && <p className="text-sm text-gray-500 dark:text-gray-400">Loading…</p>}
+      {!gateways && !failed && <SkeletonRegion label="Loading gateway status"><SkeletonList n={3} /></SkeletonRegion>}
 
       <ul className="divide-y divide-gray-100 dark:divide-gray-700">
         {gateways?.map(g => (

@@ -1,3 +1,4 @@
+import { SkeletonList, SkeletonRegion } from '../common/Skeleton';
 import { useState, useEffect } from 'react';
 import { UsersIcon, BedIcon, CheckIcon } from 'lucide-react';
 import { guestApi, roomApi, reservationApi, rateApi, companyApi, Guest, RoomDetail, RatePlan, StayQuote, Company } from '../../services/api';
@@ -24,6 +25,8 @@ const BookingForm = () => {
   const [step, setStep] = useState(1);
   const [guests, setGuests] = useState<Guest[]>([]);
   const [roomTypes, setRoomTypes] = useState<RoomDetail[]>([]);
+  const [guestsLoading, setGuestsLoading] = useState(true);
+  const [typesLoading, setTypesLoading] = useState(true);
   const [guestSearch, setGuestSearch] = useState('');
   const [selectedGuest, setSelectedGuest] = useState<Guest | null>(null);
   const [creating, setCreating] = useState(false);
@@ -66,8 +69,8 @@ const BookingForm = () => {
   const blocked = !!quote && quote.violations.length > 0 && !override;
 
   useEffect(() => {
-    guestApi.getAll(1, 500).then(({ guests }) => setGuests(guests)).catch(reportError);
-    roomApi.getTypes().then(({ roomDetails }) => setRoomTypes(roomDetails)).catch(reportError);
+    guestApi.getAll(1, 500).then(({ guests }) => setGuests(guests)).catch(reportError).finally(() => setGuestsLoading(false));
+    roomApi.getTypes().then(({ roomDetails }) => setRoomTypes(roomDetails)).catch(reportError).finally(() => setTypesLoading(false));
   }, []);
 
   const filteredGuests = guestSearch.trim()
@@ -164,6 +167,7 @@ const BookingForm = () => {
                     <input className={inputCls} placeholder="Name or email…" value={guestSearch} onChange={e => setGuestSearch(e.target.value)} />
                   </div>
                   <div className="border dark:border-gray-700 rounded-md overflow-hidden max-h-64 overflow-y-auto scrollbar-hide">
+                    {guestsLoading && <SkeletonRegion label="Loading guests" className="px-4"><SkeletonList n={4} trail={false} /></SkeletonRegion>}
                     {filteredGuests.map(g => (
                       <button
                         key={g._id}
@@ -174,7 +178,7 @@ const BookingForm = () => {
                         <div className="text-xs text-gray-600 dark:text-gray-400">{g.email} · {g.customerId}</div>
                       </button>
                     ))}
-                    {filteredGuests.length === 0 && <p className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400">No guests found.</p>}
+                    {!guestsLoading && filteredGuests.length === 0 && <p className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400">No guests found.</p>}
                   </div>
                   <button onClick={() => setCreating(true)} className="text-sm text-blue-600 dark:text-blue-400 hover:underline">
                     + Create new guest
@@ -272,7 +276,8 @@ const BookingForm = () => {
                     </div>
                   </div>
                 ))}
-                {roomTypes.length === 0 && <p className="text-sm text-gray-600 dark:text-gray-400">No room types available.</p>}
+                {typesLoading && <SkeletonRegion label="Loading room types" className="col-span-full"><SkeletonList n={3} lead={false} trail={false} /></SkeletonRegion>}
+                {!typesLoading && roomTypes.length === 0 && <p className="text-sm text-gray-600 dark:text-gray-400">No room types available.</p>}
               </div>
 
               {quoteError && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{quoteError}</p>}

@@ -1,3 +1,4 @@
+import { Bone, SkeletonParagraph, SkeletonRegion } from '../common/Skeleton';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircleIcon, ClockIcon, CreditCardIcon, LandmarkIcon, LockIcon } from 'lucide-react';
@@ -73,7 +74,7 @@ const PayPage = () => {
   };
 
   if (missing) return <Shell><Notice icon={ClockIcon} tone="text-gray-500 dark:text-gray-400" title="Link not found">Check that you copied the whole address from the email, or ask the hotel to send a new one.</Notice></Shell>;
-  if (!data) return <Shell><p className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">Loading…</p></Shell>;
+  if (!data) return <Shell><SkeletonRegion label="Loading your invoice" className="py-6 space-y-5"><Bone className="h-6 w-1/2" /><SkeletonParagraph lines={2} /><Bone className="h-24 w-full" /><Bone className="h-11 w-full" /></SkeletonRegion></Shell>;
 
   const { link, invoice, hotel, guestFirstName, providers } = data;
   const amount = money(hotel.currencySymbol, link.amount);

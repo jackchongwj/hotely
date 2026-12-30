@@ -1,3 +1,4 @@
+import { Bone, SkeletonForm, SkeletonRegion } from '../common/Skeleton';
 import React, { useState, useEffect } from 'react';
 import { hotelSettingsApi, HotelSettings as HotelSettingsType } from '../../services/api';
 import { useSearchParams } from 'react-router-dom';
@@ -88,7 +89,12 @@ const HotelSettings = () => {
 
   const current = CATEGORIES.find(c => c.id === tab) ?? CATEGORIES[0];
 
-  if (loading) return <div className="py-12 text-center text-sm text-gray-600 dark:text-gray-400">Loading…</div>;
+  if (loading) return (
+    <SkeletonRegion label="Loading hotel settings" className="bg-white dark:bg-gray-800 rounded-lg shadow p-6 space-y-6">
+      <Bone className="h-5 w-40" />
+      <SkeletonForm fields={6} columns={2} />
+    </SkeletonRegion>
+  );
 
   return (
     <div className="w-full max-w-[96rem] mx-auto lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-10 items-start">

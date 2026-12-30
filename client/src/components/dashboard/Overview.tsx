@@ -15,12 +15,14 @@ const Overview = () => {
   const [revenue, setRevenue] = useState<number | null>(null);
   const [arrivals, setArrivals] = useState<number | null>(null);
   const [departures, setDepartures] = useState<number | null>(null);
+  const [settled, setSettled] = useState({ occupancy: false, revenue: false, arrivals: false, departures: false });
 
   useEffect(() => {
-    dashboardApi.getOccupancy().then(setOccupancy).catch(reportError);
-    dashboardApi.getDailyRevenue().then(r => setRevenue(r.revenue)).catch(reportError);
-    dashboardApi.getArrivals().then(r => setArrivals(r.count)).catch(reportError);
-    dashboardApi.getDepartures().then(r => setDepartures(r.count)).catch(reportError);
+    const done = (key: keyof typeof settled) => setSettled(s => ({ ...s, [key]: true }));
+    dashboardApi.getOccupancy().then(setOccupancy).catch(reportError).finally(() => done('occupancy'));
+    dashboardApi.getDailyRevenue().then(r => setRevenue(r.revenue)).catch(reportError).finally(() => done('revenue'));
+    dashboardApi.getArrivals().then(r => setArrivals(r.count)).catch(reportError).finally(() => done('arrivals'));
+    dashboardApi.getDepartures().then(r => setDepartures(r.count)).catch(reportError).finally(() => done('departures'));
   }, []);
 
   const stats = [
@@ -30,6 +32,7 @@ const Overview = () => {
       change: '',
       changeType: 'positive' as const,
       icon: BedDouble,
+      loading: !settled.occupancy,
     },
     {
       title: "Today's Revenue",
@@ -37,6 +40,7 @@ const Overview = () => {
       change: '',
       changeType: 'positive' as const,
       icon: DollarSign,
+      loading: !settled.revenue,
     },
     {
       title: 'Check-ins Today',
@@ -44,6 +48,7 @@ const Overview = () => {
       change: '',
       changeType: 'positive' as const,
       icon: LogIn,
+      loading: !settled.arrivals,
     },
     {
       title: 'Check-outs Today',
@@ -51,6 +56,7 @@ const Overview = () => {
       change: '',
       changeType: 'positive' as const,
       icon: LogOut,
+      loading: !settled.departures,
     },
   ];
 

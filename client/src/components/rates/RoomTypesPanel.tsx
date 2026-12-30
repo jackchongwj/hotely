@@ -1,3 +1,4 @@
+import { SkeletonList, SkeletonRegion } from '../common/Skeleton';
 import { confirm as confirmDialog } from '../../lib/confirm';
 import useEscapeKey from '../../hooks/useEscapeKey';
 import React, { useState } from 'react';
@@ -82,7 +83,7 @@ const RoomTypesPanel = ({ types, plans, rates, loading, onChanged }: { types: Ro
 
         <div className="p-6">
           {loading ? (
-            <p className="text-center text-sm text-gray-600 dark:text-gray-400 py-8">Loading…</p>
+            <SkeletonRegion label="Loading room types"><SkeletonList n={4} lead={false} /></SkeletonRegion>
           ) : types.length === 0 ? (
             <EmptyState message="No room types yet." sub="Add a room type to start creating rooms." />
           ) : (

@@ -1,3 +1,4 @@
+import { SkeletonAppShell } from './components/common/Skeleton';
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -30,7 +31,7 @@ import PayPage from './components/pay/PayPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
-  if (loading) return <div className="min-h-screen flex items-center justify-center text-gray-600 dark:text-gray-400">Loading…</div>;
+  if (loading) return <SkeletonAppShell />;
   if (!user) return <Navigate to="/login" replace />;
   return <>{children}</>;
 }

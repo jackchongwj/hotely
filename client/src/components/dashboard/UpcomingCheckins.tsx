@@ -1,3 +1,4 @@
+import { Bone, SkeletonList, SkeletonRegion } from '../common/Skeleton';
 import EmptyState from '../common/EmptyState';
 import { useEffect, useState } from 'react';
 import { Clock } from 'lucide-react';
@@ -7,23 +8,28 @@ import { reportError } from '../../lib/toast';
 export function UpcomingCheckins() {
   const [arrivals, setArrivals] = useState<Reservation[]>([]);
   const [count, setCount] = useState(0);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     reservationApi.getArrivalsToday()
       .then(({ reservations, count }) => { setArrivals(reservations); setCount(count); })
-      .catch(reportError);
+      .catch(reportError)
+      .finally(() => setLoading(false));
   }, []);
 
   return (
     <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow border border-gray-100 dark:border-gray-700 h-full">
       <div className="flex justify-between items-center mb-6">
         <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Today's Check-ins</h3>
-        <span className="bg-blue-600 text-white text-xs font-bold px-2 py-1 rounded-full">
-          {count}
-        </span>
+        {loading ? <Bone className="h-6 w-7 rounded-full" /> : (
+          <span className="bg-blue-600 text-white text-xs font-bold px-2 py-1 rounded-full">
+            {count}
+          </span>
+        )}
       </div>
 
       <div className="space-y-4">
+        {loading && <SkeletonRegion label="Loading check-ins"><SkeletonList n={3} trail={false} /></SkeletonRegion>}
         {arrivals.map((res) => {
           const guest = typeof res.customerId === 'object' ? res.customerId as Guest : null;
           const guestName = guest ? `${guest.firstName} ${guest.lastName}` : '—';
@@ -51,7 +57,7 @@ export function UpcomingCheckins() {
             </div>
           );
         })}
-        {arrivals.length === 0 && (
+        {!loading && arrivals.length === 0 && (
           <EmptyState message="No arrivals scheduled for today." />
         )}
       </div>

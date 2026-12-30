@@ -1,3 +1,4 @@
+import { Bone, SkeletonList, SkeletonRegion, SkeletonTiles } from '../common/Skeleton';
 import { useCallback, useEffect, useState } from 'react';
 import { MoonIcon } from 'lucide-react';
 import { nightAuditApi, AuditPreview, AuditRun, AuditFigures } from '../../services/api';
@@ -66,7 +67,13 @@ const NightAuditPage = () => {
     } catch (err) { reportError(err); load(); } finally { setBusy(false); }
   };
 
-  if (!preview) return <p className="text-sm text-gray-600 dark:text-gray-400">Loading…</p>;
+  if (!preview) return (
+    <SkeletonRegion label="Loading night audit" className="space-y-6">
+      <div className={`${card} p-6 space-y-3`}><Bone className="h-4 w-32" /><Bone className="h-8 w-56" /><Bone className="h-3 w-72 max-w-full" /></div>
+      <div className={`${card} p-6`}><SkeletonList n={3} lead={false} trail={false} /></div>
+      <SkeletonTiles n={4} />
+    </SkeletonRegion>
+  );
   const { checks, figures } = preview;
   const open = checks.arrivalsNotCheckedIn.length + checks.departuresNotCheckedOut.length + checks.occupiedWithoutStay.length;
 
@@ -141,7 +148,7 @@ const NightAuditPage = () => {
 
       <section className={card} aria-label="Days closed">
         <div className="px-6 py-4 border-b dark:border-gray-700"><h2 className="text-base font-medium text-gray-800 dark:text-gray-100">Days closed</h2></div>
-        {runs === null ? <p className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400">Loading…</p> : runs.length === 0 ? (
+        {runs === null ? <SkeletonRegion label="Loading closed days" className="px-6"><SkeletonList n={3} lead={false} /></SkeletonRegion> : runs.length === 0 ? (
           <div className="px-6 py-8"><EmptyState message="No day has been closed yet." sub="The first audit runs after 03:00 hotel time, or when you press Run." /></div>
         ) : (
           <div className="overflow-x-auto">

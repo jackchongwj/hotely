@@ -7,7 +7,7 @@ import { useSort } from '../../hooks/useSort';
 import { confirm as confirmDialog } from '../../lib/confirm';
 import { reportError, toastSuccess } from '../../lib/toast';
 import EmptyState, { EmptyTableRow } from '../common/EmptyState';
-import { SkeletonTableRows } from '../common/Skeleton';
+import { SkeletonTableRows, SkeletonList, SkeletonRegion, SkeletonTiles } from '../common/Skeleton';
 import SortableTh, { THEAD_CLASS } from '../common/SortableTh';
 
 const inputCls = 'block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 px-3 text-sm';
@@ -68,7 +68,7 @@ const NewCountModal = ({ onClose, onDone }: { onClose: () => void; onDone: () =>
         </div>
         <div className="px-5 py-4 overflow-y-auto">
           {items === null ? (
-            <p className="text-center text-sm text-gray-600 dark:text-gray-400 py-8">Loading…</p>
+            <SkeletonRegion label="Loading items"><SkeletonList n={6} lead={false} /></SkeletonRegion>
           ) : shown.length === 0 ? (
             <EmptyState message="No items match." />
           ) : (
@@ -172,7 +172,7 @@ const ReportModal = ({ countId, isAdmin, onClose, onApplied }: { countId: string
         </div>
 
         {!data ? (
-          <p className="text-center text-sm text-gray-600 dark:text-gray-400 py-12">Loading…</p>
+          <SkeletonRegion label="Loading count" className="px-5 py-5 space-y-4"><SkeletonTiles n={3} /><SkeletonList n={5} lead={false} trail={false} /></SkeletonRegion>
         ) : (
           <>
             <div className="grid grid-cols-3 gap-3 px-5 pt-4">

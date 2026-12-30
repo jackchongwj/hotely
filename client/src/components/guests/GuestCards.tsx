@@ -1,3 +1,4 @@
+import { SkeletonList, SkeletonRegion } from '../common/Skeleton';
 import { useEffect, useState } from 'react';
 import { CreditCardIcon, PlusIcon, StarIcon, Trash2Icon, XIcon } from 'lucide-react';
 import { guestApi, Guest, GuestCard, CARD_BRANDS } from '../../services/api';
@@ -68,7 +69,7 @@ const GuestCards = ({ guest, onClose }: { guest: Guest; onClose: () => void }) =
           Only the brand, last 4 digits, expiry and name on the card are kept, enough to recognise the card at check-in. The full number and security code are never stored. To take a payment, use Process Payment.
         </p>
 
-        {cards === null && <p className="text-sm text-gray-500 dark:text-gray-400">Loading…</p>}
+        {cards === null && <SkeletonRegion label="Loading saved cards"><SkeletonList n={2} trail={false} /></SkeletonRegion>}
         {cards && cards.length === 0 && !adding && <EmptyState message="No cards saved for this guest." />}
 
         <ul className="space-y-2">

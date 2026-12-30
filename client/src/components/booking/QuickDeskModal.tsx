@@ -1,3 +1,4 @@
+import { SkeletonList, SkeletonRegion } from '../common/Skeleton';
 import { useEffect, useMemo, useState } from 'react';
 import { LogInIcon, LogOutIcon, SearchIcon, XIcon } from 'lucide-react';
 import { reservationApi, type Guest, type Reservation, type RoomDetail, type Room } from '../../services/api';
@@ -73,7 +74,7 @@ const QuickDeskModal = ({ mode, version, onClose, onCheckIn, onCheckOut }: Props
         </div>
         <div className="p-5 overflow-y-auto">
           {loading ? (
-            <p className="text-center text-sm text-gray-600 dark:text-gray-400 py-8">Loading…</p>
+            <SkeletonRegion label="Loading guests"><SkeletonList n={4} /></SkeletonRegion>
           ) : rows.length === 0 ? (
             <EmptyState message={checkingIn ? 'No arrivals waiting.' : 'Nobody is checked in.'} sub={query ? 'Try a different search.' : undefined} />
           ) : (

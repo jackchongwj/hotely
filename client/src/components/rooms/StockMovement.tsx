@@ -1,3 +1,4 @@
+import { SkeletonList, SkeletonRegion } from '../common/Skeleton';
 import { useEffect, useState } from 'react';
 import { XIcon } from 'lucide-react';
 import { inventoryApi, type InventoryItem, type StockMovement } from '../../services/api';
@@ -75,7 +76,7 @@ export const HistoryModal = ({ item, onClose }: { item: InventoryItem; onClose: 
         </div>
         <div className="overflow-y-auto">
           {rows === null ? (
-            <p className="text-center text-sm text-gray-600 dark:text-gray-400 py-8">Loading…</p>
+            <SkeletonRegion label="Loading movements" className="px-5"><SkeletonList n={6} lead={false} trail={false} /></SkeletonRegion>
           ) : rows.length === 0 ? (
             <EmptyState message="No movements recorded." sub="Receive or use stock, or run a stock count." />
           ) : (
