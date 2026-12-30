@@ -2,7 +2,7 @@ import PDFDocument from 'pdfkit';
 import { alias } from 'drizzle-orm/pg-core';
 import { asc, eq, sql } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
-import { invoices, invoiceLineItems, invoicePayments, reservations, guests, roomDetails, folios, hotelSettings, users } from '../db/schema.js';
+import { invoices, invoiceLineItems, invoicePayments, reservations, guests, roomDetails, folios, folioWindows, hotelSettings, users } from '../db/schema.js';
 import { nextInvoiceNumber } from '../db/sequences.js';
 import { invoiceTaxes } from '../utils/invoiceTaxes.js';
 import { rateGroups } from '../utils/stayNights.js';
@@ -14,7 +14,7 @@ import { sendInvoiceEmail } from '../services/email.service.js';
 import { sendPaymentReceiptEmail, sendRefundEmail } from '../services/paymentEmails.js';
 import { addPayment, addRefund, resettleInvoice, parseDeskPayment, PaymentError } from '../services/payments.service.js';
 import { recordOtaPrepaid } from '../services/ota.service.js';
-import { guestInvoiceOf, guestWindow } from '../services/folioWindows.service.js';
+import { chargeIn, guestInvoiceOf, guestWindow, isCompanyInvoice, roomBlockIn, windowOfInvoice } from '../services/folioWindows.service.js';
 import { METHOD_LABELS } from '../utils/paymentLabels.js';
 
 const db = getDb();
@@ -22,7 +22,7 @@ const reservationGuest = alias(guests, 'reservation_guest');
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const buildLineItems = async (reservation, roomType, groups, packageRows = []) => {
+const buildLineItems = (roomType, groups, packageRows, folioRows) => {
   const items = [];
 
   for (const { rate, nights, total } of groups) {
@@ -36,8 +36,7 @@ const buildLineItems = async (reservation, roomType, groups, packageRows = []) =
 
   for (const { description, quantity, unitPrice, total } of packageRows) items.push({ description, quantity, unitPrice, total });
 
-  const reservationFolios = await db.select().from(folios).where(eq(folios.reservationId, reservation.id));
-  for (const f of reservationFolios) {
+  for (const f of folioRows) {
     items.push({
       description: `${f.category}: ${f.description}`,
       quantity:    1,
@@ -120,22 +119,36 @@ export const populateInvoice = async (id) => {
 
 // ─── Controllers ──────────────────────────────────────────────────────────────
 
-/** What an invoice for this stay says right now: its lines, subtotal and taxes. */
-const invoiceFigures = async (reservationId) => {
-  const [reservation] = await db.select().from(reservations).where(eq(reservations.id, reservationId));
+/**
+ * What one window's invoice says right now: its lines, subtotal and taxes. A window carries the stay's room block when the
+ * stay routes it there (null = the guest's window) and each folio extra routed to it; taxes follow the room block, so a
+ * window without it pays no SST or tourism tax.
+ */
+export const invoiceFigures = async (reservationId, window = null, q = db) => {
+  const [reservation] = await q.select().from(reservations).where(eq(reservations.id, reservationId));
   if (!reservation) throw new PaymentError(404, 'Reservation not found');
-  const [roomType] = await db.select().from(roomDetails).where(eq(roomDetails.id, reservation.roomTypeId));
-  const [settings] = await db.select().from(hotelSettings).limit(1);
-  const nightRows = await nightsFor(reservationId);
+  const win = window ?? await guestWindow(reservationId, q);
+  const [roomType] = await q.select().from(roomDetails).where(eq(roomDetails.id, reservation.roomTypeId));
+  const [settings] = await q.select().from(hotelSettings).limit(1);
+  const withRoom  = roomBlockIn(reservation, win);
+  const nightRows = withRoom ? await nightsFor(reservationId) : [];
   const groups    = rateGroups(nightRows);
   const planId    = reservation.ratePlanId ?? (await defaultPlan()).id;
-  const packageRows = packageLines(reservation.packageLines ?? await packagesOfPlan(planId), { nights: nightRows.length, adults: reservation.numAdults });
-  const lineItems = await buildLineItems(reservation, roomType, groups, packageRows);
+  const packageRows = withRoom ? packageLines(reservation.packageLines ?? await packagesOfPlan(planId), { nights: nightRows.length, adults: reservation.numAdults }) : [];
+  const folioRows = (await q.select().from(folios).where(eq(folios.reservationId, reservationId)).orderBy(asc(folios.createdAt))).filter((f) => chargeIn(f, win));
+  const lineItems = buildLineItems(roomType, groups, packageRows, folioRows);
   const subtotal  = +lineItems.reduce((s, i) => s + i.total, 0).toFixed(2);
-  const [guest]   = reservation.customerId ? await db.select().from(guests).where(eq(guests.id, reservation.customerId)) : [];
+  const [guest]   = reservation.customerId ? await q.select().from(guests).where(eq(guests.id, reservation.customerId)) : [];
   const taxablePackages = +packageRows.filter((l) => l.taxable).reduce((sum, l) => sum + l.total, 0).toFixed(2);
   const taxes     = invoiceTaxes({ subtotal, roomCharge: +groups.reduce((sum, g) => sum + g.total, 0).toFixed(2), taxablePackages, nights: nightRows.length, nationality: guest?.nationality, settings });
-  return { reservation, lineItems, subtotal, taxes };
+  return { reservation, window: win, lineItems, subtotal, taxes };
+};
+
+/** Replaces an invoice's lines and totals with these figures. The caller settles the balance afterwards. */
+export const writeInvoiceFigures = async (q, invoiceId, { lineItems, subtotal, taxes }) => {
+  await q.delete(invoiceLineItems).where(eq(invoiceLineItems.invoiceId, invoiceId));
+  if (lineItems.length) await q.insert(invoiceLineItems).values(lineItems.map((li, position) => ({ ...li, invoiceId, position })));
+  await q.update(invoices).set({ subtotal, ...taxes, updatedAt: new Date() }).where(eq(invoices.id, invoiceId));
 };
 
 /**
@@ -145,25 +158,49 @@ const invoiceFigures = async (reservationId) => {
 export const refreshInvoice = async (invoiceId) => {
   const [invoice] = await db.select().from(invoices).where(eq(invoices.id, invoiceId));
   if (!invoice || invoice.status === 'void') return false;
-  const { lineItems, subtotal, taxes } = await invoiceFigures(invoice.reservationId);
+  const figures = await invoiceFigures(invoice.reservationId, await windowOfInvoice(invoice));
+  const { lineItems, taxes } = figures;
   const stored = await db.select({ description: invoiceLineItems.description, total: invoiceLineItems.total })
     .from(invoiceLineItems).where(eq(invoiceLineItems.invoiceId, invoiceId)).orderBy(asc(invoiceLineItems.position));
   const same = stored.length === lineItems.length && stored.every((l, i) => l.description === lineItems[i].description && l.total === lineItems[i].total)
     && invoice.total === taxes.total;
   if (same) return false;
-  await db.transaction(async (tx) => {
-    await tx.delete(invoiceLineItems).where(eq(invoiceLineItems.invoiceId, invoiceId));
-    if (lineItems.length) await tx.insert(invoiceLineItems).values(lineItems.map((li, position) => ({ ...li, invoiceId, position })));
-    await tx.update(invoices).set({ subtotal, ...taxes, updatedAt: new Date() }).where(eq(invoices.id, invoiceId));
-  });
+  await db.transaction((tx) => writeInvoiceFigures(tx, invoiceId, figures));
   await resettleInvoice(invoiceId);
   return true;
 };
 
+/** Brings every invoice of a stay up to date, for when a charge is posted or taken off the folio. */
+export const refreshStayInvoices = async (reservationId) => {
+  const rows = await db.select({ id: invoices.id }).from(invoices).where(eq(invoices.reservationId, reservationId));
+  for (const { id } of rows) await refreshInvoice(id);
+};
+
+/** Inserts a window's first invoice from what is routed to it. Runs inside the stay's lock. */
+const createWindowInvoice = async (tx, window) => {
+  const { reservation, lineItems, subtotal, taxes } = await invoiceFigures(window.reservationId, window, tx);
+  const [invoice] = await tx.insert(invoices).values({
+    invoiceNumber: await nextInvoiceNumber(),
+    windowId: window.id,
+    reservationId: window.reservationId,
+    guestId: reservation.customerId ?? null,
+    subtotal,
+    ...taxes,
+    amountPaid: 0,
+    balance: taxes.total,
+    dueDate: reservation.departureDate,
+    status: taxes.total > 0 ? 'draft' : 'paid',
+  }).returning();
+  if (lineItems.length) await tx.insert(invoiceLineItems).values(lineItems.map((li, position) => ({ ...li, invoiceId: invoice.id, position })));
+  return invoice;
+};
+
+/** The stay's lock: one at a time per stay, so two requests at once cannot make two invoices or cross a move. */
+export const lockStay = (tx, reservationId) => tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`invoice:${reservationId}`}))`);
+
 /** The invoice for a stay, created from the room price and folio charges the first time it is asked for. */
 export const ensureInvoice = async (reservationId) => db.transaction(async (tx) => {
-  // One at a time per stay, so two requests at once cannot make two invoices.
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`invoice:${reservationId}`}))`);
+  await lockStay(tx, reservationId);
   const existing = await guestInvoiceOf(reservationId, tx);
   if (existing) {
     if (existing.windowId) return { invoice: existing, created: false };
@@ -171,35 +208,36 @@ export const ensureInvoice = async (reservationId) => db.transaction(async (tx) 
     const [upgraded] = await tx.update(invoices).set({ windowId: window.id }).where(eq(invoices.id, existing.id)).returning();
     return { invoice: upgraded, created: false };
   }
-
-  const { reservation, lineItems, subtotal, taxes } = await invoiceFigures(reservationId);
-  const { total } = taxes;
-  const window = await guestWindow(reservationId, tx);
-
-  const invoiceNumber = await nextInvoiceNumber();
-  const [invoice] = await tx.insert(invoices).values({
-    invoiceNumber,
-    windowId: window.id,
-    reservationId,
-    guestId: reservation.customerId ?? null,
-    subtotal,
-    ...taxes,
-    amountPaid: 0,
-    balance: total,
-    dueDate: reservation.departureDate,
-    status: 'draft',
-  }).returning();
-
-  if (lineItems.length) {
-    await tx.insert(invoiceLineItems).values(lineItems.map((li, position) => ({ ...li, invoiceId: invoice.id, position })));
-  }
-
-  return { invoice, created: true };
+  const [reservation] = await tx.select({ id: reservations.id }).from(reservations).where(eq(reservations.id, reservationId));
+  if (!reservation) throw new PaymentError(404, 'Reservation not found');
+  return { invoice: await createWindowInvoice(tx, await guestWindow(reservationId, tx)), created: true };
 });
+
+/** The invoice of any window of a stay (the guest's or a company's), made the first time it is asked for. */
+export const ensureWindowInvoice = async (windowId) => {
+  const [window] = await db.select().from(folioWindows).where(eq(folioWindows.id, windowId));
+  if (!window?.reservationId) throw new PaymentError(404, 'Window not found');
+  if (window.billTo === 'guest') return ensureInvoice(window.reservationId);
+  return db.transaction(async (tx) => {
+    await lockStay(tx, window.reservationId);
+    const [existing] = await tx.select().from(invoices).where(eq(invoices.windowId, window.id));
+    if (existing) return { invoice: existing, created: false };
+    return { invoice: await createWindowInvoice(tx, window), created: true };
+  });
+};
 
 export const getOrCreateInvoice = async (req, res) => {
   try {
     const { invoice, created } = await ensureInvoice(req.params.reservationId);
+    res.status(created ? 201 : 200).json({ invoice: toClient(await populateInvoice(invoice.id)) });
+  } catch (error) {
+    res.status(error instanceof PaymentError ? error.status : 400).json({ message: error.message });
+  }
+};
+
+export const getOrCreateWindowInvoice = async (req, res) => {
+  try {
+    const { invoice, created } = await ensureWindowInvoice(req.params.windowId);
     res.status(created ? 201 : 200).json({ invoice: toClient(await populateInvoice(invoice.id)) });
   } catch (error) {
     res.status(error instanceof PaymentError ? error.status : 400).json({ message: error.message });
@@ -218,8 +256,10 @@ export const recordPayment = async (req, res) => {
       : await addPayment(req.params.id, parseDeskPayment(req.body), { recordedById: req.user?.id });
 
     // Fire-and-forget receipt email
-    const [guest] = invoice.guestId ? await db.select().from(guests).where(eq(guests.id, invoice.guestId)) : [null];
-    sendPaymentReceiptEmail(guest, invoice, payment);
+    if (!(await isCompanyInvoice(invoice.id))) {
+      const [guest] = invoice.guestId ? await db.select().from(guests).where(eq(guests.id, invoice.guestId)) : [null];
+      sendPaymentReceiptEmail(guest, invoice, payment);
+    }
 
     res.json({ invoice: toClient(await populateInvoice(req.params.id)) });
   } catch (error) {
@@ -256,6 +296,7 @@ export const sendInvoice = async (req, res) => {
     const invoice = await populateInvoice(req.params.id);
     if (!invoice) return res.status(404).json({ message: 'Invoice not found' });
 
+    if (await isCompanyInvoice(invoice.id)) return res.status(400).json({ message: 'A company invoice is not emailed to the guest. Download the PDF and send it to the company.' });
     const guest = invoice.guestId;
     if (!guest?.email) return res.status(400).json({ message: 'Guest has no email address' });
 

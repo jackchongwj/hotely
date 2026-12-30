@@ -76,6 +76,9 @@ const settle = async (tx, invoice) => {
 };
 
 /** Rebuilds an invoice's paid amount, balance and status from its payments, after its total has changed. */
+/** Same as resettleInvoice, inside a transaction the caller already holds. */
+export const settleInvoiceIn = async (tx, invoiceId) => settle(tx, await lockInvoice(tx, invoiceId));
+
 export const resettleInvoice = (invoiceId) => db.transaction(async (tx) => settle(tx, await lockInvoice(tx, invoiceId)));
 
 /**

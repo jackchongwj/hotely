@@ -2,8 +2,13 @@ import { asc, eq } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { folios, reservations, users } from '../db/schema.js';
 import { toClient } from '../utils/serialize.js';
+import { refreshStayInvoices } from './invoice.controller.js';
 
 const db = getDb();
+
+// The charge is already saved, so a failure to update the invoices must not turn the request into an error; the night audit tries again.
+const refreshInvoicesQuietly = (reservationId) =>
+  refreshStayInvoices(reservationId).catch((err) => console.error('Could not refresh the invoices of a stay after a folio change:', err.message));
 
 export const getFolioCharges = async (req, res) => {
   try {
@@ -16,6 +21,7 @@ export const getFolioCharges = async (req, res) => {
       description: folios.description,
       amount: folios.amount,
       category: folios.category,
+      windowId: folios.windowId,
       createdAt: folios.createdAt,
       addedByFname: users.fname,
       addedByLname: users.lname,
@@ -50,6 +56,7 @@ export const addFolioCharge = async (req, res) => {
       reservationId, description, amount: Number(amount), category: category ?? 'Other',
       addedById: req.user?.id,
     }).returning();
+    await refreshInvoicesQuietly(reservationId);
     res.status(201).json({ charge: toClient(charge) });
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -60,6 +67,7 @@ export const deleteFolioCharge = async (req, res) => {
   try {
     const [charge] = await db.delete(folios).where(eq(folios.id, req.params.id)).returning();
     if (!charge) return res.status(404).json({ message: 'Charge not found' });
+    await refreshInvoicesQuietly(charge.reservationId);
     res.json({ message: 'Charge removed' });
   } catch (error) {
     res.status(500).json({ message: error.message });

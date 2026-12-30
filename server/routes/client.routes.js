@@ -32,11 +32,12 @@ import { getAnnouncements, createAnnouncement, updateAnnouncement, deleteAnnounc
 import { getShifts, createShift, updateShift, deleteShift } from '../controllers/shift.controller.js';
 import { getOccupancyTrend, getRevenueByType, getKPIs, getRevenueTrend, getBookingChannels, getMonthlySummary } from '../controllers/analytics.controller.js';
 import { getFolioCharges, addFolioCharge, deleteFolioCharge } from '../controllers/folio.controller.js';
+import { listWindows, createCompanyWindow, deleteWindow, moveCharge, splitCharge, moveRoomBlock } from '../controllers/folioWindow.controller.js';
 import { exportReservations, exportGuests, exportHousekeeping } from '../controllers/export.controller.js';
-import { getOrCreateInvoice, recordPayment, refundPayment, voidInvoice, sendInvoice, getInvoicePDF } from '../controllers/invoice.controller.js';
+import { getOrCreateInvoice, getOrCreateWindowInvoice, recordPayment, refundPayment, voidInvoice, sendInvoice, getInvoicePDF } from '../controllers/invoice.controller.js';
 import { approvable } from '../middleware/approval.middleware.js';
 import { getApprovals, getPendingCount, approveRequest, rejectRequest } from '../controllers/approval.controller.js';
-import { describeGuest, describeReservation, describePayment, describeRefund, describeHoldCapture } from '../utils/approvalSummaries.js';
+import { describeGuest, describeReservation, describePayment, describeRefund, describeHoldCapture, describeMoveCharge, describeSplitCharge, describeRoomWindow, describeRemoveWindow } from '../utils/approvalSummaries.js';
 import { getAllTickets, createTicket, updateTicket, deleteTicket, getTicketStats } from '../controllers/maintenance.controller.js';
 
 const router = express.Router();
@@ -158,6 +159,12 @@ router.get('/activity-log', requireAdminAuth, getActivityLogs);
 router.get('/folio', requireAuth, getFolioCharges);
 router.post('/folio', requireAuth, approvable('folio.add', 'Add a folio charge', addFolioCharge));
 router.delete('/folio/:id', requireAuth, approvable('folio.delete', 'Remove a folio charge', deleteFolioCharge));
+router.post('/folio/:id/move', requireAuth, approvable('folio.move', 'Move a folio charge to another window', moveCharge, describeMoveCharge));
+router.post('/folio/:id/split', requireAuth, approvable('folio.split', 'Split a folio charge between windows', splitCharge, describeSplitCharge));
+router.get('/folio-windows', requireAuth, listWindows);
+router.post('/folio-windows', requireAuth, createCompanyWindow);
+router.delete('/folio-windows/:id', requireAuth, approvable('folio.window.delete', 'Remove a billing window', deleteWindow, describeRemoveWindow));
+router.put('/reservation-list/:id/room-window', requireAuth, approvable('folio.room.move', 'Bill the room charges to another window', moveRoomBlock, describeRoomWindow));
 
 // Hotel settings (admin only for write)
 router.get('/settings/hotel', requireAuth, getHotelSettings);
@@ -200,6 +207,7 @@ router.get('/export/housekeeping', requireAuth, heavyLimiter, exportHousekeeping
 
 // Invoice management
 router.get( '/invoices/reservation/:reservationId', requireAuth,      getOrCreateInvoice);
+router.get( '/invoices/window/:windowId',           requireAuth,      getOrCreateWindowInvoice);
 router.post('/invoices/:id/payment',                requireAuth,      approvable('invoice.payment', 'Record a payment', recordPayment, describePayment));
 router.post('/invoices/:id/refund',                 requireAuth,      approvable('invoice.refund', 'Refund a payment', refundPayment, describeRefund));
 router.get( '/invoices/:id/payment-links',          requireAuth,      listPaymentLinks);

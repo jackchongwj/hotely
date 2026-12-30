@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
-import { guests, invoices, reservations } from '../db/schema.js';
+import { folios, folioWindows, guests, invoices, reservations } from '../db/schema.js';
 
 const db = getDb();
 
@@ -37,3 +37,23 @@ export const describePayment = async (req) => {
   const { method, amount } = req.body ?? {};
   return inv && `Record ${method} payment of ${amount} on invoice ${inv.invoiceNumber}`;
 };
+
+const windowName = async (id) => {
+  if (!id) return 'the guest';
+  const [w] = await db.select().from(folioWindows).where(eq(folioWindows.id, id));
+  return w ? (w.billTo === 'guest' ? 'the guest' : w.label || 'a company') : 'another window';
+};
+
+export const describeMoveCharge = async (req) => {
+  const [charge] = await db.select().from(folios).where(eq(folios.id, req.params.id));
+  return charge && `Move the charge "${charge.description}" (${charge.amount.toFixed(2)}) to ${await windowName(req.body?.windowId)}`;
+};
+
+export const describeSplitCharge = async (req) => {
+  const [charge] = await db.select().from(folios).where(eq(folios.id, req.params.id));
+  return charge && `Split ${req.body?.amount} off the charge "${charge.description}" (${charge.amount.toFixed(2)}) to ${await windowName(req.body?.windowId)}`;
+};
+
+export const describeRoomWindow = async (req) => `Bill the room charges of a stay to ${await windowName(req.body?.windowId)}`;
+
+export const describeRemoveWindow = async (req) => `Remove ${await windowName(req.params.id)}'s billing window and send its charges back to the guest`;

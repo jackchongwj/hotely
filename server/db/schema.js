@@ -149,6 +149,7 @@ export const reservations = pgTable('reservations', {
   roomTypeId: uuid('room_type_id').references(() => roomDetails.id),
   ratePlanId: uuid('rate_plan_id').references(() => ratePlans.id),
   companyId: uuid('company_id').references(() => companies.id),
+  roomWindowId: uuid('room_window_id').references(() => folioWindows.id, { onDelete: 'set null' }), // the window billed for the room block; null = the guest's
   // The plan's packages as they were when it was booked: null on a stay booked before this was kept (read from the plan instead).
   packageLines: jsonb('package_lines'),
   bookingChannel: text('booking_channel').notNull(),
@@ -377,6 +378,7 @@ export const folios = pgTable('folios', {
   description: text('description').notNull(),
   amount: doublePrecision('amount').notNull(),
   category: text('category').default('Other'), // Room Service | Minibar | Laundry | Parking | Phone | Spa | Other
+  windowId: uuid('window_id').references(() => folioWindows.id, { onDelete: 'set null' }), // null = the guest's window
   addedById: uuid('added_by_id').references(() => users.id),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
@@ -656,4 +658,5 @@ export const folioWindows = pgTable('folio_windows', {
 }, (t) => ({
   oneGuestWindow: uniqueIndex('folio_windows_one_guest').on(t.reservationId).where(sql`${t.billTo} = 'guest'`),
   reservationIdx: index('folio_windows_reservation_idx').on(t.reservationId),
+  oneCompanyWindow: uniqueIndex('folio_windows_one_company').on(t.reservationId, t.companyId).where(sql`${t.billTo} = 'company'`),
 }));
