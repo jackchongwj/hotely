@@ -1,8 +1,9 @@
 import { eq } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
-import { hotelSettings, invoicePayments, invoices, reservations, roomDetails } from '../db/schema.js';
+import { hotelSettings, invoicePayments, reservations, roomDetails } from '../db/schema.js';
 import { addRefund, PaymentError } from './payments.service.js';
 import { roomChargeFor } from './stayRates.service.js';
+import { guestInvoiceOf } from './folioWindows.service.js';
 
 const db = getDb();
 
@@ -16,7 +17,7 @@ const load = async (reservationId) => {
   if (!reservation) throw new PaymentError(404, 'Reservation not found');
   const [roomType] = reservation.roomTypeId ? await db.select().from(roomDetails).where(eq(roomDetails.id, reservation.roomTypeId)) : [null];
   const [settings] = await db.select().from(hotelSettings).limit(1);
-  const [invoice] = await db.select().from(invoices).where(eq(invoices.reservationId, reservationId));
+  const invoice = await guestInvoiceOf(reservationId);
   const ledger = invoice ? await db.select().from(invoicePayments).where(eq(invoicePayments.invoiceId, invoice.id)) : [];
   return { reservation, roomType, settings, invoice, ledger };
 };

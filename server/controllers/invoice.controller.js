@@ -1,6 +1,6 @@
 import PDFDocument from 'pdfkit';
 import { alias } from 'drizzle-orm/pg-core';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { invoices, invoiceLineItems, invoicePayments, reservations, guests, roomDetails, folios, hotelSettings, users } from '../db/schema.js';
 import { nextInvoiceNumber } from '../db/sequences.js';
@@ -14,6 +14,7 @@ import { sendInvoiceEmail } from '../services/email.service.js';
 import { sendPaymentReceiptEmail, sendRefundEmail } from '../services/paymentEmails.js';
 import { addPayment, addRefund, resettleInvoice, parseDeskPayment, PaymentError } from '../services/payments.service.js';
 import { recordOtaPrepaid } from '../services/ota.service.js';
+import { guestInvoiceOf, guestWindow } from '../services/folioWindows.service.js';
 import { METHOD_LABELS } from '../utils/paymentLabels.js';
 
 const db = getDb();
@@ -160,16 +161,25 @@ export const refreshInvoice = async (invoiceId) => {
 };
 
 /** The invoice for a stay, created from the room price and folio charges the first time it is asked for. */
-export const ensureInvoice = async (reservationId) => {
-  const [existingInvoice] = await db.select().from(invoices).where(eq(invoices.reservationId, reservationId));
-  if (existingInvoice) return { invoice: existingInvoice, created: false };
+export const ensureInvoice = async (reservationId) => db.transaction(async (tx) => {
+  // One at a time per stay, so two requests at once cannot make two invoices.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`invoice:${reservationId}`}))`);
+  const existing = await guestInvoiceOf(reservationId, tx);
+  if (existing) {
+    if (existing.windowId) return { invoice: existing, created: false };
+    const window = await guestWindow(reservationId, tx);
+    const [upgraded] = await tx.update(invoices).set({ windowId: window.id }).where(eq(invoices.id, existing.id)).returning();
+    return { invoice: upgraded, created: false };
+  }
 
   const { reservation, lineItems, subtotal, taxes } = await invoiceFigures(reservationId);
   const { total } = taxes;
+  const window = await guestWindow(reservationId, tx);
 
   const invoiceNumber = await nextInvoiceNumber();
-  const [invoice] = await db.insert(invoices).values({
+  const [invoice] = await tx.insert(invoices).values({
     invoiceNumber,
+    windowId: window.id,
     reservationId,
     guestId: reservation.customerId ?? null,
     subtotal,
@@ -181,11 +191,11 @@ export const ensureInvoice = async (reservationId) => {
   }).returning();
 
   if (lineItems.length) {
-    await db.insert(invoiceLineItems).values(lineItems.map((li, position) => ({ ...li, invoiceId: invoice.id, position })));
+    await tx.insert(invoiceLineItems).values(lineItems.map((li, position) => ({ ...li, invoiceId: invoice.id, position })));
   }
 
   return { invoice, created: true };
-};
+});
 
 export const getOrCreateInvoice = async (req, res) => {
   try {

@@ -1,6 +1,6 @@
 import { and, asc, count, eq, gt, ilike, lt, ne, or, sql } from 'drizzle-orm';
 import { getDb } from "../db/client.js";
-import { reservations, rooms, guests, roomDetails, housekeeping, invoices, ratePlans, reservationNights, companies } from "../db/schema.js";
+import { reservations, rooms, guests, roomDetails, housekeeping, ratePlans, reservationNights, companies } from "../db/schema.js";
 import { nextReservationId } from "../db/sequences.js";
 import { settleDepositOnCancel } from "../services/deposits.service.js";
 import { toClient } from "../utils/serialize.js";
@@ -16,6 +16,7 @@ import { getBusinessDate, dayRange } from '../services/businessDate.service.js';
 import { earnedByDay } from '../services/revenue.service.js';
 import { priceStay, packageSnapshot } from '../services/ratePlans.service.js';
 import { companyForBooking } from './companies.controller.js';
+import { guestInvoiceOf } from '../services/folioWindows.service.js';
 
 const db = getDb();
 
@@ -526,7 +527,7 @@ export const checkOutReservation = async (req, res) => {
 
     // An unpaid balance stops check-out unless staff confirm they want to carry on.
     if (req.body?.allowUnpaid !== true) {
-      const [invoice] = await db.select().from(invoices).where(eq(invoices.reservationId, id));
+      const invoice = await guestInvoiceOf(id);
       if (invoice && invoice.status !== 'void' && invoice.balance > 0) {
         return res.status(409).json({
           code: 'UNPAID_BALANCE', balance: invoice.balance, invoiceId: invoice.id,

@@ -242,7 +242,8 @@ export const rates = pgTable('rates', {
 export const invoices = pgTable('invoices', {
   id: uuid('id').defaultRandom().primaryKey(),
   invoiceNumber: text('invoice_number').unique(), // "INV-0001", nullable
-  reservationId: uuid('reservation_id').notNull().unique().references(() => reservations.id),
+  windowId: uuid('window_id').unique().references(() => folioWindows.id, { onDelete: 'set null' }), // null on an invoice made before windows existed: it counts as the guest's
+  reservationId: uuid('reservation_id').notNull().references(() => reservations.id), // the stay it is about
   guestId: uuid('guest_id').references(() => guests.id),
   subtotal: doublePrecision('subtotal').notNull(),
   taxRate: doublePrecision('tax_rate').default(0),
@@ -262,6 +263,7 @@ export const invoices = pgTable('invoices', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
 }, (t) => ({
   statusIdx: index('invoices_status_idx').on(t.status),
+  reservationIdx: index('invoices_reservation_idx').on(t.reservationId),
 }));
 
 // Invoice.lineItems[] — no refs inside.
@@ -640,4 +642,18 @@ export const companies = pgTable('companies', {
 }, (t) => ({
   nameUnique: uniqueIndex('companies_name_unique').on(sql`lower(${t.name})`),
   regNoUnique: uniqueIndex('companies_reg_no_unique').on(t.regNo).where(sql`${t.regNo} <> ''`),
+}));
+
+// One bill of a stay. The guest's window is made with its invoice; a company window carries what the company pays.
+// A window with no stay of its own (reservationId null) is a master window that collects charges from several stays.
+export const folioWindows = pgTable('folio_windows', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  reservationId: uuid('reservation_id').references(() => reservations.id, { onDelete: 'cascade' }),
+  billTo: text('bill_to').notNull().default('guest'),                   // guest | company
+  companyId: uuid('company_id').references(() => companies.id),
+  label: text('label').notNull().default(''),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+}, (t) => ({
+  oneGuestWindow: uniqueIndex('folio_windows_one_guest').on(t.reservationId).where(sql`${t.billTo} = 'guest'`),
+  reservationIdx: index('folio_windows_reservation_idx').on(t.reservationId),
 }));

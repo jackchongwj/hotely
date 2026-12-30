@@ -1,7 +1,8 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
-import { cardHolds, invoices, reservations } from '../db/schema.js';
+import { cardHolds, reservations } from '../db/schema.js';
 import { addPayment, PaymentError } from './payments.service.js';
+import { guestInvoiceOf } from './folioWindows.service.js';
 
 const db = getDb();
 
@@ -63,7 +64,7 @@ export const captureHold = async (id, amount, userId = null) => {
   if (!(wanted > 0)) throw new PaymentError(400, 'Capture amount must be greater than 0');
   if (wanted > current.amount) throw new PaymentError(400, `A capture cannot be more than the hold of ${current.amount.toFixed(2)}.`);
 
-  const [invoice] = await db.select().from(invoices).where(eq(invoices.reservationId, current.reservationId));
+  const invoice = await guestInvoiceOf(current.reservationId);
   if (!invoice) throw new PaymentError(400, 'Open this stay\'s invoice first, then capture the hold onto it.');
 
   const hold = await settleHold(id, { status: 'captured', capturedAmount: wanted, resolvedById: userId });
