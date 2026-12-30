@@ -7,7 +7,7 @@ import { toastSuccess, toastError, reportError } from '../../lib/toast';
 import { SearchIcon, FilterIcon, CalendarDaysIcon, ListIcon, CheckCircleIcon, XCircleIcon, ClockIcon, InfoIcon, XIcon, SunriseIcon, SunsetIcon, LogInIcon, LogOutIcon, MoreHorizontalIcon, EyeIcon, PencilIcon, CalendarPlusIcon, BanIcon, ScanIcon } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import QRScanModal from '../common/QRScanModal';
-import { reservationApi, rateApi, guestApi, roomApi, reservationStatus, reservationTotal, Reservation, Guest, RoomDetail, RatePlan, Room, PendingApprovalError } from '../../services/api';
+import { reservationApi, rateApi, companyApi, guestApi, roomApi, reservationStatus, reservationTotal, Reservation, Guest, RoomDetail, RatePlan, Room, Company, PendingApprovalError } from '../../services/api';
 import { checkOutGuest } from '../../lib/checkOut';
 import Pagination from '../common/Pagination';
 import BookingCalendar from './BookingCalendar';
@@ -126,6 +126,7 @@ interface EditForm {
   numChildren: number;
   bookingChannel: string;
   ratePlanId: string;
+  companyId: string;
 }
 
 const ReservationList = () => {
@@ -151,7 +152,8 @@ const ReservationList = () => {
   const [editReservation, setEditReservation] = useState<Reservation | null>(null);
   const [editGuests, setEditGuests] = useState<Guest[]>([]);
   const [editRoomTypes, setEditRoomTypes] = useState<RoomDetail[]>([]);
-  const [editForm, setEditForm] = useState<EditForm>({ guestId: '', roomType: '', arrivalDate: '', departureDate: '', numAdults: 1, numChildren: 0, bookingChannel: '', ratePlanId: '' });
+  const [editForm, setEditForm] = useState<EditForm>({ guestId: '', roomType: '', arrivalDate: '', departureDate: '', numAdults: 1, numChildren: 0, bookingChannel: '', ratePlanId: '', companyId: '' });
+  const [editCompanies, setEditCompanies] = useState<Company[]>([]);
   const [editPlans, setEditPlans] = useState<RatePlan[]>([]);
   const [editError, setEditError] = useState('');
   const [editSubmitting, setEditSubmitting] = useState(false);
@@ -249,9 +251,11 @@ const ReservationList = () => {
       numChildren: r.numChildren ?? 0,
       bookingChannel: r.bookingChannel,
       ratePlanId: r.ratePlan?._id ?? '',
+      companyId: r.company?._id ?? '',
     });
     setEditReservation(r);
     if (editPlans.length === 0) rateApi.plans().then(({ plans }) => setEditPlans(plans.filter(p => p.active || p.isDefault))).catch(reportError);
+    if (editCompanies.length === 0) companyApi.list({ limit: 500 }).then(({ companies }) => setEditCompanies(companies)).catch(reportError);
     if (editGuests.length === 0) {
       setEditLoading(true);
       try {
@@ -280,6 +284,7 @@ const ReservationList = () => {
         bookingChannel: editForm.bookingChannel,
         // Sent only when changed: a new plan reprices every night of the stay.
         ...(editForm.ratePlanId && editForm.ratePlanId !== (editReservation.ratePlan?._id ?? '') ? { ratePlanId: editForm.ratePlanId } : {}),
+        ...(editForm.companyId !== (editReservation.company?._id ?? '') ? { companyId: editForm.companyId || null } : {}),
       });
       toastSuccess('Reservation updated');
       setEditReservation(null);
@@ -538,6 +543,7 @@ const ReservationList = () => {
                 {(r.numChildren ?? 0) > 0 && <DetailRow label="Children" value={r.numChildren} />}
                 <DetailRow label="Booking Channel" value={r.bookingChannel} />
                 {r.ratePlan && <DetailRow label="Rate Plan" value={`${r.ratePlan.name} (${r.ratePlan.code})`} />}
+                {r.company && <DetailRow label="Billed to" value={r.company.name} />}
                 <DetailRow label="Total" value={total > 0 ? money(total) : '—'} />
                 <DetailRow label="Created" value={new Date(r.created_at).toLocaleDateString()} />
               </div>
@@ -656,6 +662,13 @@ const ReservationList = () => {
                     {editPlans.map(p => <option key={p._id} value={p._id}>{p.name} ({p.code})</option>)}
                   </select>
                   <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">Changing the plan reprices every night of the stay and takes the new plan's packages.</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1" htmlFor="edit-company">Bill to company</label>
+                  <select id="edit-company" className={inputCls} value={editForm.companyId} onChange={e => setEditForm(f => ({ ...f, companyId: e.target.value }))}>
+                    <option value="">Guest pays</option>
+                    {editCompanies.filter(c => c.active || c._id === editForm.companyId).map(c => <option key={c._id} value={c._id}>{c.name}{c.active ? '' : ' (switched off)'}</option>)}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Booking Channel</label>

@@ -163,17 +163,24 @@ get('/api/reservation-list', ({ query }) => {
   return { reservations: page, ...meta };
 });
 
+const companyForBooking = (id: string) => {
+  const company = find(db.companies, id, 'Company');
+  if (!company.active) throw new HttpError(400, `${company.name} is switched off and cannot take new bookings`);
+  return company;
+};
+
 post('/api/reservation-list', ({ body }) => {
   const guest = db.guests.find((g) => g._id === body.customerId || g.customerId === body.customerId);
   if (!guest) throw new HttpError(404, 'Guest not found with this customerId');
   if (!db.roomDetails.some((t) => t._id === body.roomType)) throw new HttpError(404, 'Room type not found');
-  const plan = db.ratePlans.find((p: Rec) => p._id === (body.ratePlanId ?? defaultPlanOf()._id));
+  const company = body.companyId ? companyForBooking(body.companyId) : null;
+  const plan = db.ratePlans.find((p: Rec) => p._id === (body.ratePlanId || company?.ratePlanId || defaultPlanOf()._id));
   if (!plan) throw new HttpError(404, 'Rate plan not found');
   if (!plan.active) throw new HttpError(409, `The rate plan ${plan.code} is switched off.`);
   const stay = priceOf(plan, body.roomType, body.arrivalDate, body.departureDate, body.numAdults);
   if (stay.violations.length && !body.overrideRestrictions) throw new HttpError(409, stay.violations.map((v) => v.message).join(' '));
   const res = {
-    ratePlanId: plan._id, packageLines: packagesOf(plan).map((p) => ({ ...p })),
+    companyId: company?._id ?? null, ratePlanId: plan._id, packageLines: packagesOf(plan).map((p) => ({ ...p })),
     _id: uid(), reservationId: nextCode('R', db.reservations, 'reservationId'), customerId: guest._id,
     numAdults: body.numAdults, numChildren: body.numChildren ?? 0,
     arrivalDate: iso(Date.parse(body.arrivalDate)), departureDate: iso(Date.parse(body.departureDate)),
@@ -211,6 +218,7 @@ patch('/api/reservation-list/:id', ({ params, body }) => {
   }
   if (planChanged) r.packageLines = packagesOf(next.plan).map((p) => ({ ...p }));
   r.ratePlanId = next.plan._id;
+  if (body.companyId !== undefined && body.companyId !== (r.companyId ?? null)) r.companyId = body.companyId ? companyForBooking(body.companyId)._id : null;
   for (const k of ['numAdults', 'numChildren', 'roomType', 'bookingChannel', 'customerId'] as const) if (body[k] !== undefined) r[k] = body[k];
   if (body.arrivalDate) r.arrivalDate = iso(Date.parse(body.arrivalDate));
   if (body.departureDate) r.departureDate = iso(Date.parse(body.departureDate));
@@ -1141,6 +1149,60 @@ const POSTINGS = ['per_night', 'per_person', 'per_stay'];
 const planOut = (p: Rec) => ({ ...p, packageIds: db.ratePlanPackages.filter((l: Rec) => l.ratePlanId === p._id).map((l: Rec) => l.packageId) });
 const rateOut = (r: Rec) => ({ ...r, daysOfWeek: daysOf(r.dowMask) });
 const realDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && dayKey(Date.parse(`${v}T00:00:00Z`)) === v;
+
+const companyOut = (c: Rec) => {
+  const plan = c.ratePlanId ? db.ratePlans.find((p: Rec) => p._id === c.ratePlanId) : null;
+  return { ...c, ratePlan: plan ? { _id: plan._id, code: plan.code, name: plan.name } : null, reservationCount: db.reservations.filter((r: Rec) => r.companyId === c._id).length };
+};
+const companyFields = (body: Rec, current?: Rec) => {
+  const name = body.name !== undefined ? String(body.name).trim() : current?.name;
+  if (!name) throw new HttpError(400, 'name: Name is required');
+  if (body.type !== undefined && !['company', 'travel_agent'].includes(body.type)) throw new HttpError(400, 'type: Invalid option');
+  if (body.billingEmail && !/^\S+@\S+\.\S+$/.test(String(body.billingEmail).trim())) throw new HttpError(400, 'billingEmail: Billing email is not valid');
+  if (body.commissionPct !== undefined && (body.commissionPct < 0 || body.commissionPct > 100)) throw new HttpError(400, 'commissionPct: Too big');
+  if (body.termsDays !== undefined && (!Number.isInteger(body.termsDays) || body.termsDays < 0 || body.termsDays > 365)) throw new HttpError(400, 'termsDays: Invalid');
+  if (body.creditLimit != null && body.creditLimit < 0) throw new HttpError(400, 'creditLimit: Too small');
+  if (body.ratePlanId && !db.ratePlans.some((p: Rec) => p._id === body.ratePlanId)) throw new HttpError(400, 'Rate plan not found');
+  const regNo = body.regNo !== undefined ? String(body.regNo).trim() : current?.regNo ?? '';
+  const clash = db.companies.find((c: Rec) => c._id !== current?._id && (c.name.toLowerCase() === name.toLowerCase() || (regNo && c.regNo === regNo)));
+  if (clash) throw new HttpError(409, clash.name.toLowerCase() === name.toLowerCase() ? `A company named "${clash.name}" already exists` : `Registration number ${regNo} already belongs to "${clash.name}"`);
+  const out: Rec = { ...body, name, regNo };
+  for (const k of ['billingContact', 'billingEmail', 'billingAddress']) if (out[k] !== undefined) out[k] = String(out[k]).trim();
+  return out;
+};
+
+get('/api/companies', ({ query }) => {
+  const search = query.get('search')?.trim() ?? '';
+  let rows = db.companies.map(companyOut);
+  if (search) rows = rows.filter((c: Rec) => includes(`${c.name} ${c.regNo} ${c.billingContact}`, search));
+  if (query.get('type')) rows = rows.filter((c: Rec) => c.type === query.get('type'));
+  if (query.get('active')) rows = rows.filter((c: Rec) => String(c.active) === query.get('active'));
+  const key = query.get('sort'); const dir = query.get('dir') === 'desc' ? -1 : 1;
+  const by: Record<string, (c: Rec) => string | number> = { name: (c) => c.name.toLowerCase(), type: (c) => c.type, terms: (c) => c.termsDays, stays: (c) => c.reservationCount, status: (c) => Number(c.active) };
+  rows.sort((a: Rec, b: Rec) => { const f = by[key ?? 'name'] ?? by.name; return (f(a) < f(b) ? -1 : f(a) > f(b) ? 1 : 0) * dir; });
+  const { rows: page, ...meta } = paginate(rows, query, 20);
+  return { companies: page, ...meta };
+});
+post('/api/companies', ({ body }) => {
+  const data = companyFields(body);
+  const company: Rec = { type: 'company', billingContact: '', billingEmail: '', billingAddress: '', termsDays: 30, creditLimit: null, ratePlanId: null, commissionPct: 0, active: true, ...data, _id: uid() };
+  db.companies.push(company);
+  logActivity('company_created', `Company "${company.name}" created`, 'company', company._id);
+  return { message: 'Company created', company: companyOut(company) };
+});
+put('/api/companies/:id', ({ params, body }) => {
+  const company = find(db.companies, params.id, 'Company');
+  Object.assign(company, companyFields(body, company));
+  logActivity('company_updated', `Company "${company.name}" updated`, 'company', company._id);
+  return { message: 'Company updated', company: companyOut(company) };
+});
+del('/api/companies/:id', ({ params }) => {
+  const company = find(db.companies, params.id, 'Company');
+  const used = db.reservations.filter((r: Rec) => r.companyId === company._id).length;
+  if (used) throw new HttpError(409, `${company.name} has ${used} stay${used === 1 ? '' : 's'} on record. Switch it off instead of deleting it.`);
+  db.companies.splice(db.companies.indexOf(company), 1);
+  return { message: 'Company deleted' };
+});
 
 get('/api/rate-plans', () => ({ plans: db.ratePlans.map(planOut) }));
 post('/api/rate-plans', ({ body }) => {

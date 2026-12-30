@@ -16,6 +16,7 @@ import ProcessPayment from './components/billing/ProcessPayment';
 import PlatformPayouts from './components/billing/PlatformPayouts';
 import RatesPage from './components/rates/RatesPage';
 import NightAuditPage from './components/audit/NightAuditPage';
+import CompaniesPage from './components/companies/CompaniesPage';
 import Reports from './components/reports/Reports';
 import RoomOperations from './components/operations/RoomOperations';
 import UserManagement from './components/settings/UserManagement';
@@ -93,6 +94,9 @@ function AppRoutes() {
         <ProtectedRoute><DashboardLayout><RatesPage /></DashboardLayout></ProtectedRoute>
       } />
       <Route path="/settings/night-audit" element={<Navigate to="/finance/night-audit" replace />} />
+      <Route path="/finance/companies" element={
+        <ProtectedRoute><DashboardLayout><CompaniesPage /></DashboardLayout></ProtectedRoute>
+      } />
       <Route path="/finance/night-audit" element={
         <ProtectedRoute><DashboardLayout><NightAuditPage /></DashboardLayout></ProtectedRoute>
       } />

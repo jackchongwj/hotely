@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { UsersIcon, BedIcon, CheckIcon } from 'lucide-react';
-import { guestApi, roomApi, reservationApi, rateApi, Guest, RoomDetail, RatePlan, StayQuote } from '../../services/api';
+import { guestApi, roomApi, reservationApi, rateApi, companyApi, Guest, RoomDetail, RatePlan, StayQuote, Company } from '../../services/api';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { reportError } from '../../lib/toast';
 import { useCurrency } from '../../context/CurrencyContext';
@@ -34,13 +34,23 @@ const BookingForm = () => {
   const [error, setError] = useState('');
   const [plans, setPlans] = useState<RatePlan[]>([]);
   const [ratePlanId, setRatePlanId] = useState('');
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [companyId, setCompanyId] = useState('');
   const [quote, setQuote] = useState<StayQuote | null>(null);
   const [quoteError, setQuoteError] = useState('');
   const [override, setOverride] = useState(false);
 
   useEffect(() => {
     rateApi.plans().then(({ plans }) => setPlans(plans.filter(p => p.active))).catch(reportError);
+    companyApi.list({ limit: 500, active: 'true' }).then(({ companies }) => setCompanies(companies)).catch(reportError);
   }, []);
+
+  // A company's own plan is offered first; the clerk can still pick another one.
+  const pickCompany = (id: string) => {
+    setCompanyId(id);
+    const plan = companies.find(c => c._id === id)?.ratePlanId;
+    if (plan && plans.some(p => p._id === plan)) setRatePlanId(plan);
+  };
 
   // The price comes from the server so the rate plan, season and weekday rules are the ones that will be charged.
   useEffect(() => {
@@ -102,6 +112,7 @@ const BookingForm = () => {
         roomId: reservedRoom?.id,
         bookingChannel: booking.bookingChannel,
         ratePlanId: ratePlanId || undefined,
+        companyId: companyId || undefined,
         overrideRestrictions: override || undefined,
       });
       navigate('/booking/reservations');
@@ -220,6 +231,13 @@ const BookingForm = () => {
                   </select>
                 </div>
                 <div>
+                  <label className={labelCls} htmlFor="booking-company">Bill to company <span className="font-normal text-gray-600 dark:text-gray-400">(optional)</span></label>
+                  <select id="booking-company" className={inputCls} value={companyId} onChange={e => pickCompany(e.target.value)}>
+                    <option value="">Guest pays</option>
+                    {companies.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
+                  </select>
+                </div>
+                <div>
                   <label className={labelCls}>Booking Channel</label>
                   <select className={inputCls} value={booking.bookingChannel} onChange={e => setBooking(b => ({ ...b, bookingChannel: e.target.value }))}>
                     {CHANNELS.map(c => <option key={c}>{c}</option>)}
@@ -311,6 +329,12 @@ const BookingForm = () => {
                   <span className="text-gray-600 dark:text-gray-400">Rate plan</span>
                   <span className="font-medium text-gray-800 dark:text-white">{quote?.plan.name ?? '—'}</span>
                 </div>
+                {companyId && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-600 dark:text-gray-400">Bill to</span>
+                    <span className="font-medium text-gray-800 dark:text-white">{companies.find(c => c._id === companyId)?.name}</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="text-gray-600 dark:text-gray-400">Channel</span>
                   <span className="font-medium text-gray-800 dark:text-white">{booking.bookingChannel}</span>

@@ -86,8 +86,30 @@ export interface Reservation {
   noShow?:        boolean;
   /** The rate plan the stay was sold under. Missing on a stay booked before rate plans existed. */
   ratePlan?: { _id: string; code: string; name: string } | null;
+  /** The company or travel agent this stay is billed to, if any. */
+  company?: { _id: string; name: string } | null;
   created_at: string;
 }
+
+export type CompanyType = 'company' | 'travel_agent';
+export interface Company {
+  _id: string;
+  name: string;
+  type: CompanyType;
+  regNo: string;
+  billingContact: string;
+  billingEmail: string;
+  billingAddress: string;
+  termsDays: number;
+  /** Null means no limit. It only ever warns. */
+  creditLimit: number | null;
+  ratePlanId: string | null;
+  ratePlan: { _id: string; code: string; name: string } | null;
+  commissionPct: number;
+  active: boolean;
+  reservationCount: number;
+}
+export type CompanyInput = Partial<Omit<Company, '_id' | 'ratePlan' | 'reservationCount'>>;
 
 export interface HousekeepingTask {
   _id: string;
@@ -286,8 +308,10 @@ export const reservationApi = {
     daysOfStay: number;
     roomType: string;
     bookingChannel: string;
-    /** Sell under this plan; the default plan when left out. */
+    /** Sell under this plan; the default plan when left out (or the company's plan, when a company is given). */
     ratePlanId?: string;
+    /** Bill the stay to this company or travel agent. */
+    companyId?: string;
     /** Administrators only: sell even when the plan's restrictions say no. */
     overrideRestrictions?: boolean;
   }) =>
@@ -302,6 +326,8 @@ export const reservationApi = {
     numAdults?: number; numChildren?: number; bookingChannel?: string;
     /** Move the stay to another rate plan; every night is repriced under it. */
     ratePlanId?: string;
+    /** Bill the stay to a company; null takes it off one. */
+    companyId?: string | null;
   }) =>
     request<{ message: string; reservation: Reservation }>(`/api/reservation-list/${id}`, {
       method: 'PATCH',
@@ -667,6 +693,22 @@ export const nightAuditApi = {
   preview: () => request<AuditPreview>('/api/night-audit/preview'),
   history: () => request<{ runs: AuditRun[] }>('/api/night-audit'),
   run: (noShowIds: string[]) => request<{ run: AuditRun; businessDate: string }>('/api/night-audit', { method: 'POST', body: JSON.stringify({ noShowIds }) }),
+};
+
+export const companyApi = {
+  list: (opts: { page?: number; limit?: number; search?: string; type?: string; active?: string; sort?: { key: string; dir: 'asc' | 'desc' } | null } = {}) => {
+    const params = new URLSearchParams({ page: String(opts.page ?? 1), limit: String(opts.limit ?? 20) });
+    if (opts.search) params.set('search', opts.search);
+    if (opts.type) params.set('type', opts.type);
+    if (opts.active) params.set('active', opts.active);
+    if (opts.sort) { params.set('sort', opts.sort.key); params.set('dir', opts.sort.dir); }
+    return request<{ companies: Company[]; total: number; page: number; pages: number }>(`/api/companies?${params}`);
+  },
+  create: (data: CompanyInput & { name: string }) =>
+    request<{ company: Company }>('/api/companies', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id: string, data: CompanyInput) =>
+    request<{ company: Company }>(`/api/companies/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  remove: (id: string) => request<{ message: string }>(`/api/companies/${id}`, { method: 'DELETE' }),
 };
 
 export const rateApi = {

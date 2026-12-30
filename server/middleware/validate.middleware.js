@@ -49,6 +49,7 @@ export const createReservationSchema = z.object({
   bookingChannel: z.string().min(1, 'Booking channel is required'),
   leadTime:       z.coerce.number().int().min(0).optional().default(0),
   ratePlanId:     z.string().min(1).optional(),
+  companyId:      z.string().uuid('Invalid company').optional(),
   overrideRestrictions: z.boolean().optional(),
 });
 

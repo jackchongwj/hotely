@@ -148,6 +148,7 @@ export const reservations = pgTable('reservations', {
   daysOfStay: integer('days_of_stay').notNull(),
   roomTypeId: uuid('room_type_id').references(() => roomDetails.id),
   ratePlanId: uuid('rate_plan_id').references(() => ratePlans.id),
+  companyId: uuid('company_id').references(() => companies.id),
   // The plan's packages as they were when it was booked: null on a stay booked before this was kept (read from the plan instead).
   packageLines: jsonb('package_lines'),
   bookingChannel: text('booking_channel').notNull(),
@@ -166,6 +167,7 @@ export const reservations = pgTable('reservations', {
   statusIdx: index('reservations_status_idx').on(t.checkedIn, t.checkedOut, t.cancelled),
   arrivalIdx: index('reservations_arrival_idx').on(t.arrivalDate),
   departureIdx: index('reservations_departure_idx').on(t.departureDate),
+  companyIdx: index('reservations_company_idx').on(t.companyId),
 }));
 
 // The price of each night of a stay, fixed when the night was booked, so repricing a room type never rewrites a booking.
@@ -619,3 +621,23 @@ export const auditRuns = pgTable('audit_runs', {
   runAt: timestamp('run_at', { withTimezone: true }).defaultNow(),
   summary: jsonb('summary').notNull(),
 });
+
+// A company or travel agent the hotel bills later. Names and registration numbers are unique so one account is never split in two.
+export const companies = pgTable('companies', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  name: text('name').notNull(),
+  type: text('type').notNull().default('company'),                      // company | travel_agent
+  regNo: text('reg_no').notNull().default(''),
+  billingContact: text('billing_contact').notNull().default(''),
+  billingEmail: text('billing_email').notNull().default(''),
+  billingAddress: text('billing_address').notNull().default(''),
+  termsDays: integer('terms_days').notNull().default(30),
+  creditLimit: doublePrecision('credit_limit'),                         // null = no limit; it only ever warns
+  ratePlanId: uuid('rate_plan_id').references(() => ratePlans.id),
+  commissionPct: doublePrecision('commission_pct').notNull().default(0),
+  active: boolean('active').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+}, (t) => ({
+  nameUnique: uniqueIndex('companies_name_unique').on(sql`lower(${t.name})`),
+  regNoUnique: uniqueIndex('companies_reg_no_unique').on(t.regNo).where(sql`${t.regNo} <> ''`),
+}));

@@ -67,6 +67,7 @@ function load() {
     activity: shift(fx.activity) as Rec[],
     // Filled by seedRates once the room types exist.
     ratePlans: [] as Rec[],
+    companies: [] as Rec[],
     rates: [] as Rec[],
     packages: [] as Rec[],
     ratePlanPackages: [] as Rec[],
@@ -176,6 +177,19 @@ function seedExtras(d: ReturnType<typeof load>) {
 
 export const db = load();
 seedRates(db, uid);
+{
+  const corp = db.ratePlans.find((p: Rec) => p.code === 'CORP');
+  const co = (name: string, type: string, regNo: string, contact: string, termsDays: number, creditLimit: number | null, commissionPct = 0, plan: Rec | null = null, active = true) =>
+    ({ _id: uid(), name, type, regNo, billingContact: contact, billingEmail: `${contact.split(' ')[0].toLowerCase()}@${name.split(' ')[0].toLowerCase()}.example`, billingAddress: '', termsDays, creditLimit, ratePlanId: plan?._id ?? null, commissionPct, active });
+  db.companies.push(
+    co('Petronas Dagangan Berhad', 'company', '198201008750', 'Nurul Huda', 30, 20000, 0, corp),
+    co('Axiata Group', 'company', '199201012345', 'Daniel Teo', 45, 15000, 0, corp),
+    co('Sunrise Travel & Tours', 'travel_agent', '201101005512', 'Farah Aziz', 30, null, 10),
+    co('Old Mill Trading', 'company', '', 'Gopal Rao', 14, 3000, 0, null, false),
+  );
+  // A few stays already billed to a company, so the page and the reservation list have something to show.
+  db.reservations.filter((r: Rec) => !r.cancelled).slice(0, 6).forEach((r: Rec, i: number) => { if (i % 2 === 0) r.companyId = db.companies[i % 3]._id; });
+}
 
 // Each night of a stay keeps the price it was booked at, as the real server stores it, so repricing a room type
 // never changes a booking that already exists. Moving the dates keeps the nights that overlap; a new room type reprices them all.
@@ -249,6 +263,7 @@ export function hydrateReservation(r: Rec): Rec {
   return {
     ...r,
     roomCharge: roomChargeOf(r),
+    company: (() => { const c = r.companyId ? byId(db.companies, r.companyId) : null; return c ? { _id: c._id, name: c.name } : null; })(),
     ratePlan: (() => { const p = planOf(r); return p ? { _id: p._id, code: p.code, name: p.name } : null; })(),
     customerId: byId(db.guests, r.customerId),
     roomType: byId(db.roomDetails, r.roomType),

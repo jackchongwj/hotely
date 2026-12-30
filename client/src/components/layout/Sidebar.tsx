@@ -211,6 +211,9 @@ const Sidebar = ({ mobileOpen, onMobileClose }: SidebarProps) => {
               <NavLink to="/finance/billing" className={childNavLinkClass}>
                 Billing
               </NavLink>
+              <NavLink to="/finance/companies" className={childNavLinkClass}>
+                Companies
+              </NavLink>
               {isAdmin && (
                 <NavLink to="/finance/night-audit" className={childNavLinkClass}>
                   Night Audit

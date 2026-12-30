@@ -97,7 +97,7 @@ Schema: `companies` (name, type company|travel_agent, reg no, billing contact/em
 `invoices` unique(reservation_id) becomes one invoice per window: `folio_windows` (reservation_id, window_no, label, bill_to guest|company) and `folios.window_id`, `invoice_payments` stay on their invoice;
 `routing_rules` (company_id or reservation_id, category, to_window); `ar_entries` (company_id, invoice_id, amount, due_date, status open|partial|paid) + payment method `city_ledger`.
 Slices:
-- C1 Companies CRUD + link on booking; duplicate check; UI under Guests or Finance.
+- C1 Companies CRUD + link on booking; duplicate check; UI under Guests or Finance. DONE 2026-12-31 (UI under Finance > Companies; create/edit/delete admin only, staff can read and pick; duplicates refused by name or reg no, not just warned).
 - C2 Folio windows: charges assigned to a window, split and transfer a line between windows (and between rooms of one company), invoice per window; migration keeps today's single window.
 - C3 Routing rules applied when a charge is posted (room+tax to company window, extras to guest).
 - C4 City ledger: settle a window to a company (creates ar_entry, ledger entry `city_ledger`, not cash), company payments allocated to open invoices, credit limit warning (soft) or block (owner choice).

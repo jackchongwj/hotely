@@ -9,6 +9,7 @@ export const PAGE_TITLES: Record<string, string> = {
   '/rooms/inventory':     'Inventory',
   '/settings/rates':      'Room Rates',
   '/finance/night-audit': 'Night Audit',
+  '/finance/companies':   'Companies',
   '/guests/check-in-out': 'Check-In / Out',
   '/guests/management':   'Guest Management',
   '/finance/billing':     'Billing & Invoicing',

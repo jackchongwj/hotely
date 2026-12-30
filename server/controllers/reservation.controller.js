@@ -1,6 +1,6 @@
 import { and, asc, count, eq, gt, ilike, lt, ne, or, sql } from 'drizzle-orm';
 import { getDb } from "../db/client.js";
-import { reservations, rooms, guests, roomDetails, housekeeping, invoices, ratePlans, reservationNights } from "../db/schema.js";
+import { reservations, rooms, guests, roomDetails, housekeeping, invoices, ratePlans, reservationNights, companies } from "../db/schema.js";
 import { nextReservationId } from "../db/sequences.js";
 import { settleDepositOnCancel } from "../services/deposits.service.js";
 import { toClient } from "../utils/serialize.js";
@@ -15,6 +15,7 @@ import { syncNights, stayRoomCharge, dateKey } from '../utils/stayNights.js';
 import { getBusinessDate, dayRange } from '../services/businessDate.service.js';
 import { earnedByDay } from '../services/revenue.service.js';
 import { priceStay, packageSnapshot } from '../services/ratePlans.service.js';
+import { companyForBooking } from './companies.controller.js';
 
 const db = getDb();
 
@@ -79,6 +80,7 @@ const RESERVATION_WITH_JOINS_COLUMNS = {
   createdAt: reservations.createdAt,
   modifiedAt: reservations.modifiedAt,
   ratePlan: { id: ratePlans.id, code: ratePlans.code, name: ratePlans.name },
+  company: sql`case when ${companies.id} is null then null else json_build_object('_id', ${companies.id}, 'name', ${companies.name}) end`,
   customerId: GUEST_SHAPE,
   roomType: ROOM_TYPE_SHAPE,
   room: ROOM_SHAPE,
@@ -89,6 +91,7 @@ function withJoins(query) {
     .leftJoin(guests, eq(reservations.customerId, guests.id))
     .leftJoin(roomDetails, eq(reservations.roomTypeId, roomDetails.id))
     .leftJoin(ratePlans, eq(reservations.ratePlanId, ratePlans.id))
+    .leftJoin(companies, eq(reservations.companyId, companies.id))
     .leftJoin(rooms, eq(reservations.roomId, rooms.id));
 }
 
@@ -216,7 +219,7 @@ export const bookRoom = async (guest, roomType, body, { override = false } = {})
     const priced = await priceStay({ roomType, ratePlanId: body.ratePlanId, arrival: body.arrivalDate, departure: body.departureDate, adults: Number(body.numAdults), override }, tx);
     const reservationId = await nextReservationId();
     const data = buildReservationData(guest, roomType, body);
-    [reservation] = await tx.insert(reservations).values({ reservationId, ...data, ratePlanId: priced.plan.id, packageLines: await packageSnapshot(priced.plan.id, tx), roomId: body.roomId || null }).returning();
+    [reservation] = await tx.insert(reservations).values({ reservationId, ...data, ratePlanId: priced.plan.id, companyId: body.companyId || null, packageLines: await packageSnapshot(priced.plan.id, tx), roomId: body.roomId || null }).returning();
     await syncNights(tx, reservation, priced.nights);
   });
   return reservation;
@@ -234,7 +237,12 @@ export const createReservation = async (req, res) => {
 
     let reservation;
     try {
-      reservation = await bookRoom(guest, roomType, req.body, { override: canOverride(req) });
+      const body = { ...req.body };
+      if (body.companyId) {
+        const company = await companyForBooking(body.companyId);
+        body.ratePlanId ||= company.ratePlanId ?? undefined;
+      }
+      reservation = await bookRoom(guest, roomType, body, { override: canOverride(req) });
     } catch (txErr) {
       if (txErr.status) return res.status(txErr.status).json({ message: txErr.message, violations: txErr.violations });
       throw txErr;
@@ -292,6 +300,9 @@ export const editReservation = async (req, res) => {
     if (numAdults  != null) updates.numAdults  = numAdults;
     if (numChildren != null) updates.numChildren = numChildren;
     if (bookingChannel) updates.bookingChannel = bookingChannel;
+    if (req.body.companyId !== undefined && req.body.companyId !== reservation.companyId) {
+      updates.companyId = req.body.companyId ? (await companyForBooking(req.body.companyId)).id : null;
+    }
 
     const roomTypeChanged = !!updates.roomTypeId && updates.roomTypeId !== reservation.roomTypeId;
     const planChanged = !!ratePlanId && ratePlanId !== reservation.ratePlanId;

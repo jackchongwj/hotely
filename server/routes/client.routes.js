@@ -17,6 +17,7 @@ import { createReservation, getAllReservations, getReservationSummary, getArriva
 import { getCalendar } from '../controllers/calendar.controller.js';
 import { getAvailableRooms, createRoom, updateRoom, getAllRooms, deleteRoom } from '../controllers/room.controller.js';
 import { createGuest, deleteGuest, updateGuest, getAllGuests, getGuestReservations, checkDuplicates, uploadDocument, deleteDocument } from '../controllers/guest.controller.js';
+import { listCompanies, createCompany, updateCompany, deleteCompany } from '../controllers/companies.controller.js';
 import { listCards, addCard, makeCardDefault, removeCard } from '../controllers/guestCards.controller.js';
 import { listPlans, createPlan, updatePlan, deletePlan, listRates, createRate, updateRate, deleteRate, quote, listPackages, createPackage, updatePackage, deletePackage, setPlanPackages } from '../controllers/rates.controller.js';
 import { getStaffList, getAllUsers, createUser, getUser, updateUser, deleteUser } from '../controllers/user.controller.js';
@@ -76,6 +77,10 @@ router.get('/room-types', requireAuth, getAllRoomDetails);
 
 // Room settings routes (admin only)
 router.get('/rate-plans', requireAuth, listPlans);
+router.get('/companies', requireAuth, listCompanies);
+router.post('/companies', requireAdminAuth, createCompany);
+router.put('/companies/:id', requireAdminAuth, updateCompany);
+router.delete('/companies/:id', requireAdminAuth, deleteCompany);
 router.get('/night-audit', requireAdminAuth, getAuditHistory);
 router.get('/night-audit/preview', requireAdminAuth, getAuditPreview);
 router.post('/night-audit', requireAdminAuth, postAuditRun);
