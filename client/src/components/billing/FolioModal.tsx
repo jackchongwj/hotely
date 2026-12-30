@@ -80,11 +80,11 @@ const FolioModal = ({ reservation, onClose }: Props) => {
               <ReceiptIcon className="w-5 h-5 text-blue-500" />
               Folio — {reservation.reservationId}
             </h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
+            <p className="text-sm text-gray-600 dark:text-gray-400 mt-0.5">
               {guest?.firstName} {guest?.lastName} · {reservation.daysOfStay} night{reservation.daysOfStay !== 1 ? 's' : ''}
             </p>
           </div>
-          <button onClick={onClose} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+          <button onClick={onClose} className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
             <XIcon className="w-5 h-5" />
           </button>
         </div>
@@ -100,16 +100,16 @@ const FolioModal = ({ reservation, onClose }: Props) => {
 
           {/* Folio charges */}
           {loading ? (
-            <p className="text-sm text-gray-400 text-center py-4">Loading…</p>
+            <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-4">Loading…</p>
           ) : charges.length === 0 ? (
-            <p className="text-sm text-gray-400 text-center py-4">No additional charges yet.</p>
+            <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-4">No additional charges yet.</p>
           ) : (
             <div className="space-y-2">
               {charges.map(c => (
                 <div key={c._id} className="flex items-center gap-3 p-2 border border-gray-200 dark:border-gray-700 rounded-md">
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-gray-800 dark:text-gray-200 truncate">{c.description}</p>
-                    <p className="text-xs text-gray-400">{c.category} · {new Date(c.createdAt).toLocaleDateString()}</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">{c.category} · {new Date(c.createdAt).toLocaleDateString()}</p>
                   </div>
                   <span className="text-sm font-medium text-gray-800 dark:text-gray-200 shrink-0">{money(c.amount, true)}</span>
                   <button onClick={() => handleDelete(c._id, c.amount)} className="p-1 text-red-400 hover:text-red-600 shrink-0">
@@ -129,7 +129,7 @@ const FolioModal = ({ reservation, onClose }: Props) => {
           {/* Add charge form */}
           {!reservation.checkedOut && !reservation.cancelled && (
             <form onSubmit={handleAdd} className="border-t dark:border-gray-700 pt-4 space-y-3">
-              <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Add Charge</p>
+              <p className="text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider">Add Charge</p>
               <div className="grid grid-cols-2 gap-2">
                 <div className="col-span-2">
                   <input className={inputCls} placeholder="Description" value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} required />

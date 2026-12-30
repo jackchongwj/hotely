@@ -4,6 +4,11 @@
 @import 'tailwindcss/utilities';
 /* DO NOT DELETE THESE TAILWIND IMPORTS, OTHERWISE THE STYLING WILL NOT RENDER AT ALL */
 
+/* Placeholder hints stay readable: 4.5:1 or better on white (light) and on the gray-700 inputs (dark).
+   Tailwind's default is gray-400, which is only 2.5:1 on white. */
+input::placeholder, textarea::placeholder { color: #6b7280; opacity: 1; }
+.dark input::placeholder, .dark textarea::placeholder { color: #aab2bf; opacity: 1; }
+
 /* Hide scrollbars while keeping scroll functionality */
 .scrollbar-hide {
   -ms-overflow-style: none;

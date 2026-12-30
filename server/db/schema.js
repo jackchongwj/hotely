@@ -148,6 +148,8 @@ export const reservations = pgTable('reservations', {
   daysOfStay: integer('days_of_stay').notNull(),
   roomTypeId: uuid('room_type_id').references(() => roomDetails.id),
   ratePlanId: uuid('rate_plan_id').references(() => ratePlans.id),
+  // The plan's packages as they were when it was booked: null on a stay booked before this was kept (read from the plan instead).
+  packageLines: jsonb('package_lines'),
   bookingChannel: text('booking_channel').notNull(),
   checkedIn: boolean('checked_in').default(false),
   checkedOut: boolean('checked_out').default(false),
@@ -605,4 +607,15 @@ export const hotelSettings = pgTable('hotel_settings', {
   emailSenderName: text('email_sender_name').default(''),               // shown as the sender of guest emails, e.g. "Hotely Reservations"
   emailSenderAddress: text('email_sender_address').default(''),         // the business address guest emails come from; blank falls back to FROM_EMAIL
   depositRefundDays: integer('deposit_refund_days').default(7),         // full refund if cancelled this many days or more before arrival
+  businessDate: date('business_date', { mode: 'string' }),             // the day the front desk is working on; moved on by the night audit. Null until first read.
+});
+
+// One row per closed business date: what the night audit saw and did, and the day's figures as they stood at close.
+export const auditRuns = pgTable('audit_runs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  businessDate: date('business_date', { mode: 'string' }).notNull().unique(),
+  mode: text('mode').notNull().default('auto'),                         // auto | manual
+  runById: uuid('run_by_id').references(() => users.id),
+  runAt: timestamp('run_at', { withTimezone: true }).defaultNow(),
+  summary: jsonb('summary').notNull(),
 });

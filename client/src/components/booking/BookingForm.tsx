@@ -112,7 +112,7 @@ const BookingForm = () => {
   };
 
   const stepIcon = (n: number, Icon: any, label: string) => (
-    <div className={`flex flex-col items-center ${step >= n ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400'}`}>
+    <div className={`flex flex-col items-center ${step >= n ? 'text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400'}`}>
       <div className={`flex items-center justify-center w-8 h-8 rounded-full ${step >= n ? 'bg-blue-100 dark:bg-blue-900' : 'bg-gray-100 dark:bg-gray-700'}`}>
         <Icon className="h-4 w-4" />
       </div>
@@ -160,12 +160,12 @@ const BookingForm = () => {
                         className={`w-full text-left px-4 py-3 border-b last:border-0 dark:border-gray-700 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors ${selectedGuest?._id === g._id ? 'bg-blue-50 dark:bg-blue-900/20' : ''}`}
                       >
                         <div className="font-medium text-sm text-gray-900 dark:text-white">{g.firstName} {g.lastName}</div>
-                        <div className="text-xs text-gray-500">{g.email} · {g.customerId}</div>
+                        <div className="text-xs text-gray-600 dark:text-gray-400">{g.email} · {g.customerId}</div>
                       </button>
                     ))}
-                    {filteredGuests.length === 0 && <p className="px-4 py-3 text-sm text-gray-500">No guests found.</p>}
+                    {filteredGuests.length === 0 && <p className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400">No guests found.</p>}
                   </div>
-                  <button onClick={() => setCreating(true)} className="text-sm text-blue-600 hover:underline">
+                  <button onClick={() => setCreating(true)} className="text-sm text-blue-600 dark:text-blue-400 hover:underline">
                     + Create new guest
                   </button>
                 </>
@@ -193,7 +193,7 @@ const BookingForm = () => {
           {step === 2 && (
             <div className="space-y-4">
               <h3 className="text-lg font-medium text-gray-700 dark:text-gray-300">Booking Details</h3>
-              <p className="text-sm text-gray-500">Guest: <span className="font-medium text-gray-800 dark:text-gray-200">{selectedGuest?.firstName} {selectedGuest?.lastName} ({selectedGuest?.customerId})</span></p>
+              <p className="text-sm text-gray-600 dark:text-gray-400">Guest: <span className="font-medium text-gray-800 dark:text-gray-200">{selectedGuest?.firstName} {selectedGuest?.lastName} ({selectedGuest?.customerId})</span></p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
@@ -248,13 +248,13 @@ const BookingForm = () => {
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-lg font-bold text-gray-800 dark:text-gray-200">{money(rt.price)}</span>
-                        <span className="text-gray-500 text-sm">/night</span>
+                        <span className="text-gray-600 dark:text-gray-400 text-sm">/night</span>
                         {booking.roomTypeId === rt._id && <CheckIcon className="h-5 w-5 text-blue-500" />}
                       </div>
                     </div>
                   </div>
                 ))}
-                {roomTypes.length === 0 && <p className="text-sm text-gray-500">No room types available.</p>}
+                {roomTypes.length === 0 && <p className="text-sm text-gray-600 dark:text-gray-400">No room types available.</p>}
               </div>
 
               {quoteError && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{quoteError}</p>}
@@ -339,7 +339,7 @@ const BookingForm = () => {
                 Next
               </button>
             ) : (
-              <button onClick={handleSubmit} disabled={submitting} className="px-4 py-2 bg-green-600 hover:bg-green-700 disabled:opacity-60 text-white rounded-md text-sm font-medium">
+              <button onClick={handleSubmit} disabled={submitting} className="px-4 py-2 bg-green-700 hover:bg-green-800 disabled:opacity-60 text-white rounded-md text-sm font-medium">
                 {submitting ? 'Creating…' : 'Confirm Booking'}
               </button>
             )}

@@ -90,16 +90,16 @@ const ShiftManagement = () => {
         <div className="px-6 py-4 border-b dark:border-gray-700 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <h2 className="text-lg font-medium text-gray-800 dark:text-white">Shift Schedule</h2>
-            <span className="text-sm text-gray-500 dark:text-gray-400">
+            <span className="text-sm text-gray-600 dark:text-gray-400">
               Week of {fmtDay(weekOf)}
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={() => setWeekOf(d => weekStart(addDays(d, -7)))} className="p-1.5 border border-gray-300 dark:border-gray-600 rounded-md text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700">
+            <button onClick={() => setWeekOf(d => weekStart(addDays(d, -7)))} className="p-1.5 border border-gray-300 dark:border-gray-600 rounded-md text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">
               <ChevronLeftIcon className="w-4 h-4" />
             </button>
             <button onClick={() => setWeekOf(weekStart(new Date()))} className="px-3 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">Today</button>
-            <button onClick={() => setWeekOf(d => weekStart(addDays(d, 7)))} className="p-1.5 border border-gray-300 dark:border-gray-600 rounded-md text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700">
+            <button onClick={() => setWeekOf(d => weekStart(addDays(d, 7)))} className="p-1.5 border border-gray-300 dark:border-gray-600 rounded-md text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">
               <ChevronRightIcon className="w-4 h-4" />
             </button>
             {isAdmin && (
@@ -130,8 +130,8 @@ const ShiftManagement = () => {
                         return (
                           <div key={s._id} className={`rounded border p-1.5 text-xs ${DEPT_COLORS[s.department] ?? 'bg-gray-100 border-gray-200'}`}>
                             <div className="font-semibold truncate">{u ? `${u.fname} ${u.lname}` : '—'}</div>
-                            <div className="text-xs opacity-80">{s.startTime}–{s.endTime}</div>
-                            <div className="text-xs opacity-70">{s.department}</div>
+                            <div className="text-xs opacity-90">{s.startTime}–{s.endTime}</div>
+                            <div className="text-xs opacity-90">{s.department}</div>
                             {isAdmin && (
                               <button onClick={() => handleDelete(s._id)} className="mt-1 text-red-400 hover:text-red-600">
                                 <TrashIcon className="w-3 h-3" />
@@ -161,7 +161,7 @@ const ShiftManagement = () => {
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-sm p-6">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-medium text-gray-800 dark:text-white">Add Shift</h3>
-              <button onClick={() => setShowModal(false)} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="w-5 h-5" /></button>
+              <button onClick={() => setShowModal(false)} className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="w-5 h-5" /></button>
             </div>
             <form onSubmit={handleCreate} className="space-y-3">
               <div>

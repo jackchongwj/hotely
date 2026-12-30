@@ -71,7 +71,7 @@ const RoomTypesPanel = ({ types, plans, rates, loading, onChanged }: { types: Ro
         <div className="px-6 py-4 border-b dark:border-gray-700 flex justify-between items-center">
           <div>
             <h2 className="text-base font-medium text-gray-800 dark:text-white">Room types</h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
+            <p className="text-sm text-gray-600 dark:text-gray-400 mt-0.5">
               Each card shows what the room costs under every rate plan. See the day-by-day prices in the <Link to="?tab=calendar" className="text-blue-600 dark:text-blue-400 hover:underline">Price calendar</Link>, and change them under <Link to="?tab=plans" className="text-blue-600 dark:text-blue-400 hover:underline">Rate plans</Link>.
             </p>
           </div>
@@ -82,7 +82,7 @@ const RoomTypesPanel = ({ types, plans, rates, loading, onChanged }: { types: Ro
 
         <div className="p-6">
           {loading ? (
-            <p className="text-center text-sm text-gray-500 py-8">Loading…</p>
+            <p className="text-center text-sm text-gray-600 dark:text-gray-400 py-8">Loading…</p>
           ) : types.length === 0 ? (
             <EmptyState message="No room types yet." sub="Add a room type to start creating rooms." />
           ) : (
@@ -96,19 +96,19 @@ const RoomTypesPanel = ({ types, plans, rates, loading, onChanged }: { types: Ro
                       <button onClick={() => handleDelete(t._id)} className="p-1 text-red-400 hover:text-red-600"><TrashIcon className="w-4 h-4" /></button>
                     </div>
                   </div>
-                  {t.description && <p className="text-sm text-gray-500 dark:text-gray-400">{t.description}</p>}
+                  {t.description && <p className="text-sm text-gray-600 dark:text-gray-400">{t.description}</p>}
                   <dl className="mt-auto pt-2 divide-y divide-gray-100 dark:divide-gray-700 text-sm">
                     {offered.map(p => {
                       const own = rates.filter(r => r.ratePlanId === p._id && r.roomTypeId === t._id);
                       return (
                         <div key={p._id} className="flex items-baseline justify-between gap-3 py-1.5">
-                          <dt className="text-gray-600 dark:text-gray-300">{p.isDefault ? 'Standard' : p.name}<span className="ml-1.5 font-mono text-xs text-gray-400">{p.code}</span></dt>
+                          <dt className="text-gray-600 dark:text-gray-300">{p.isDefault ? 'Standard' : p.name}<span className="ml-1.5 font-mono text-xs text-gray-500 dark:text-gray-400">{p.code}</span></dt>
                           <dd className="text-right">
                             {p.isDefault ? (
-                              <><span className="font-semibold text-gray-800 dark:text-white">{money(t.price)}</span>{own.length > 0 && <span className="block text-xs text-gray-500 dark:text-gray-400">{own.length} dated rate{own.length === 1 ? '' : 's'}: {priceText(own)}</span>}</>
+                              <><span className="font-semibold text-gray-800 dark:text-white">{money(t.price)}</span>{own.length > 0 && <span className="block text-xs text-gray-600 dark:text-gray-400">{own.length} dated rate{own.length === 1 ? '' : 's'}: {priceText(own)}</span>}</>
                             ) : own.length > 0
                               ? <span className="font-semibold text-gray-800 dark:text-white">{priceText(own)}</span>
-                              : <span className="text-gray-400">Not offered</span>}
+                              : <span className="text-gray-500 dark:text-gray-400">Not offered</span>}
                           </dd>
                         </div>
                       );

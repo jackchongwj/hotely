@@ -34,7 +34,7 @@ const STATUS_BADGE: Record<TicketStatus, string> = {
   open:        'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
   in_progress: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
   resolved:    'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300',
-  closed:      'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400',
+  closed:      'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300',
 };
 
 const STATUS_LABEL: Record<TicketStatus, string> = {
@@ -96,7 +96,7 @@ const CreateModal = ({ onClose, onCreated, staff, rooms }: CreateModalProps) => 
           <h2 className="text-lg font-semibold text-gray-800 dark:text-white flex items-center gap-2">
             <WrenchIcon className="w-5 h-5 text-amber-500" /> New Maintenance Ticket
           </h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xl leading-none">&times;</button>
+          <button onClick={onClose} className="text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xl leading-none">&times;</button>
         </div>
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div>
@@ -212,22 +212,22 @@ const DetailModal = ({ ticket, onClose, onUpdated, staff, isAdmin }: DetailModal
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-lg max-h-[90vh] flex flex-col">
         <div className="px-6 py-4 border-b dark:border-gray-700 flex items-start justify-between shrink-0">
           <div>
-            <p className="text-xs text-gray-400 font-mono mb-0.5">{ticket.ticketNumber}</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400 font-mono mb-0.5">{ticket.ticketNumber}</p>
             <h2 className="text-base font-semibold text-gray-800 dark:text-white">{ticket.title}</h2>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xl leading-none ml-4">&times;</button>
+          <button onClick={onClose} className="text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xl leading-none ml-4">&times;</button>
         </div>
         <div className="p-6 overflow-y-auto space-y-5">
           {/* Read-only info */}
           <div className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
-            <div><span className="text-gray-500 dark:text-gray-400">Room</span><p className="font-medium text-gray-800 dark:text-gray-200 mt-0.5">{roomLabel}</p></div>
-            <div><span className="text-gray-500 dark:text-gray-400">Category</span><p className="font-medium text-gray-800 dark:text-gray-200 mt-0.5">{CATEGORY_LABEL[ticket.category]}</p></div>
-            <div><span className="text-gray-500 dark:text-gray-400">Reported By</span><p className="font-medium text-gray-800 dark:text-gray-200 mt-0.5">{reporter}</p></div>
-            <div><span className="text-gray-500 dark:text-gray-400">Created</span><p className="font-medium text-gray-800 dark:text-gray-200 mt-0.5">{new Date(ticket.createdAt).toLocaleDateString('en-MY', { day:'2-digit', month:'short', year:'numeric' })}</p></div>
+            <div><span className="text-gray-600 dark:text-gray-400">Room</span><p className="font-medium text-gray-800 dark:text-gray-200 mt-0.5">{roomLabel}</p></div>
+            <div><span className="text-gray-600 dark:text-gray-400">Category</span><p className="font-medium text-gray-800 dark:text-gray-200 mt-0.5">{CATEGORY_LABEL[ticket.category]}</p></div>
+            <div><span className="text-gray-600 dark:text-gray-400">Reported By</span><p className="font-medium text-gray-800 dark:text-gray-200 mt-0.5">{reporter}</p></div>
+            <div><span className="text-gray-600 dark:text-gray-400">Created</span><p className="font-medium text-gray-800 dark:text-gray-200 mt-0.5">{new Date(ticket.createdAt).toLocaleDateString('en-MY', { day:'2-digit', month:'short', year:'numeric' })}</p></div>
           </div>
           {ticket.description && (
             <div>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Description</p>
+              <p className="text-xs text-gray-600 dark:text-gray-400 mb-1">Description</p>
               <p className="text-sm text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-gray-700/50 rounded p-3">{ticket.description}</p>
             </div>
           )}
@@ -344,7 +344,7 @@ const MaintenancePage = () => {
             <Icon className={`w-8 h-8 ${color}`} />
             <div>
               <p className="text-2xl font-bold text-gray-800 dark:text-gray-100">{value}</p>
-              <p className="text-xs text-gray-500 dark:text-gray-400">{label}</p>
+              <p className="text-xs text-gray-600 dark:text-gray-400">{label}</p>
             </div>
           </div>
         ))}
@@ -357,7 +357,7 @@ const MaintenancePage = () => {
           <div className="flex flex-wrap items-center gap-2">
             {/* Filters */}
             <div className="relative">
-              <FilterIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 pointer-events-none" />
+              <FilterIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-500 dark:text-gray-400 pointer-events-none" />
               <select className="pl-8 pr-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md"
                 value={filterStatus} onChange={e => handleFilterChange(setFilterStatus)(e.target.value)}>
                 <option value="">All statuses</option>
@@ -377,7 +377,7 @@ const MaintenancePage = () => {
               <option value="">All categories</option>
               {Object.entries(CATEGORY_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
-            <button onClick={load} className="p-1.5 border border-gray-300 dark:border-gray-600 rounded-md text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700">
+            <button onClick={load} className="p-1.5 border border-gray-300 dark:border-gray-600 rounded-md text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">
               <RefreshCwIcon className="w-4 h-4" />
             </button>
             <button onClick={() => setShowCreate(true)}
@@ -411,7 +411,7 @@ const MaintenancePage = () => {
                     onClick={() => setSelected(t)}
                     className="hover:bg-gray-50 dark:hover:bg-gray-700/30 cursor-pointer transition-colors">
                     <td className="px-4 py-3">
-                      <p className="font-mono text-xs text-gray-400">{t.ticketNumber}</p>
+                      <p className="font-mono text-xs text-gray-500 dark:text-gray-400">{t.ticketNumber}</p>
                       <p className="font-medium text-gray-800 dark:text-gray-200 mt-0.5 max-w-[200px] truncate">{t.title}</p>
                     </td>
                     <td className="px-4 py-3 text-gray-600 dark:text-gray-400">
@@ -429,9 +429,9 @@ const MaintenancePage = () => {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-gray-600 dark:text-gray-400">
-                      {t.assignedTo ? `${t.assignedTo.fname} ${t.assignedTo.lname}` : <span className="text-gray-400 italic">Unassigned</span>}
+                      {t.assignedTo ? `${t.assignedTo.fname} ${t.assignedTo.lname}` : <span className="text-gray-500 dark:text-gray-400 italic">Unassigned</span>}
                     </td>
-                    <td className="px-4 py-3 text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                    <td className="px-4 py-3 text-gray-600 dark:text-gray-400 whitespace-nowrap">
                       {new Date(t.createdAt).toLocaleDateString('en-MY', { day: '2-digit', month: 'short' })}
                     </td>
                   </tr>

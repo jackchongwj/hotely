@@ -152,13 +152,13 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
               </span>
             )}
           </div>
-          <button onClick={onClose} aria-label="Close" className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+          <button onClick={onClose} aria-label="Close" className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
             <XIcon className="w-5 h-5" />
           </button>
         </div>
 
         {loading ? (
-          <div className="flex-1 flex items-center justify-center py-16 text-sm text-gray-400">Loading invoice…</div>
+          <div className="flex-1 flex items-center justify-center py-16 text-sm text-gray-500 dark:text-gray-400">Loading invoice…</div>
         ) : !invoice ? (
           <div className="flex-1 flex items-center justify-center py-16 text-sm text-red-500">Failed to load invoice</div>
         ) : (
@@ -171,9 +171,9 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
                   <p className="font-medium text-gray-800 dark:text-white">
                     {guest ? `${guest.firstName} ${guest.lastName}` : '—'}
                   </p>
-                  {guest?.email && <p className="text-xs text-gray-500 dark:text-gray-400">{guest.email}</p>}
+                  {guest?.email && <p className="text-xs text-gray-600 dark:text-gray-400">{guest.email}</p>}
                 </div>
-                <div className="text-right text-xs text-gray-500 dark:text-gray-400 space-y-0.5">
+                <div className="text-right text-xs text-gray-600 dark:text-gray-400 space-y-0.5">
                   <p>Issued: {new Date(invoice.createdAt).toLocaleDateString('en-MY')}</p>
                   {invoice.dueDate && <p>Due: {new Date(invoice.dueDate).toLocaleDateString('en-MY')}</p>}
                 </div>
@@ -183,7 +183,7 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
               <div>
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="text-xs text-gray-500 dark:text-gray-400 border-b dark:border-gray-700">
+                    <tr className="text-xs text-gray-600 dark:text-gray-400 border-b dark:border-gray-700">
                       <th className="text-left pb-2 font-medium">Description</th>
                       <th className="text-right pb-2 font-medium w-12">Qty</th>
                       <th className="text-right pb-2 font-medium w-24">Unit</th>
@@ -253,7 +253,7 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
               {/* Payment history */}
               {invoice.payments.length > 0 && (
                 <div>
-                  <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">Payment History</p>
+                  <p className="text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider mb-2">Payment History</p>
                   <div className="space-y-2">
                     {invoice.payments.map(p => {
                       const refund = p.kind === 'refund';
@@ -271,29 +271,29 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
                                   {p.method === 'ota' && p.otaName ? `Prepaid by ${p.otaName}` : METHOD_LABELS[p.method] ?? p.method}{refund && ' refund'}
                                 </span>
                                 {p.isDeposit && !refund && <span className="ml-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">deposit</span>}
-                                {detail && <p className="text-xs text-gray-400 truncate">{detail}</p>}
-                                {p.method === 'ota' && <p className="text-xs text-gray-400">{p.payoutStatus === 'received' ? `Payout received${p.payoutReference ? ` (${p.payoutReference})` : ''}` : `Waiting for ${p.otaName} to pay the hotel`}</p>}
+                                {detail && <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{detail}</p>}
+                                {p.method === 'ota' && <p className="text-xs text-gray-500 dark:text-gray-400">{p.payoutStatus === 'received' ? `Payout received${p.payoutReference ? ` (${p.payoutReference})` : ''}` : `Waiting for ${p.otaName} to pay the hotel`}</p>}
                               </div>
                             </div>
                             <div className="text-right shrink-0 pl-3">
                               <p className={`font-medium ${refund ? 'text-amber-600 dark:text-amber-400' : 'text-gray-800 dark:text-gray-200'}`}>{refund && '−'}{fmt(p.amount)}</p>
-                              <p className="text-xs text-gray-400">{new Date(p.paidAt).toLocaleDateString('en-MY')}</p>
+                              <p className="text-xs text-gray-500 dark:text-gray-400">{new Date(p.paidAt).toLocaleDateString('en-MY')}</p>
                             </div>
                           </div>
                           {!refund && <ReceiptControl invoice={invoice} payment={p} isAdmin={isAdmin} onChange={update} />}
                           {left > 0 && invoice.status !== 'void' && refunding?.id !== p._id && (
-                            <button onClick={() => setRefunding({ id: p._id, amount: left.toFixed(2), reason: '' })} className="mt-1 text-xs font-medium text-gray-500 hover:text-amber-600 hover:underline">Refund…</button>
+                            <button onClick={() => setRefunding({ id: p._id, amount: left.toFixed(2), reason: '' })} className="mt-1 text-xs font-medium text-gray-600 dark:text-gray-400 hover:text-amber-600 hover:underline">Refund…</button>
                           )}
                           {refunding?.id === p._id && (
                             <form onSubmit={handleRefund} className="mt-2 grid grid-cols-[7rem_1fr_auto_auto] items-end gap-2">
                               <div>
-                                <label className="block text-xs text-gray-500 mb-1" htmlFor="refund-amount">Amount</label>
+                                <label className="block text-xs text-gray-600 dark:text-gray-400 mb-1" htmlFor="refund-amount">Amount</label>
                                 <input id="refund-amount" type="number" min="0.01" step="0.01" max={left} required value={refunding.amount}
                                   onChange={e => setRefunding({ ...refunding, amount: e.target.value })}
                                   className="block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md py-1.5 px-2 text-sm" />
                               </div>
                               <div>
-                                <label className="block text-xs text-gray-500 mb-1" htmlFor="refund-reason">Reason</label>
+                                <label className="block text-xs text-gray-600 dark:text-gray-400 mb-1" htmlFor="refund-reason">Reason</label>
                                 <input id="refund-reason" required value={refunding.reason} placeholder="Required"
                                   onChange={e => setRefunding({ ...refunding, reason: e.target.value })}
                                   className="block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md py-1.5 px-2 text-sm" />

@@ -10,9 +10,9 @@ const GATEWAY_ICON: Record<string, React.ElementType> = { billplz: LandmarkIcon,
 const Shell = ({ hotel, children }: { hotel?: string; children: React.ReactNode }) => (
   <main className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-start sm:items-center justify-center p-4">
     <div className="w-full max-w-md">
-      <p className="text-center text-sm font-semibold tracking-wide text-gray-500 dark:text-gray-400 mb-4">{hotel ?? ' '}</p>
+      <p className="text-center text-sm font-semibold tracking-wide text-gray-600 dark:text-gray-400 mb-4">{hotel ?? ' '}</p>
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-gray-100 dark:border-gray-700 p-6">{children}</div>
-      <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-gray-400"><LockIcon className="h-3 w-3" aria-hidden />Payments are handled by the gateway you choose. The hotel never sees your card details.</p>
+      <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-gray-500 dark:text-gray-400"><LockIcon className="h-3 w-3" aria-hidden />Payments are handled by the gateway you choose. The hotel never sees your card details.</p>
     </div>
   </main>
 );
@@ -21,7 +21,7 @@ const Notice = ({ icon: Icon, tone, title, children }: { icon: React.ElementType
   <div className="text-center py-4">
     <Icon className={`h-10 w-10 mx-auto mb-3 ${tone}`} aria-hidden />
     <h1 className="text-lg font-semibold text-gray-800 dark:text-white">{title}</h1>
-    {children && <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">{children}</p>}
+    {children && <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">{children}</p>}
   </div>
 );
 
@@ -72,21 +72,21 @@ const PayPage = () => {
     try { await publicPayApi.completeTest(token, testRef); await load(); } catch (err: any) { setError(err.message ?? 'Test payment failed.'); } finally { setBusy(false); }
   };
 
-  if (missing) return <Shell><Notice icon={ClockIcon} tone="text-gray-400" title="Link not found">Check that you copied the whole address from the email, or ask the hotel to send a new one.</Notice></Shell>;
-  if (!data) return <Shell><p className="py-10 text-center text-sm text-gray-400">Loading…</p></Shell>;
+  if (missing) return <Shell><Notice icon={ClockIcon} tone="text-gray-500 dark:text-gray-400" title="Link not found">Check that you copied the whole address from the email, or ask the hotel to send a new one.</Notice></Shell>;
+  if (!data) return <Shell><p className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">Loading…</p></Shell>;
 
   const { link, invoice, hotel, guestFirstName, providers } = data;
   const amount = money(hotel.currencySymbol, link.amount);
 
   if (link.status === 'paid') return <Shell hotel={hotel.name}><Notice icon={CheckCircleIcon} tone="text-green-500" title="Payment received">Thank you{guestFirstName ? `, ${guestFirstName}` : ''}. {amount} has been paid towards invoice {invoice.invoiceNumber}. A receipt is on its way to your email.</Notice></Shell>;
-  if (link.status === 'cancelled') return <Shell hotel={hotel.name}><Notice icon={ClockIcon} tone="text-gray-400" title="This link was cancelled">Please contact the hotel if you still need to pay.</Notice></Shell>;
+  if (link.status === 'cancelled') return <Shell hotel={hotel.name}><Notice icon={ClockIcon} tone="text-gray-500 dark:text-gray-400" title="This link was cancelled">Please contact the hotel if you still need to pay.</Notice></Shell>;
   if (link.status === 'expired') return <Shell hotel={hotel.name}><Notice icon={ClockIcon} tone="text-amber-500" title="This link has expired">Ask the hotel to send you a new payment link.</Notice></Shell>;
 
   return (
     <Shell hotel={hotel.name}>
       <h1 className="text-lg font-semibold text-gray-800 dark:text-white">{guestFirstName ? `Hi ${guestFirstName}, ` : ''}pay invoice {invoice.invoiceNumber}</h1>
       <p className="mt-3 text-3xl font-bold text-gray-900 dark:text-white tabular-nums">{amount}</p>
-      {link.amount < invoice.balance && <p className="text-xs text-gray-500 dark:text-gray-400">Part of the {money(hotel.currencySymbol, invoice.balance)} balance.</p>}
+      {link.amount < invoice.balance && <p className="text-xs text-gray-600 dark:text-gray-400">Part of the {money(hotel.currencySymbol, invoice.balance)} balance.</p>}
 
       {returning && <p role="status" className="mt-4 rounded-md bg-blue-50 dark:bg-blue-900/20 px-3 py-2 text-sm text-blue-700 dark:text-blue-300">Waiting for your payment to be confirmed…</p>}
 
@@ -102,14 +102,14 @@ const PayPage = () => {
         <p className="mt-5 text-sm text-red-600 dark:text-red-400">Online payment is not available right now. Please pay at the hotel or contact them.</p>
       ) : (
         <fieldset className="mt-5 space-y-2">
-          <legend className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">Pay with</legend>
+          <legend className="text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-400 mb-1">Pay with</legend>
           {providers.map(p => {
             const Icon = GATEWAY_ICON[p.id] ?? CreditCardIcon;
             return (
               <label key={p.id} className={`flex items-start gap-3 rounded-lg border p-3 cursor-pointer transition-colors ${choice === p.id ? 'border-blue-600 bg-blue-50 dark:bg-blue-900/20' : 'border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700/50'}`}>
                 <input type="radio" name="gateway" value={p.id} checked={choice === p.id} onChange={() => setChoice(p.id)} className="mt-1" />
-                <Icon className="h-5 w-5 mt-0.5 text-gray-500 shrink-0" aria-hidden />
-                <span><span className="block text-sm font-medium text-gray-800 dark:text-gray-100">{p.label}</span><span className="block text-xs text-gray-500 dark:text-gray-400">{p.description}</span></span>
+                <Icon className="h-5 w-5 mt-0.5 text-gray-600 dark:text-gray-400 shrink-0" aria-hidden />
+                <span><span className="block text-sm font-medium text-gray-800 dark:text-gray-100">{p.label}</span><span className="block text-xs text-gray-600 dark:text-gray-400">{p.description}</span></span>
               </label>
             );
           })}
@@ -123,7 +123,7 @@ const PayPage = () => {
           {busy ? 'Opening…' : `Pay ${amount}`}
         </button>
       )}
-      <p className="mt-3 text-center text-xs text-gray-400">Link valid until {new Date(link.expiresAt).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+      <p className="mt-3 text-center text-xs text-gray-500 dark:text-gray-400">Link valid until {new Date(link.expiresAt).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
     </Shell>
   );
 };

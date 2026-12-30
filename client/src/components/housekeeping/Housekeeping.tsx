@@ -88,13 +88,13 @@ const Housekeeping = () => {
           <div className="flex items-center gap-1 bg-gray-100 dark:bg-gray-700 p-1 rounded-lg">
             <button
               onClick={() => setCategory('Housekeeping')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${category === 'Housekeeping' ? 'bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm' : 'text-gray-600 dark:text-gray-400 hover:text-gray-800'}`}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${category === 'Housekeeping' ? 'bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm' : 'text-gray-600 dark:text-gray-300 hover:text-gray-800'}`}
             >
               <SparklesIcon className="w-4 h-4" /> Housekeeping
             </button>
             <button
               onClick={() => setCategory('Maintenance')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${category === 'Maintenance' ? 'bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm' : 'text-gray-600 dark:text-gray-400 hover:text-gray-800'}`}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${category === 'Maintenance' ? 'bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm' : 'text-gray-600 dark:text-gray-300 hover:text-gray-800'}`}
             >
               <WrenchIcon className="w-4 h-4" /> Maintenance
             </button>
@@ -112,7 +112,7 @@ const Housekeeping = () => {
             <div className="grid grid-cols-3 gap-4 min-w-[640px]">
             {STATUS_COLS.map(col => (
               <div key={col} className={`rounded-lg border p-4 ${STATUS_HEADER_COLORS[col]} flex flex-col`}>
-                <h3 className="font-semibold text-gray-800 dark:text-gray-200 mb-3 shrink-0">{col} <span className="ml-1 text-xs text-gray-500">({byStatus(col).length})</span></h3>
+                <h3 className="font-semibold text-gray-800 dark:text-gray-200 mb-3 shrink-0">{col} <span className="ml-1 text-xs text-gray-600 dark:text-gray-400">({byStatus(col).length})</span></h3>
                 <div className="space-y-3 overflow-y-auto scrollbar-hide max-h-[60vh]">
                   {byStatus(col).map(task => {
                     const room = typeof task.roomId === 'object' ? task.roomId as Room : null;
@@ -123,9 +123,9 @@ const Housekeeping = () => {
                           <span className="text-sm font-medium text-gray-800 dark:text-gray-200">{task.type}</span>
                           <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${PRIORITY_COLORS[task.priority]}`}>{task.priority}</span>
                         </div>
-                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{task.description}</p>
-                        <p className="text-xs text-gray-400">{roomNo}</p>
-                        {task.dueDate && <p className="text-xs text-gray-400 mt-1">Due: {task.dueDate.slice(0, 10)}</p>}
+                        <p className="text-xs text-gray-600 dark:text-gray-400 mb-1">{task.description}</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400">{roomNo}</p>
+                        {task.dueDate && <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Due: {task.dueDate.slice(0, 10)}</p>}
                         <div className="mt-2 flex items-center gap-2">
                           <select
                             className="flex-1 border border-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded text-xs py-1"
@@ -141,7 +141,7 @@ const Housekeeping = () => {
                       </div>
                     );
                   })}
-                  {byStatus(col).length === 0 && <p className="text-xs text-gray-400 text-center py-6">Nothing in this column</p>}
+                  {byStatus(col).length === 0 && <p className="text-xs text-gray-500 dark:text-gray-400 text-center py-6">Nothing in this column</p>}
                 </div>
               </div>
             ))}
@@ -158,7 +158,7 @@ const Housekeeping = () => {
               <h3 className="text-lg font-medium text-gray-800 dark:text-gray-200">
                 {category === 'Maintenance' ? 'New Maintenance Request' : 'New Housekeeping Task'}
               </h3>
-              <button onClick={() => setShowModal(false)} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+              <button onClick={() => setShowModal(false)} className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
                 <XIcon className="w-5 h-5" />
               </button>
             </div>

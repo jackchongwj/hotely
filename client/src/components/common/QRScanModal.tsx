@@ -183,7 +183,7 @@ const QRScanModal = ({ onClose }: Props) => {
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b dark:border-gray-700">
           <h3 className="text-base font-semibold text-gray-800 dark:text-white">QR Check-In Scanner</h3>
-          <button onClick={onClose} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+          <button onClick={onClose} className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
             <XIcon className="w-5 h-5" />
           </button>
         </div>
@@ -197,7 +197,7 @@ const QRScanModal = ({ onClose }: Props) => {
               className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-medium transition-colors ${
                 mode === m
                   ? 'bg-white dark:bg-gray-700 text-blue-600 dark:text-blue-400 shadow-sm'
-                  : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+                  : 'text-gray-600 dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-200'
               }`}
             >
               {m === 'camera' ? <CameraIcon className="w-4 h-4" /> : <UsbIcon className="w-4 h-4" />}
@@ -270,7 +270,7 @@ const QRScanModal = ({ onClose }: Props) => {
                   <p className="font-semibold text-gray-900 dark:text-white text-sm">
                     {guest ? `${guest.firstName} ${guest.lastName}` : '—'}
                   </p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">{result.reservation.reservationId}</p>
+                  <p className="text-xs text-gray-600 dark:text-gray-400">{result.reservation.reservationId}</p>
                 </div>
                 <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
                   resStatus === 'Confirmed' ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' :
@@ -315,7 +315,7 @@ const QRScanModal = ({ onClose }: Props) => {
                         </button>
                         <button
                           onClick={() => doCheckIn()}
-                          className="flex-1 py-2 text-sm font-medium bg-green-600 hover:bg-green-700 text-white rounded-lg flex items-center justify-center gap-1.5"
+                          className="flex-1 py-2 text-sm font-medium bg-green-700 hover:bg-green-800 text-white rounded-lg flex items-center justify-center gap-1.5"
                         >
                           <LogInIcon className="w-4 h-4" />Check In Now
                         </button>
@@ -324,7 +324,7 @@ const QRScanModal = ({ onClose }: Props) => {
                       <button
                         onClick={() => doCheckIn()}
                         disabled={!selectedRoom || checkingIn || result.vacantRooms.length === 0}
-                        className="flex-1 py-2 text-sm font-medium bg-green-600 hover:bg-green-700 text-white rounded-lg flex items-center justify-center gap-1.5 disabled:opacity-60"
+                        className="flex-1 py-2 text-sm font-medium bg-green-700 hover:bg-green-800 text-white rounded-lg flex items-center justify-center gap-1.5 disabled:opacity-60"
                       >
                         <LogInIcon className="w-4 h-4" />{checkingIn ? 'Checking in…' : 'Check In'}
                       </button>
@@ -332,7 +332,7 @@ const QRScanModal = ({ onClose }: Props) => {
                   </div>
 
                   {countdown !== null && (
-                    <p className="text-xs text-center text-gray-500 dark:text-gray-400">
+                    <p className="text-xs text-center text-gray-600 dark:text-gray-400">
                       Auto check-in in {countdown}s into Room {result.vacantRooms[0]?.roomNumber}
                     </p>
                   )}

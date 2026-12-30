@@ -2,7 +2,8 @@ import { and, count, eq, gt, gte, lt, sql } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { reservations, rooms, roomDetails, hotelSettings } from '../db/schema.js';
 import { inInventory } from '../utils/roomInventory.js';
-import { stayRoomCharge, hotelToday, addDaysKey } from '../utils/stayNights.js';
+import { stayRoomCharge, addDaysKey } from '../utils/stayNights.js';
+import { getBusinessDate } from '../services/businessDate.service.js';
 import { earnedByDay } from '../services/revenue.service.js';
 
 const db = getDb();
@@ -80,7 +81,7 @@ export const getKPIs = async (req, res) => {
     const matchConditions = [eq(reservations.cancelled, false)];
     if (days) matchConditions.push(gte(reservations.arrivalDate, addDays(new Date(), -days)));
 
-    const today = hotelToday();
+    const today = await getBusinessDate();
     const [earned, [stays], [{ occupied: currentOcc }]] = await Promise.all([
       earnedByDay(days ? addDaysKey(today, -(days - 1)) : null, today),
       db.select({
@@ -124,7 +125,7 @@ export const getKPIs = async (req, res) => {
 export const getRevenueTrend = async (req, res) => {
   try {
     const days = req.query.period === '90d' ? 90 : 30;
-    const today = hotelToday();
+    const today = await getBusinessDate();
     const fromKey = addDaysKey(today, -(days - 1));
 
     const dateKey = sql`to_char(${reservations.arrivalDate} AT TIME ZONE ${TZ}, 'YYYY-MM-DD')`;
@@ -171,7 +172,8 @@ export const getBookingChannels = async (req, res) => {
 export const getMonthlySummary = async (req, res) => {
   try {
     // The last 12 months at the hotel, this month last.
-    const [year, month] = hotelToday().split('-').map(Number);
+    const businessDate = await getBusinessDate();
+    const [year, month] = businessDate.split('-').map(Number);
     const months = Array.from({ length: 12 }, (_, i) => {
       const index = year * 12 + (month - 1) - 11 + i;
       return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
@@ -180,7 +182,7 @@ export const getMonthlySummary = async (req, res) => {
 
     const monthKey = sql`to_char(${reservations.arrivalDate} AT TIME ZONE ${TZ}, 'YYYY-MM')`;
     const [earned, arrivals] = await Promise.all([
-      earnedByDay(`${months[0]}-01`, hotelToday()),
+      earnedByDay(`${months[0]}-01`, businessDate),
       db.select({ month: monthKey.as('month'), bookings: count() }).from(reservations)
         .where(and(eq(reservations.cancelled, false), gte(reservations.arrivalDate, from)))
         .groupBy(monthKey),

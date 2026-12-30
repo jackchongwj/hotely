@@ -75,6 +75,9 @@ const settle = async (tx, invoice) => {
   return updated;
 };
 
+/** Rebuilds an invoice's paid amount, balance and status from its payments, after its total has changed. */
+export const resettleInvoice = (invoiceId) => db.transaction(async (tx) => settle(tx, await lockInvoice(tx, invoiceId)));
+
 /**
  * Adds a payment to an invoice.
  * - `capToBalance` (desk payments) trims the amount to what is still owed. Gateway payments are money already

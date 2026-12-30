@@ -66,13 +66,13 @@ const CardHoldsPanel = ({ reservationId, onCaptured }: Props) => {
   return (
     <div>
       <div className="flex items-center justify-between mb-2">
-        <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Card holds</p>
+        <p className="text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider">Card holds</p>
         {!open && <button onClick={() => setOpen(true)} className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400"><ShieldCheckIcon className="h-3.5 w-3.5" />Record a hold</button>}
       </div>
 
       {open && (
         <form onSubmit={place} className="border dark:border-gray-700 rounded-lg p-4 space-y-3 mb-3 bg-blue-50/40 dark:bg-blue-900/10">
-          <p className="text-xs text-gray-500 dark:text-gray-400">Place the pre-authorisation on the terminal first, then record what the slip shows. Nothing is charged until you capture it.</p>
+          <p className="text-xs text-gray-600 dark:text-gray-400">Place the pre-authorisation on the terminal first, then record what the slip shows. Nothing is charged until you capture it.</p>
           <div className="grid grid-cols-2 gap-3">
             <div><label className={label} htmlFor="hold-amount">Hold amount</label><input id="hold-amount" type="number" min="0.01" step="0.01" className={field} required value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} /></div>
             <div><label className={label} htmlFor="hold-brand">Card</label><select id="hold-brand" className={field} value={form.cardBrand} onChange={e => setForm({ ...form, cardBrand: e.target.value })}>{CARD_BRANDS.map(b => <option key={b}>{b}</option>)}</select></div>
@@ -87,22 +87,22 @@ const CardHoldsPanel = ({ reservationId, onCaptured }: Props) => {
         </form>
       )}
 
-      {holds.length === 0 && !open && <p className="text-xs text-gray-400">No card holds on this stay.</p>}
+      {holds.length === 0 && !open && <p className="text-xs text-gray-500 dark:text-gray-400">No card holds on this stay.</p>}
       <ul className="space-y-2">
         {holds.map(h => (
           <li key={h._id} className="text-sm bg-gray-50 dark:bg-gray-700/50 rounded-lg px-3 py-2">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="font-medium text-gray-700 dark:text-gray-300">{money(h.amount, true)} <span className="text-xs font-normal text-gray-400">· {h.cardBrand ?? 'Card'}{h.cardLast4 ? ` ····${h.cardLast4}` : ''} · code {h.approvalCode}</span></p>
-                {h.note && <p className="text-xs text-gray-400 truncate">{h.note}</p>}
-                {h.status === 'captured' && <p className="text-xs text-gray-400">{money(h.capturedAmount, true)} captured</p>}
+                <p className="font-medium text-gray-700 dark:text-gray-300">{money(h.amount, true)} <span className="text-xs font-normal text-gray-500 dark:text-gray-400">· {h.cardBrand ?? 'Card'}{h.cardLast4 ? ` ····${h.cardLast4}` : ''} · code {h.approvalCode}</span></p>
+                {h.note && <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{h.note}</p>}
+                {h.status === 'captured' && <p className="text-xs text-gray-500 dark:text-gray-400">{money(h.capturedAmount, true)} captured</p>}
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${STATUS[h.status]}`}>{h.status}</span>
                 {h.status === 'held' && (
                   <>
                     <button onClick={() => setCapturing({ id: h._id, amount: h.amount.toFixed(2) })} className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400">Capture</button>
-                    <button onClick={() => release(h._id)} className="text-xs font-medium text-gray-500 hover:underline">Release</button>
+                    <button onClick={() => release(h._id)} className="text-xs font-medium text-gray-600 dark:text-gray-400 hover:underline">Release</button>
                   </>
                 )}
               </div>

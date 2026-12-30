@@ -24,6 +24,10 @@ export const packagesOfPlan = async (ratePlanId, q = db) => {
   return rows.map((r) => r.pkg).sort((a, b) => a.createdAt - b.createdAt || a.code.localeCompare(b.code));
 };
 
+/** The plan's packages as plain rows to keep on a reservation, so a later price change or new package does not reach it. */
+export const packageSnapshot = async (ratePlanId, q = db) =>
+  (await packagesOfPlan(ratePlanId, q)).map((p) => ({ id: p.id, code: p.code, name: p.name, price: p.price, posting: p.posting, taxable: p.taxable }));
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const httpError = (status, message, extra = {}) => Object.assign(new Error(message), { status }, extra);
 

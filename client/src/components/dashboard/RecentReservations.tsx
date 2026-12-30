@@ -31,7 +31,7 @@ export function RecentReservations() {
       <div className="overflow-x-auto scrollbar-hide">
         <table className="w-full">
           <thead>
-            <tr className="text-left text-xs font-semibold text-gray-400 uppercase tracking-wider border-b border-gray-100 dark:border-gray-700">
+            <tr className="text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider border-b border-gray-100 dark:border-gray-700">
               <th className="pb-3 pl-2">Guest</th>
               <th className="pb-3">Room Type</th>
               <th className="pb-3">Arrival</th>
@@ -61,10 +61,10 @@ export function RecentReservations() {
                     </div>
                   </td>
                   <td className="py-3 text-sm text-gray-600 dark:text-gray-300">{roomType}</td>
-                  <td className="py-3 text-sm text-gray-500 dark:text-gray-400">{res.arrivalDate.slice(0, 10)}</td>
-                  <td className="py-3 text-sm text-gray-500 dark:text-gray-400">{res.departureDate.slice(0, 10)}</td>
+                  <td className="py-3 text-sm text-gray-600 dark:text-gray-400">{res.arrivalDate.slice(0, 10)}</td>
+                  <td className="py-3 text-sm text-gray-600 dark:text-gray-400">{res.departureDate.slice(0, 10)}</td>
                   <td className="py-3">
-                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${STATUS_COLORS[status] ?? 'bg-gray-50 text-gray-600'}`}>
+                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${STATUS_COLORS[status] ?? 'bg-gray-50 text-gray-600 dark:text-gray-400'}`}>
                       {status}
                     </span>
                   </td>
@@ -72,7 +72,7 @@ export function RecentReservations() {
                     {total > 0 ? money(total) : '—'}
                   </td>
                   <td className="py-3 text-right pr-2">
-                    <button className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-100 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700">
+                    <button className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-100 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700">
                       <MoreHorizontal className="w-4 h-4" />
                     </button>
                   </td>

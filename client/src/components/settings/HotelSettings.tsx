@@ -88,7 +88,7 @@ const HotelSettings = () => {
 
   const current = CATEGORIES.find(c => c.id === tab) ?? CATEGORIES[0];
 
-  if (loading) return <div className="py-12 text-center text-sm text-gray-500">Loading…</div>;
+  if (loading) return <div className="py-12 text-center text-sm text-gray-600 dark:text-gray-400">Loading…</div>;
 
   return (
     <div className="w-full max-w-[96rem] mx-auto lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-10 items-start">
@@ -103,7 +103,7 @@ const HotelSettings = () => {
                   <Icon className="h-4 w-4 mt-0.5 shrink-0" aria-hidden />
                   <span className="min-w-0">
                     <span className="block text-sm font-medium whitespace-nowrap">{label}</span>
-                    <span className="hidden lg:block text-xs font-normal text-gray-500 dark:text-gray-400 leading-snug">{hint}</span>
+                    <span className="hidden lg:block text-xs font-normal text-gray-600 dark:text-gray-400 leading-snug">{hint}</span>
                   </span>
                 </button>
               </li>
@@ -115,7 +115,7 @@ const HotelSettings = () => {
       <div className="min-w-0 space-y-6">
       <header>
         <h2 className="text-lg font-semibold text-gray-900 dark:text-white">{current.label}</h2>
-        <p className="text-sm text-gray-500 dark:text-gray-400">{current.hint}.</p>
+        <p className="text-sm text-gray-600 dark:text-gray-400">{current.hint}.</p>
       </header>
 
       {(tab === 'general' || tab === 'billing') && (
@@ -191,7 +191,7 @@ const HotelSettings = () => {
             </div>
           </div>
           {form.taxRate > 0 && (
-            <p className="text-xs text-gray-500 dark:text-gray-400">
+            <p className="text-xs text-gray-600 dark:text-gray-400">
               A {form.taxRate}% tax is added to the whole bill ({form.currencySymbol}100 → {form.currencySymbol}{(100 * (1 + form.taxRate / 100)).toFixed(2)}), on top of the taxes below.
             </p>
           )}
@@ -207,7 +207,7 @@ const HotelSettings = () => {
                 value={form.tourismTaxPerNight ?? 0} onChange={e => set('tourismTaxPerNight', parseFloat(e.target.value) || 0)} />
             </div>
           </div>
-          <p className="text-xs text-gray-500 dark:text-gray-400">
+          <p className="text-xs text-gray-600 dark:text-gray-400">
             SST is charged on the room charge only, not on extras. Tourism tax is charged per room per night to guests whose nationality is not Malaysian. Each is its own line on the invoice; 0 turns it off. Only new invoices use a changed rate.
           </p>
         </div>
@@ -215,7 +215,7 @@ const HotelSettings = () => {
         {/* Tax registration */}
         <div className={card}>
           <h3 className="text-base font-semibold text-gray-800 dark:text-white border-b dark:border-gray-700 pb-3">Tax Registration</h3>
-          <p className="text-xs text-gray-500 dark:text-gray-400">Identifies the hotel on invoices and is needed for e-invoicing. Use the details registered with the tax authority.</p>
+          <p className="text-xs text-gray-600 dark:text-gray-400">Identifies the hotel on invoices and is needed for e-invoicing. Use the details registered with the tax authority.</p>
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className={labelCls} htmlFor="tax-id">Tax ID (TIN)</label>
@@ -226,7 +226,7 @@ const HotelSettings = () => {
               <input id="einvoice-class" type="text" className={inputCls} maxLength={10} value={form.eInvoiceClassification ?? ''} onChange={e => set('eInvoiceClassification', e.target.value)} placeholder="e.g. 022" />
             </div>
           </div>
-          <p className="text-xs text-gray-500 dark:text-gray-400">The classification is the code from the tax authority's list, used as the default for every invoice line.</p>
+          <p className="text-xs text-gray-600 dark:text-gray-400">The classification is the code from the tax authority's list, used as the default for every invoice line.</p>
         </div>
 
         </div>
@@ -234,7 +234,7 @@ const HotelSettings = () => {
         {/* Bank Transfer Details */}
         <div className={card}>
           <h3 className="text-base font-semibold text-gray-800 dark:text-white border-b dark:border-gray-700 pb-3">Bank Transfer Details</h3>
-          <p className="text-xs text-gray-500 dark:text-gray-400">Displayed on invoices when balance is outstanding. Guests pay directly to this account.</p>
+          <p className="text-xs text-gray-600 dark:text-gray-400">Displayed on invoices when balance is outstanding. Guests pay directly to this account.</p>
           <div>
             <label className={labelCls}>Bank Name</label>
             <input type="text" className={inputCls} value={form.bankName ?? ''} onChange={e => set('bankName', e.target.value)} placeholder="e.g. Maybank" />
@@ -285,7 +285,7 @@ const HotelSettings = () => {
                 value={form.depositRefundDays ?? 7} onChange={e => set('depositRefundDays', Number(e.target.value))} />
             </div>
           </div>
-          <p className="text-xs text-gray-500 dark:text-gray-400">
+          <p className="text-xs text-gray-600 dark:text-gray-400">
             {(form.depositType ?? 'percent') === 'fixed'
               ? ((form.depositFixed ?? 0) > 0
                 ? `Staff are prompted to collect ${form.currencySymbol || 'RM'}${(form.depositFixed ?? 0).toFixed(2)} per booking (never more than the room charge). Cancelling ${form.depositRefundDays ?? 7} or more days before arrival returns it; later cancellations keep it.`
@@ -322,7 +322,7 @@ const HotelSettings = () => {
       {tab === 'data' && (
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6 space-y-3">
         <h3 className="text-base font-semibold text-gray-800 dark:text-white border-b dark:border-gray-700 pb-3">Data Export / Backup</h3>
-        <p className="text-sm text-gray-500 dark:text-gray-400">Download all data as CSV files for backup or analysis.</p>
+        <p className="text-sm text-gray-600 dark:text-gray-400">Download all data as CSV files for backup or analysis.</p>
         <div className="flex flex-wrap gap-3">
           <a href="/api/export/reservations" download className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">
             Export Reservations

@@ -146,7 +146,7 @@ const Inventory = () => {
           <div key={c.label} className={`bg-white dark:bg-gray-800 p-4 rounded-lg shadow border-l-4 ${c.color}`}>
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-500 dark:text-gray-400">{c.label}</p>
+                <p className="text-sm text-gray-600 dark:text-gray-400">{c.label}</p>
                 <p className="text-2xl font-bold text-gray-800 dark:text-white">{c.value}</p>
               </div>
               <div className={`p-2 rounded-full ${c.bg}`}>{c.icon}</div>
@@ -158,7 +158,7 @@ const Inventory = () => {
       <div className="flex border-b dark:border-gray-700" role="tablist">
         {([['stock', PackageIcon, 'Stock'], ['counts', ClipboardCheckIcon, 'Counts & discrepancies']] as const).map(([key, Icon, label]) => (
           <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
-            className={`flex items-center gap-1.5 px-5 py-3 text-sm font-medium border-b-2 transition-colors ${tab === key ? 'border-blue-500 text-blue-600 dark:text-blue-400' : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}>
+            className={`flex items-center gap-1.5 px-5 py-3 text-sm font-medium border-b-2 transition-colors ${tab === key ? 'border-blue-500 text-blue-600 dark:text-blue-400' : 'border-transparent text-gray-600 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}>
             <Icon className="h-4 w-4" />{label}
           </button>
         ))}
@@ -177,7 +177,7 @@ const Inventory = () => {
         <div className="p-6">
           <div className="flex flex-col md:flex-row gap-4 mb-6">
             <div className="relative flex-1">
-              <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+              <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-500 dark:text-gray-400" />
               <input type="text" className="pl-10 block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 text-sm" placeholder="Search by name or code…" value={searchQuery} onChange={e => handleSearch(e.target.value)} />
             </div>
             <select className="border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 px-3 text-sm" value={typeFilter} onChange={e => handleTypeFilter(e.target.value)}>
@@ -207,10 +207,10 @@ const Inventory = () => {
                     <EmptyTableRow colSpan={7} message="No inventory items found." sub="Try a different search or type." />
                   ) : paged.map(item => (
                     <tr key={item._id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
-                      <td className="px-4 py-4 text-xs text-gray-500 dark:text-gray-400">{item.code}</td>
+                      <td className="px-4 py-4 text-xs text-gray-600 dark:text-gray-400">{item.code}</td>
                       <td className="px-4 py-4">
                         <div className="text-sm font-medium text-gray-900 dark:text-white">{item.name}</div>
-                        {item.description && <div className="text-xs text-gray-500 dark:text-gray-400">{item.description}</div>}
+                        {item.description && <div className="text-xs text-gray-600 dark:text-gray-400">{item.description}</div>}
                       </td>
                       <td className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">{item.type}</td>
                       <td className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">{item.amount}</td>
@@ -220,7 +220,7 @@ const Inventory = () => {
                         <div className="flex items-center gap-2">
                           <button onClick={() => setMovement({ item, kind: 'received' })} title="Receive stock" aria-label={`Receive stock: ${item.name}`} className="p-1 text-green-600 hover:text-green-800"><ArrowDownToLineIcon className="w-4 h-4" /></button>
                           <button onClick={() => setMovement({ item, kind: 'used' })} title="Use stock" aria-label={`Use stock: ${item.name}`} className="p-1 text-amber-600 hover:text-amber-800"><ArrowUpFromLineIcon className="w-4 h-4" /></button>
-                          <button onClick={() => setHistoryItem(item)} title="Stock history" aria-label={`Stock history: ${item.name}`} className="p-1 text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"><HistoryIcon className="w-4 h-4" /></button>
+                          <button onClick={() => setHistoryItem(item)} title="Stock history" aria-label={`Stock history: ${item.name}`} className="p-1 text-gray-600 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300"><HistoryIcon className="w-4 h-4" /></button>
                           <button onClick={() => openEdit(item)} title="Edit" aria-label={`Edit ${item.name}`} className="p-1 text-blue-500 hover:text-blue-700"><PencilIcon className="w-4 h-4" /></button>
                           <button onClick={() => handleDelete(item._id)} title="Delete" aria-label={`Delete ${item.name}`} className="p-1 text-red-400 hover:text-red-600"><TrashIcon className="w-4 h-4" /></button>
                         </div>

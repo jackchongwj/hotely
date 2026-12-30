@@ -58,9 +58,9 @@ const NewCountModal = ({ onClose, onDone }: { onClose: () => void; onDone: () =>
         <div className="flex items-center justify-between px-5 py-4 border-b dark:border-gray-700">
           <div>
             <h3 className="text-lg font-medium text-gray-800 dark:text-gray-200">New stock count</h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400">Enter what is physically on the shelf. Leave an item blank to skip it. Nothing changes until an administrator applies the count.</p>
+            <p className="text-sm text-gray-600 dark:text-gray-400">Enter what is physically on the shelf. Leave an item blank to skip it. Nothing changes until an administrator applies the count.</p>
           </div>
-          <button onClick={onClose} aria-label="Close" className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="w-5 h-5" /></button>
+          <button onClick={onClose} aria-label="Close" className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="w-5 h-5" /></button>
         </div>
         <div className="px-5 pt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input className={inputCls} placeholder="Search items…" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -68,7 +68,7 @@ const NewCountModal = ({ onClose, onDone }: { onClose: () => void; onDone: () =>
         </div>
         <div className="px-5 py-4 overflow-y-auto">
           {items === null ? (
-            <p className="text-center text-sm text-gray-500 py-8">Loading…</p>
+            <p className="text-center text-sm text-gray-600 dark:text-gray-400 py-8">Loading…</p>
           ) : shown.length === 0 ? (
             <EmptyState message="No items match." />
           ) : (
@@ -82,7 +82,7 @@ const NewCountModal = ({ onClose, onDone }: { onClose: () => void; onDone: () =>
                   const diff = v === undefined || v === '' ? null : Number(v) - i.amount;
                   return (
                     <tr key={i._id}>
-                      <td className="px-4 py-2"><div className="text-gray-900 dark:text-white">{i.name}</div><div className="text-xs text-gray-500">{i.code}</div></td>
+                      <td className="px-4 py-2"><div className="text-gray-900 dark:text-white">{i.name}</div><div className="text-xs text-gray-600 dark:text-gray-400">{i.code}</div></td>
                       <td className="px-4 py-2 text-right tabular-nums text-gray-700 dark:text-gray-300">{i.amount}</td>
                       <td className="px-4 py-2">
                         <div className="flex items-center gap-2">
@@ -98,7 +98,7 @@ const NewCountModal = ({ onClose, onDone }: { onClose: () => void; onDone: () =>
           )}
         </div>
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-t dark:border-gray-700">
-          <span className="text-sm text-gray-500 dark:text-gray-400">{entered.length} item{entered.length === 1 ? '' : 's'} counted</span>
+          <span className="text-sm text-gray-600 dark:text-gray-400">{entered.length} item{entered.length === 1 ? '' : 's'} counted</span>
           <div className="flex gap-3">
             <button onClick={onClose} className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm text-gray-700 dark:text-gray-300">Cancel</button>
             <button onClick={submit} disabled={entered.length === 0 || submitting} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-sm font-medium disabled:opacity-60">
@@ -166,19 +166,19 @@ const ReportModal = ({ countId, isAdmin, onClose, onApplied }: { countId: string
         <div className="flex items-start justify-between px-5 py-4 border-b dark:border-gray-700">
           <div>
             <h3 className="text-lg font-medium text-gray-800 dark:text-gray-200">Discrepancy report</h3>
-            {data && <p className="text-sm text-gray-500 dark:text-gray-400">{when(data.count.createdAt)}{data.count.note ? ` · ${data.count.note}` : ''} · {open ? 'Not applied yet' : 'Applied'}</p>}
+            {data && <p className="text-sm text-gray-600 dark:text-gray-400">{when(data.count.createdAt)}{data.count.note ? ` · ${data.count.note}` : ''} · {open ? 'Not applied yet' : 'Applied'}</p>}
           </div>
-          <button onClick={onClose} aria-label="Close" className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="w-5 h-5" /></button>
+          <button onClick={onClose} aria-label="Close" className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="w-5 h-5" /></button>
         </div>
 
         {!data ? (
-          <p className="text-center text-sm text-gray-500 py-12">Loading…</p>
+          <p className="text-center text-sm text-gray-600 dark:text-gray-400 py-12">Loading…</p>
         ) : (
           <>
             <div className="grid grid-cols-3 gap-3 px-5 pt-4">
               {([['Items counted', String(data.lines.length), ''], ['Value short', money(Math.abs(short), true), short < 0 ? 'text-red-600 dark:text-red-400' : ''], ['Value over', money(over, true), over > 0 ? 'text-green-600 dark:text-green-400' : '']] as const).map(([label, value, cls]) => (
                 <div key={label} className="rounded-md border border-gray-200 dark:border-gray-700 p-3">
-                  <p className="text-xs text-gray-500 dark:text-gray-400">{label}</p>
+                  <p className="text-xs text-gray-600 dark:text-gray-400">{label}</p>
                   <p className={`text-xl font-semibold tabular-nums text-gray-900 dark:text-white ${cls}`}>{value}</p>
                 </div>
               ))}
@@ -207,10 +207,10 @@ const ReportModal = ({ countId, isAdmin, onClose, onApplied }: { countId: string
                     <EmptyTableRow colSpan={5} message="No discrepancies." sub="Every counted item matched the system." />
                   ) : lines.map((l) => (
                     <tr key={l._id}>
-                      <td className="px-4 py-2"><div className="text-gray-900 dark:text-white">{l.name}</div><div className="text-xs text-gray-500">{l.code}</div></td>
+                      <td className="px-4 py-2"><div className="text-gray-900 dark:text-white">{l.name}</div><div className="text-xs text-gray-600 dark:text-gray-400">{l.code}</div></td>
                       <td className="px-4 py-2 tabular-nums text-gray-700 dark:text-gray-300">{l.expected}</td>
                       <td className="px-4 py-2 tabular-nums text-gray-700 dark:text-gray-300">{l.counted}</td>
-                      <td className={`px-4 py-2 tabular-nums font-medium ${l.variance < 0 ? 'text-red-600 dark:text-red-400' : l.variance > 0 ? 'text-green-600 dark:text-green-400' : 'text-gray-400'}`}>{l.variance > 0 ? `+${l.variance}` : l.variance}</td>
+                      <td className={`px-4 py-2 tabular-nums font-medium ${l.variance < 0 ? 'text-red-600 dark:text-red-400' : l.variance > 0 ? 'text-green-600 dark:text-green-400' : 'text-gray-500'}`}>{l.variance > 0 ? `+${l.variance}` : l.variance}</td>
                       <td className={`px-4 py-2 tabular-nums ${l.varianceValue < 0 ? 'text-red-600 dark:text-red-400' : 'text-gray-700 dark:text-gray-300'}`}>{money(l.varianceValue, true)}</td>
                     </tr>
                   ))}
@@ -218,7 +218,7 @@ const ReportModal = ({ countId, isAdmin, onClose, onApplied }: { countId: string
               </table>
             </div>
             <div className="flex items-center justify-between gap-3 px-5 py-4 border-t dark:border-gray-700">
-              <span className="text-xs text-gray-500 dark:text-gray-400">{open ? (isAdmin ? 'Applying moves stock to match the count and logs each change.' : 'An administrator applies counts.') : 'Stock was adjusted when this count was applied.'}</span>
+              <span className="text-xs text-gray-600 dark:text-gray-400">{open ? (isAdmin ? 'Applying moves stock to match the count and logs each change.' : 'An administrator applies counts.') : 'Stock was adjusted when this count was applied.'}</span>
               {open && isAdmin && (
                 <button onClick={apply} disabled={applying} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-sm font-medium disabled:opacity-60">
                   {applying ? 'Applying…' : 'Apply adjustments'}
@@ -256,7 +256,7 @@ const StockCounts = ({ onStockChanged }: { onStockChanged: () => void }) => {
       <div className="px-6 py-4 border-b dark:border-gray-700 flex justify-between items-center">
         <div>
           <h2 className="text-lg font-medium text-gray-800 dark:text-white">Stock counts</h2>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Compare what is on the shelf with what the system expects.</p>
+          <p className="text-sm text-gray-600 dark:text-gray-400">Compare what is on the shelf with what the system expects.</p>
         </div>
         <button onClick={() => setCreating(true)} className="inline-flex items-center px-3 py-2 text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700">
           <PlusIcon className="h-4 w-4 mr-1" />New count
@@ -283,10 +283,10 @@ const StockCounts = ({ onStockChanged }: { onStockChanged: () => void }) => {
                 <EmptyTableRow colSpan={7} message="No stock counts yet." sub="Record a count to find out what is missing." />
               ) : rows.map((c) => (
                 <tr key={c._id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
-                  <td className="px-4 py-4 text-sm text-gray-900 dark:text-white">{when(c.createdAt)}{c.note && <div className="text-xs text-gray-500">{c.note}</div>}</td>
+                  <td className="px-4 py-4 text-sm text-gray-900 dark:text-white">{when(c.createdAt)}{c.note && <div className="text-xs text-gray-600 dark:text-gray-400">{c.note}</div>}</td>
                   <td className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">{c.countedBy ?? '—'}</td>
                   <td className="px-4 py-4 text-sm tabular-nums text-gray-700 dark:text-gray-300">{c.itemsCounted}</td>
-                  <td className={`px-4 py-4 text-sm tabular-nums ${c.itemsWithVariance ? 'font-medium text-amber-600 dark:text-amber-400' : 'text-gray-500'}`}>{c.itemsWithVariance}</td>
+                  <td className={`px-4 py-4 text-sm tabular-nums ${c.itemsWithVariance ? 'font-medium text-amber-600 dark:text-amber-400' : 'text-gray-600'}`}>{c.itemsWithVariance}</td>
                   <td className={`px-4 py-4 text-sm tabular-nums ${(c.netValue ?? 0) < 0 ? 'text-red-600 dark:text-red-400' : 'text-gray-700 dark:text-gray-300'}`}>{money(c.netValue ?? 0, true)}</td>
                   <td className="px-4 py-4">
                     <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${c.status === 'open' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200' : 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'}`}>{c.status === 'open' ? 'Not applied' : 'Applied'}</span>

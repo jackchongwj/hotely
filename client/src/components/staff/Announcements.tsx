@@ -116,7 +116,7 @@ const Announcements = () => {
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-lg p-6">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-medium text-gray-800 dark:text-white">{editing ? 'Edit Announcement' : 'New Announcement'}</h3>
-              <button onClick={() => setShowModal(false)} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="w-5 h-5" /></button>
+              <button onClick={() => setShowModal(false)} className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="w-5 h-5" /></button>
             </div>
             {error && <p className="mb-3 text-sm text-red-500">{error}</p>}
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -159,19 +159,19 @@ const AnnouncementCard = ({ a, isAdmin, onEdit, onDelete, onTogglePin }: {
         <h3 className="text-sm font-semibold text-gray-800 dark:text-white truncate">{a.title}</h3>
       </div>
       <div className="flex items-center gap-1 shrink-0">
-        <button onClick={() => onTogglePin(a)} title={a.pinned ? 'Unpin' : 'Pin'} className={`p-1 rounded ${a.pinned ? 'text-amber-600 dark:text-amber-400' : 'text-gray-400 hover:text-amber-500'}`}>
+        <button onClick={() => onTogglePin(a)} title={a.pinned ? 'Unpin' : 'Pin'} className={`p-1 rounded ${a.pinned ? 'text-amber-600 dark:text-amber-400' : 'text-gray-500 hover:text-amber-500'}`}>
           <PinIcon className="w-3.5 h-3.5" />
         </button>
         {isAdmin && (
           <>
-            <button onClick={() => onEdit(a)} className="p-1 text-gray-400 hover:text-blue-500"><PencilIcon className="w-3.5 h-3.5" /></button>
-            <button onClick={() => onDelete(a._id)} className="p-1 text-gray-400 hover:text-red-500"><TrashIcon className="w-3.5 h-3.5" /></button>
+            <button onClick={() => onEdit(a)} className="p-1 text-gray-500 dark:text-gray-400 hover:text-blue-500"><PencilIcon className="w-3.5 h-3.5" /></button>
+            <button onClick={() => onDelete(a._id)} className="p-1 text-gray-500 dark:text-gray-400 hover:text-red-500"><TrashIcon className="w-3.5 h-3.5" /></button>
           </>
         )}
       </div>
     </div>
     <p className="text-sm text-gray-600 dark:text-gray-400 mt-2 whitespace-pre-wrap">{a.content}</p>
-    <div className="mt-3 flex items-center gap-2 text-xs text-gray-400">
+    <div className="mt-3 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
       {a.authorId && <span>{a.authorId.fname} {a.authorId.lname}</span>}
       <span>·</span>
       <span>{timeAgo(a.createdAt)}</span>

@@ -12,7 +12,7 @@ import { packageLines } from '../utils/packages.js';
 import { toClient } from '../utils/serialize.js';
 import { sendInvoiceEmail } from '../services/email.service.js';
 import { sendPaymentReceiptEmail, sendRefundEmail } from '../services/paymentEmails.js';
-import { addPayment, addRefund, parseDeskPayment, PaymentError } from '../services/payments.service.js';
+import { addPayment, addRefund, resettleInvoice, parseDeskPayment, PaymentError } from '../services/payments.service.js';
 import { recordOtaPrepaid } from '../services/ota.service.js';
 import { METHOD_LABELS } from '../utils/paymentLabels.js';
 
@@ -119,26 +119,52 @@ export const populateInvoice = async (id) => {
 
 // ─── Controllers ──────────────────────────────────────────────────────────────
 
+/** What an invoice for this stay says right now: its lines, subtotal and taxes. */
+const invoiceFigures = async (reservationId) => {
+  const [reservation] = await db.select().from(reservations).where(eq(reservations.id, reservationId));
+  if (!reservation) throw new PaymentError(404, 'Reservation not found');
+  const [roomType] = await db.select().from(roomDetails).where(eq(roomDetails.id, reservation.roomTypeId));
+  const [settings] = await db.select().from(hotelSettings).limit(1);
+  const nightRows = await nightsFor(reservationId);
+  const groups    = rateGroups(nightRows);
+  const planId    = reservation.ratePlanId ?? (await defaultPlan()).id;
+  const packageRows = packageLines(reservation.packageLines ?? await packagesOfPlan(planId), { nights: nightRows.length, adults: reservation.numAdults });
+  const lineItems = await buildLineItems(reservation, roomType, groups, packageRows);
+  const subtotal  = +lineItems.reduce((s, i) => s + i.total, 0).toFixed(2);
+  const [guest]   = reservation.customerId ? await db.select().from(guests).where(eq(guests.id, reservation.customerId)) : [];
+  const taxablePackages = +packageRows.filter((l) => l.taxable).reduce((sum, l) => sum + l.total, 0).toFixed(2);
+  const taxes     = invoiceTaxes({ subtotal, roomCharge: +groups.reduce((sum, g) => sum + g.total, 0).toFixed(2), taxablePackages, nights: nightRows.length, nationality: guest?.nationality, settings });
+  return { reservation, lineItems, subtotal, taxes };
+};
+
+/**
+ * Brings an existing invoice up to date with the stay: nights added by an extension and charges posted to the folio since it was made.
+ * Payments are kept; the balance and status are worked out again. Returns whether anything changed.
+ */
+export const refreshInvoice = async (invoiceId) => {
+  const [invoice] = await db.select().from(invoices).where(eq(invoices.id, invoiceId));
+  if (!invoice || invoice.status === 'void') return false;
+  const { lineItems, subtotal, taxes } = await invoiceFigures(invoice.reservationId);
+  const stored = await db.select({ description: invoiceLineItems.description, total: invoiceLineItems.total })
+    .from(invoiceLineItems).where(eq(invoiceLineItems.invoiceId, invoiceId)).orderBy(asc(invoiceLineItems.position));
+  const same = stored.length === lineItems.length && stored.every((l, i) => l.description === lineItems[i].description && l.total === lineItems[i].total)
+    && invoice.total === taxes.total;
+  if (same) return false;
+  await db.transaction(async (tx) => {
+    await tx.delete(invoiceLineItems).where(eq(invoiceLineItems.invoiceId, invoiceId));
+    if (lineItems.length) await tx.insert(invoiceLineItems).values(lineItems.map((li, position) => ({ ...li, invoiceId, position })));
+    await tx.update(invoices).set({ subtotal, ...taxes, updatedAt: new Date() }).where(eq(invoices.id, invoiceId));
+  });
+  await resettleInvoice(invoiceId);
+  return true;
+};
+
 /** The invoice for a stay, created from the room price and folio charges the first time it is asked for. */
 export const ensureInvoice = async (reservationId) => {
   const [existingInvoice] = await db.select().from(invoices).where(eq(invoices.reservationId, reservationId));
   if (existingInvoice) return { invoice: existingInvoice, created: false };
 
-  const [reservation] = await db.select().from(reservations).where(eq(reservations.id, reservationId));
-  if (!reservation) throw new PaymentError(404, 'Reservation not found');
-  const [roomType] = await db.select().from(roomDetails).where(eq(roomDetails.id, reservation.roomTypeId));
-
-  const [settings] = await db.select().from(hotelSettings).limit(1);
-  const nightRows = await nightsFor(reservationId);
-  const groups    = rateGroups(nightRows);
-  const planId    = reservation.ratePlanId ?? (await defaultPlan()).id;
-  const packageRows = packageLines(await packagesOfPlan(planId), { nights: nightRows.length, adults: reservation.numAdults });
-  const lineItems = await buildLineItems(reservation, roomType, groups, packageRows);
-  const subtotal  = +lineItems.reduce((s, i) => s + i.total, 0).toFixed(2);
-  const [guest]   = reservation.customerId ? await db.select().from(guests).where(eq(guests.id, reservation.customerId)) : [];
-  const nights    = nightRows.length;
-  const taxablePackages = +packageRows.filter((l) => l.taxable).reduce((sum, l) => sum + l.total, 0).toFixed(2);
-  const taxes     = invoiceTaxes({ subtotal, roomCharge: +groups.reduce((sum, g) => sum + g.total, 0).toFixed(2), taxablePackages, nights, nationality: guest?.nationality, settings });
+  const { reservation, lineItems, subtotal, taxes } = await invoiceFigures(reservationId);
   const { total } = taxes;
 
   const invoiceNumber = await nextInvoiceNumber();

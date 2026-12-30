@@ -79,14 +79,14 @@ const Approvals = () => {
         <div className="px-6 py-4 border-b dark:border-gray-700 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-medium text-gray-800 dark:text-white">Approvals</h2>
-            <span className="text-sm text-gray-500 dark:text-gray-400">{total} {tab || 'total'}</span>
+            <span className="text-sm text-gray-600 dark:text-gray-400">{total} {tab || 'total'}</span>
           </div>
           <button onClick={load} aria-label="Refresh"
-            className="p-1.5 border border-gray-300 dark:border-gray-600 rounded-md text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700">
+            className="p-1.5 border border-gray-300 dark:border-gray-600 rounded-md text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">
             <RefreshCwIcon className="w-4 h-4" />
           </button>
         </div>
-        <p className="px-6 pt-3 text-sm text-gray-500 dark:text-gray-400">
+        <p className="px-6 pt-3 text-sm text-gray-600 dark:text-gray-400">
           {isAdmin
             ? 'Changes to payments, deletions and reservations made by staff wait here until you approve them.'
             : 'Your changes to payments, deletions and reservations wait here for an administrator.'}
@@ -94,7 +94,7 @@ const Approvals = () => {
         <div className="px-6 pt-3 flex gap-1 border-b dark:border-gray-700" role="tablist">
           {TABS.map(([key, label]) => (
             <button key={label} role="tab" aria-selected={tab === key} onClick={() => { setTab(key); setPage(1); }}
-              className={`px-3 py-2 text-sm border-b-2 -mb-px ${tab === key ? 'border-blue-600 text-blue-600 dark:text-blue-400 font-medium' : 'border-transparent text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'}`}>
+              className={`px-3 py-2 text-sm border-b-2 -mb-px ${tab === key ? 'border-blue-600 text-blue-600 dark:text-blue-400 font-medium' : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'}`}>
               {label}
             </button>
           ))}
@@ -113,7 +113,7 @@ const Approvals = () => {
                     <span className="text-sm font-medium text-gray-800 dark:text-white">{a.summary}</span>
                     <span className={`text-xs px-2 py-0.5 rounded-full font-medium capitalize ${STATUS_STYLE[a.status]}`}>{a.status}</span>
                   </div>
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                  <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
                     Requested by {fullName(a.requestedBy)} · {when(a.createdAt)}
                     {a.reviewedBy && a.reviewedAt && <> · {a.status === 'rejected' ? 'Rejected' : 'Reviewed'} by {fullName(a.reviewedBy)} · {when(a.reviewedAt)}</>}
                   </p>
@@ -123,7 +123,7 @@ const Approvals = () => {
                 {isAdmin && a.status === 'pending' && (
                   <div className="flex gap-2 shrink-0">
                     <button disabled={busyId === a._id} onClick={() => approve(a)}
-                      className="flex items-center gap-1 px-3 py-1.5 rounded-md text-sm bg-green-600 text-white hover:bg-green-700 disabled:opacity-50">
+                      className="flex items-center gap-1 px-3 py-1.5 rounded-md text-sm bg-green-700 text-white hover:bg-green-800 disabled:opacity-50">
                       <CheckIcon className="w-4 h-4" /> Approve
                     </button>
                     <button disabled={busyId === a._id} onClick={() => { setRejecting(a); setNote(''); }}

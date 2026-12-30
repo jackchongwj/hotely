@@ -2,7 +2,8 @@ import { and, count, eq, sql } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { users, rooms, reservations } from '../db/schema.js';
 import { inInventory } from '../utils/roomInventory.js';
-import { hotelToday, addDaysKey } from '../utils/stayNights.js';
+import { addDaysKey } from '../utils/stayNights.js';
+import { getBusinessDate } from '../services/businessDate.service.js';
 import { earnedByDay } from '../services/revenue.service.js';
 
 const db = getDb();
@@ -27,7 +28,7 @@ export const dashboard = async (req, res) => {
 // Room revenue earned on each of the last seven days (a night counts once the guest has checked in), today last.
 export const getWeeklyRevenue = async (req, res) => {
   try {
-    const today = hotelToday();
+    const today = await getBusinessDate();
     const dates = Array.from({ length: 7 }, (_, i) => addDaysKey(today, i - 6));
     const earned = Object.fromEntries((await earnedByDay(dates[0], today)).map((r) => [r.date, r.revenue]));
     res.status(200).json({ days: dates.map((date) => ({ date, revenue: earned[date] ?? 0 })) });
@@ -101,7 +102,7 @@ export const getExpectedDepartures = async (req, res) => {
 
 export const getDailyRevenue = async (req, res) => {
   try {
-    const today = hotelToday();
+    const today = await getBusinessDate();
     const [row] = await earnedByDay(today, today);
     res.status(200).json({ revenue: row?.revenue ?? 0 });
   } catch (error) {

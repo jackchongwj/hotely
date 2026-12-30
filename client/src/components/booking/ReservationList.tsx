@@ -7,7 +7,7 @@ import { toastSuccess, toastError, reportError } from '../../lib/toast';
 import { SearchIcon, FilterIcon, CalendarDaysIcon, ListIcon, CheckCircleIcon, XCircleIcon, ClockIcon, InfoIcon, XIcon, SunriseIcon, SunsetIcon, LogInIcon, LogOutIcon, MoreHorizontalIcon, EyeIcon, PencilIcon, CalendarPlusIcon, BanIcon, ScanIcon } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import QRScanModal from '../common/QRScanModal';
-import { reservationApi, guestApi, roomApi, reservationStatus, reservationTotal, Reservation, Guest, RoomDetail, Room, PendingApprovalError } from '../../services/api';
+import { reservationApi, rateApi, guestApi, roomApi, reservationStatus, reservationTotal, Reservation, Guest, RoomDetail, RatePlan, Room, PendingApprovalError } from '../../services/api';
 import { checkOutGuest } from '../../lib/checkOut';
 import Pagination from '../common/Pagination';
 import BookingCalendar from './BookingCalendar';
@@ -37,7 +37,7 @@ const statusBadge = (status: string) => {
 
 const DetailRow = ({ label, value }: { label: string; value: React.ReactNode }) => (
   <div className="flex justify-between py-2 border-b dark:border-gray-700 last:border-0">
-    <span className="text-sm text-gray-500 dark:text-gray-400">{label}</span>
+    <span className="text-sm text-gray-600 dark:text-gray-400">{label}</span>
     <span className="text-sm font-medium text-gray-900 dark:text-white text-right">{value}</span>
   </div>
 );
@@ -79,7 +79,7 @@ const ActionMenu = ({ items }: { items: MenuItem[] }) => {
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen(o => !o)}
-        className="p-1.5 rounded-md text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-white dark:hover:bg-gray-700 transition-colors"
+        className="p-1.5 rounded-md text-gray-600 hover:text-gray-900 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-white dark:hover:bg-gray-700 transition-colors"
         title="Actions"
       >
         <MoreHorizontalIcon className="w-4 h-4" />
@@ -125,6 +125,7 @@ interface EditForm {
   numAdults: number;
   numChildren: number;
   bookingChannel: string;
+  ratePlanId: string;
 }
 
 const ReservationList = () => {
@@ -150,7 +151,8 @@ const ReservationList = () => {
   const [editReservation, setEditReservation] = useState<Reservation | null>(null);
   const [editGuests, setEditGuests] = useState<Guest[]>([]);
   const [editRoomTypes, setEditRoomTypes] = useState<RoomDetail[]>([]);
-  const [editForm, setEditForm] = useState<EditForm>({ guestId: '', roomType: '', arrivalDate: '', departureDate: '', numAdults: 1, numChildren: 0, bookingChannel: '' });
+  const [editForm, setEditForm] = useState<EditForm>({ guestId: '', roomType: '', arrivalDate: '', departureDate: '', numAdults: 1, numChildren: 0, bookingChannel: '', ratePlanId: '' });
+  const [editPlans, setEditPlans] = useState<RatePlan[]>([]);
   const [editError, setEditError] = useState('');
   const [editSubmitting, setEditSubmitting] = useState(false);
   const [editLoading, setEditLoading] = useState(false);
@@ -246,8 +248,10 @@ const ReservationList = () => {
       numAdults: r.numAdults,
       numChildren: r.numChildren ?? 0,
       bookingChannel: r.bookingChannel,
+      ratePlanId: r.ratePlan?._id ?? '',
     });
     setEditReservation(r);
+    if (editPlans.length === 0) rateApi.plans().then(({ plans }) => setEditPlans(plans.filter(p => p.active || p.isDefault))).catch(reportError);
     if (editGuests.length === 0) {
       setEditLoading(true);
       try {
@@ -274,6 +278,8 @@ const ReservationList = () => {
         numAdults: editForm.numAdults,
         numChildren: editForm.numChildren,
         bookingChannel: editForm.bookingChannel,
+        // Sent only when changed: a new plan reprices every night of the stay.
+        ...(editForm.ratePlanId && editForm.ratePlanId !== (editReservation.ratePlan?._id ?? '') ? { ratePlanId: editForm.ratePlanId } : {}),
       });
       toastSuccess('Reservation updated');
       setEditReservation(null);
@@ -353,7 +359,7 @@ const ReservationList = () => {
                 className={`flex items-center gap-1.5 px-5 py-4 text-sm font-medium border-b-2 transition-colors ${
                   activeTab === tab
                     ? 'border-blue-500 text-blue-600 dark:text-blue-400'
-                    : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+                    : 'border-transparent text-gray-600 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
                 }`}
               >
                 <Icon className="h-4 w-4" />{label}
@@ -362,7 +368,7 @@ const ReservationList = () => {
           </div>
           <div className="flex items-center gap-2 px-2">
             {activeTab === 'list' && (
-              <span className="text-sm text-gray-500 dark:text-gray-400">{total} total</span>
+              <span className="text-sm text-gray-600 dark:text-gray-400">{total} total</span>
             )}
             <button
               onClick={() => setDeskMode('check-in')}
@@ -396,7 +402,7 @@ const ReservationList = () => {
           </div>}
           <div className="flex flex-col sm:flex-row justify-between space-y-3 sm:space-y-0 sm:space-x-4 mb-6">
             <div className="relative flex-1">
-              <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+              <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-500 dark:text-gray-400" />
               <input
                 type="text"
                 className="pl-10 block w-full border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm bg-white dark:bg-gray-700 dark:text-white py-2"
@@ -406,7 +412,7 @@ const ReservationList = () => {
               />
             </div>
             <div className="relative">
-              <FilterIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+              <FilterIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-500 dark:text-gray-400" />
               <select
                 className="pl-10 block w-full border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm bg-white dark:bg-gray-700 dark:text-white py-2"
                 value={statusFilter}
@@ -452,10 +458,10 @@ const ReservationList = () => {
                       <td className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">{guestName}</td>
                       <td className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">{roomType}</td>
                       <td className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">
-                        <div className="flex items-center"><CalendarDaysIcon className="w-3 h-3 mr-1 text-gray-400"/>{r.arrivalDate.slice(0, 10)}</div>
+                        <div className="flex items-center"><CalendarDaysIcon className="w-3 h-3 mr-1 text-gray-500 dark:text-gray-400"/>{r.arrivalDate.slice(0, 10)}</div>
                       </td>
                       <td className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">
-                        <div className="flex items-center"><CalendarDaysIcon className="w-3 h-3 mr-1 text-gray-400"/>{r.departureDate.slice(0, 10)}</div>
+                        <div className="flex items-center"><CalendarDaysIcon className="w-3 h-3 mr-1 text-gray-500 dark:text-gray-400"/>{r.departureDate.slice(0, 10)}</div>
                       </td>
                       <td className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">{r.daysOfStay}</td>
                       <td className="px-4 py-4">
@@ -515,7 +521,7 @@ const ReservationList = () => {
                   <div className="p-1.5 bg-white rounded-lg border border-gray-200 dark:border-gray-600">
                     <QRCodeSVG value={r.reservationId} size={56} level="M" />
                   </div>
-                  <button onClick={() => setViewReservation(null)} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+                  <button onClick={() => setViewReservation(null)} className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
                     <XIcon className="w-5 h-5" />
                   </button>
                 </div>
@@ -539,7 +545,7 @@ const ReservationList = () => {
               {/* Guest notes */}
               {guest?.notes && (
                 <div className="mt-4 pt-4 border-t dark:border-gray-700">
-                  <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1.5">Guest Notes & Preferences</p>
+                  <p className="text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider mb-1.5">Guest Notes & Preferences</p>
                   <p className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-md px-3 py-2">{guest.notes}</p>
                 </div>
               )}
@@ -594,14 +600,14 @@ const ReservationList = () => {
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto scrollbar-hide">
             <div className="flex justify-between items-center mb-2">
               <h3 className="text-lg font-semibold text-gray-800 dark:text-white">Edit Reservation</h3>
-              <button onClick={() => setEditReservation(null)} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+              <button onClick={() => setEditReservation(null)} className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
                 <XIcon className="w-5 h-5" />
               </button>
             </div>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">{editReservation.reservationId}</p>
+            <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">{editReservation.reservationId}</p>
             {editError && <p className="mb-3 text-sm text-red-500">{editError}</p>}
             {editLoading ? (
-              <p className="py-6 text-center text-sm text-gray-400">Loading…</p>
+              <p className="py-6 text-center text-sm text-gray-500 dark:text-gray-400">Loading…</p>
             ) : (
               <form onSubmit={handleEdit} className="space-y-4">
                 <div>
@@ -645,6 +651,13 @@ const ReservationList = () => {
                   </div>
                 </div>
                 <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1" htmlFor="edit-plan">Rate plan</label>
+                  <select id="edit-plan" className={inputCls} value={editForm.ratePlanId || editPlans.find(p => p.isDefault)?._id || ''} onChange={e => setEditForm(f => ({ ...f, ratePlanId: e.target.value }))}>
+                    {editPlans.map(p => <option key={p._id} value={p._id}>{p.name} ({p.code})</option>)}
+                  </select>
+                  <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">Changing the plan reprices every night of the stay and takes the new plan's packages.</p>
+                </div>
+                <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Booking Channel</label>
                   <select className={inputCls} value={editForm.bookingChannel} onChange={e => setEditForm(f => ({ ...f, bookingChannel: e.target.value }))} required>
                     <option value="">Select channel…</option>
@@ -669,11 +682,11 @@ const ReservationList = () => {
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-sm p-6">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-semibold text-gray-800 dark:text-white">Extend Stay</h3>
-              <button onClick={() => setExtendReservation(null)} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+              <button onClick={() => setExtendReservation(null)} className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
                 <XIcon className="w-5 h-5" />
               </button>
             </div>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
+            <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
               {extendReservation.reservationId} · current checkout: <strong>{extendReservation.departureDate.slice(0, 10)}</strong>
             </p>
             {extendError && <p className="mb-3 text-sm text-red-500">{extendError}</p>}
@@ -726,11 +739,11 @@ const ReservationList = () => {
                   <h3 className="text-base font-semibold text-gray-800 dark:text-white flex items-center gap-2">
                     <LogInIcon className="w-4 h-4 text-green-500" />Check In
                   </h3>
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                  <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5">
                     {guest ? `${guest.firstName} ${guest.lastName}` : checkInTarget.reservationId} · {rt?.name ?? '—'}
                   </p>
                 </div>
-                <button onClick={() => setCheckInTarget(null)} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+                <button onClick={() => setCheckInTarget(null)} className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
                   <XIcon className="w-5 h-5" />
                 </button>
               </div>
@@ -738,7 +751,7 @@ const ReservationList = () => {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Assign Room</label>
                   {vacantLoading ? (
-                    <p className="text-sm text-gray-400">Loading available rooms…</p>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">Loading available rooms…</p>
                   ) : vacantRooms.length === 0 ? (
                     <p className="text-sm text-red-500">No vacant {rt?.name ?? ''} rooms available right now.</p>
                   ) : (
@@ -762,7 +775,7 @@ const ReservationList = () => {
                 <button
                   onClick={handleCheckIn}
                   disabled={!selectedCheckInRoom || checkInSubmitting || vacantLoading}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md text-sm font-medium disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-green-700 hover:bg-green-800 text-white rounded-md text-sm font-medium disabled:opacity-60"
                 >
                   <LogInIcon className="w-4 h-4" />
                   {checkInSubmitting ? 'Checking in…' : 'Check In'}

@@ -13,7 +13,7 @@ import { PAGE_TITLES } from '../../lib/pageTitles';
 const NOTIF_ICONS: Record<string, React.ReactNode> = {
   new_booking:             <CalendarPlusIcon   className="w-4 h-4 text-blue-500" />,
   check_in:                <LogInIcon          className="w-4 h-4 text-green-500" />,
-  check_out:               <LogOutIcon         className="w-4 h-4 text-gray-500" />,
+  check_out:               <LogOutIcon         className="w-4 h-4 text-gray-600 dark:text-gray-400" />,
   cancelled:               <XCircleIcon        className="w-4 h-4 text-red-500" />,
   extended:                <CalendarDaysIcon   className="w-4 h-4 text-blue-400" />,
   low_stock:               <AlertTriangleIcon  className="w-4 h-4 text-amber-500" />,
@@ -74,7 +74,7 @@ const Header = ({ onMobileMenuToggle }: HeaderProps) => {
     <header className="h-16 bg-white dark:bg-gray-800 border-b dark:border-gray-700 flex items-center justify-between px-4 md:px-6 shrink-0">
       <div className="flex items-center">
         <button onClick={onMobileMenuToggle} className="p-1 rounded-md md:hidden hover:bg-gray-100 dark:hover:bg-gray-700">
-          <MenuIcon className="h-6 w-6 text-gray-500 dark:text-gray-400" />
+          <MenuIcon className="h-6 w-6 text-gray-600 dark:text-gray-400" />
         </button>
         <h1 className="truncate text-lg md:text-xl font-semibold text-gray-800 dark:text-gray-100 ml-2 md:ml-0">
           {title}
@@ -89,7 +89,7 @@ const Header = ({ onMobileMenuToggle }: HeaderProps) => {
         >
           {theme === 'dark'
             ? <SunIcon className="h-5 w-5 text-yellow-400" />
-            : <MoonIcon className="h-5 w-5 text-gray-500" />}
+            : <MoonIcon className="h-5 w-5 text-gray-600 dark:text-gray-400" />}
         </button>
 
         {/* Notification bell */}
@@ -98,9 +98,9 @@ const Header = ({ onMobileMenuToggle }: HeaderProps) => {
             onClick={() => setNotifOpen(o => !o)}
             className="p-1 rounded-md relative hover:bg-gray-100 dark:hover:bg-gray-700"
           >
-            <BellIcon className="h-6 w-6 text-gray-500 dark:text-gray-400" />
+            <BellIcon className="h-6 w-6 text-gray-600 dark:text-gray-400" />
             {unreadNotifCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 h-4 w-4 bg-red-500 rounded-full text-white text-xs flex items-center justify-center font-bold">
+              <span className="absolute -top-0.5 -right-0.5 h-4 w-4 bg-red-600 rounded-full text-white text-xs flex items-center justify-center font-bold">
                 {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
               </span>
             )}
@@ -122,7 +122,7 @@ const Header = ({ onMobileMenuToggle }: HeaderProps) => {
 
               <div className="max-h-80 overflow-y-auto scrollbar-hide divide-y divide-gray-100 dark:divide-gray-700">
                 {notifications.length === 0 ? (
-                  <p className="text-center text-sm text-gray-400 dark:text-gray-500 py-8">No notifications</p>
+                  <p className="text-center text-sm text-gray-500 dark:text-gray-400 py-8">No notifications</p>
                 ) : [...notifications].reverse().map(n => (
                   <button
                     key={n._id}
@@ -132,12 +132,12 @@ const Header = ({ onMobileMenuToggle }: HeaderProps) => {
                     }`}
                   >
                     <span className="mt-0.5 shrink-0">
-                      {NOTIF_ICONS[n.type] ?? <BellIcon className="w-4 h-4 text-gray-400" />}
+                      {NOTIF_ICONS[n.type] ?? <BellIcon className="w-4 h-4 text-gray-500 dark:text-gray-400" />}
                     </span>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-semibold text-gray-800 dark:text-gray-200">{n.title}</p>
-                      <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{n.message}</p>
-                      <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{timeAgo(n.createdAt)}</p>
+                      <p className="text-xs text-gray-600 dark:text-gray-400 truncate">{n.message}</p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{timeAgo(n.createdAt)}</p>
                     </div>
                     {!n.read && (
                       <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0 mt-1" />
@@ -168,7 +168,7 @@ const Header = ({ onMobileMenuToggle }: HeaderProps) => {
           className="p-1 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700"
           aria-label="Logout"
         >
-          <LogOutIcon className="h-5 w-5 text-gray-500 dark:text-gray-400" />
+          <LogOutIcon className="h-5 w-5 text-gray-600 dark:text-gray-400" />
         </button>
       </div>
     </header>

@@ -40,7 +40,7 @@ const NewBooking = () => {
               <Icon className="h-5 w-5 shrink-0" />
               <span className="min-w-0">
                 <span className="block text-sm font-semibold">{label}</span>
-                <span className={`block text-xs truncate ${on ? 'text-blue-600/80 dark:text-blue-300/80' : 'text-gray-400 dark:text-gray-500'}`}>{hint}</span>
+                <span className={`block text-xs truncate ${on ? 'text-blue-700 dark:text-blue-300' : 'text-gray-500 dark:text-gray-400'}`}>{hint}</span>
               </span>
             </button>
           );

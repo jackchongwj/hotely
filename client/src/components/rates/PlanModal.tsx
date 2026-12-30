@@ -32,7 +32,7 @@ const PlanModal = ({ plan, onClose, onSaved }: { plan: RatePlan | null; onClose:
       <form onSubmit={submit} role="dialog" aria-modal="true" aria-label={plan ? 'Edit rate plan' : 'New rate plan'} className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-md p-6 space-y-4">
         <div className="flex items-start justify-between gap-3">
           <h3 className="text-lg font-medium text-gray-800 dark:text-gray-100">{plan ? 'Edit rate plan' : 'New rate plan'}</h3>
-          <button type="button" onClick={onClose} aria-label="Close" className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="h-5 w-5" /></button>
+          <button type="button" onClick={onClose} aria-label="Close" className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="h-5 w-5" /></button>
         </div>
         <div className="grid grid-cols-3 gap-4">
           <div className="col-span-1"><label className={label} htmlFor="plan-code">Code</label>

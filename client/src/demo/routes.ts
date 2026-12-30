@@ -173,7 +173,7 @@ post('/api/reservation-list', ({ body }) => {
   const stay = priceOf(plan, body.roomType, body.arrivalDate, body.departureDate, body.numAdults);
   if (stay.violations.length && !body.overrideRestrictions) throw new HttpError(409, stay.violations.map((v) => v.message).join(' '));
   const res = {
-    ratePlanId: plan._id,
+    ratePlanId: plan._id, packageLines: packagesOf(plan).map((p) => ({ ...p })),
     _id: uid(), reservationId: nextCode('R', db.reservations, 'reservationId'), customerId: guest._id,
     numAdults: body.numAdults, numChildren: body.numChildren ?? 0,
     arrivalDate: iso(Date.parse(body.arrivalDate)), departureDate: iso(Date.parse(body.departureDate)),
@@ -209,6 +209,7 @@ patch('/api/reservation-list/:id', ({ params, body }) => {
     if (blocking.length && !body.overrideRestrictions) throw new HttpError(409, blocking.map((v) => v.message).join(' '));
     if (repriceAll) forgetNights(r);
   }
+  if (planChanged) r.packageLines = packagesOf(next.plan).map((p) => ({ ...p }));
   r.ratePlanId = next.plan._id;
   for (const k of ['numAdults', 'numChildren', 'roomType', 'bookingChannel', 'customerId'] as const) if (body[k] !== undefined) r[k] = body[k];
   if (body.arrivalDate) r.arrivalDate = iso(Date.parse(body.arrivalDate));
@@ -554,7 +555,7 @@ function invoiceFor(reservationId: string): Rec {
     db.invoices.push(inv);
   }
   if (inv.status !== 'void') {
-    const packageRows = packageLines(packagesOf(planOf(res)), res.daysOfStay, res.numAdults);
+    const packageRows = packageLines(res.packageLines ?? packagesOf(planOf(res)), res.daysOfStay, res.numAdults);
     const lineItems = [
       ...rateGroupsOf(res).map((g) => ({ description: `${type?.name ?? 'Room'} × ${g.nights} night${g.nights !== 1 ? 's' : ''}`, quantity: g.nights, unitPrice: g.rate, total: g.total })),
       ...packageRows.map(({ description, quantity, unitPrice, total }) => ({ description, quantity, unitPrice, total })),
@@ -1236,6 +1237,56 @@ get('/api/rates/quote', ({ query }) => {
   const lines = packageLines(packagesOf(plan), result.nights.length, adults);
   return { plan: { _id: plan._id, code: plan.code, name: plan.name }, roomType: { _id: type._id, name: type.name }, ...result, packages: lines, grandTotal: +(result.total + lines.reduce((s, l) => s + l.total, 0)).toFixed(2) };
 });
+
+// ─── Night audit ───────────────────────────────────────────────────────────────
+// The demo starts with yesterday still open so the audit can be tried; running it moves the date on to today (resets on reload).
+const audit: { businessDate: string; runs: Rec[] } = { businessDate: dayKey(todayStart() - DAY), runs: [] };
+const onDay = (iso: string, key: string) => dayKey(Date.parse(iso)) === key;
+const stayRef = (r: Rec) => ({ id: r._id, reservationId: r.reservationId, guest: guestName(db.guests.find((x: Rec) => x._id === r.customerId) ?? null) });
+const auditChecks = (date: string) => ({
+  arrivalsNotCheckedIn: db.reservations.filter((r: Rec) => !r.checkedIn && !r.cancelled && onDay(r.arrivalDate, date)).map(stayRef),
+  departuresNotCheckedOut: db.reservations.filter((r: Rec) => r.checkedIn && !r.checkedOut && !r.cancelled && dayKey(Date.parse(r.departureDate)) <= date).map(stayRef),
+  occupiedWithoutStay: [] as { id: string; roomNumber: number }[],
+});
+const auditFigures = (date: string) => {
+  const sold = db.reservations.filter((r: Rec) => !r.cancelled && r.checkedIn && nightRatesOf(r)[date] !== undefined);
+  const roomRevenue = earnedOn(date), roomsAvailable = db.rooms.length;
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  return {
+    roomsAvailable, nightsSold: sold.length, roomRevenue,
+    occupancy: roomsAvailable ? r2((sold.length / roomsAvailable) * 100) : 0,
+    adr: sold.length ? r2(roomRevenue / sold.length) : 0, revpar: roomsAvailable ? r2(roomRevenue / roomsAvailable) : 0,
+    arrivals: db.reservations.filter((r: Rec) => r.checkedIn && !r.cancelled && onDay(r.arrivalDate, date)).length,
+    departures: db.reservations.filter((r: Rec) => r.checkedOut && onDay(r.departureDate, date)).length,
+    noShows: 0, payments: {} as Record<string, number>,
+  };
+};
+get('/api/night-audit/preview', () => {
+  const last = audit.runs[0];
+  return {
+    businessDate: audit.businessDate, canRun: audit.businessDate < dayKey(todayStart()),
+    checks: auditChecks(audit.businessDate), figures: auditFigures(audit.businessDate),
+    lastRun: last ? { businessDate: last.businessDate, runAt: last.runAt, mode: last.mode } : null,
+  };
+});
+get('/api/night-audit', () => ({ runs: audit.runs }));
+post('/api/night-audit', ({ body }) => {
+  const date = audit.businessDate;
+  if (date >= dayKey(todayStart())) throw new HttpError(409, `The business date ${date} has not ended yet, so there is nothing to close.`);
+  const chosen: string[] = body?.noShowIds ?? [];
+  const due = auditChecks(date).arrivalsNotCheckedIn.map((r) => r.id);
+  if (chosen.some((id) => !due.includes(id))) throw new HttpError(400, 'Only confirmed arrivals due on the business date can be marked as no-shows.');
+  const checks = auditChecks(date);
+  db.reservations.filter((r: Rec) => chosen.includes(r._id)).forEach((r: Rec) => { r.noShow = true; r.cancelled = true; });
+  const figures = { ...auditFigures(date), noShows: chosen.length };
+  const run = {
+    _id: uid(), businessDate: date, mode: 'manual', runAt: iso(Date.now()), runBy: { fname: 'Demo', lname: 'Admin' },
+    summary: { figures, unresolved: { arrivals: checks.arrivalsNotCheckedIn.length - chosen.length, departures: checks.departuresNotCheckedOut.length, rooms: 0 }, invoicesRefreshed: 0 },
+  };
+  audit.runs.unshift(run);
+  audit.businessDate = dayKey(Date.parse(`${date}T00:00:00Z`) + DAY);
+  return { run, businessDate: audit.businessDate };
+}, 200);
 
 get('/api/packages', () => ({ packages: db.packages }));
 const cleanPackage = (body: Rec, base: Rec = {}) => {

@@ -42,7 +42,6 @@ const Sidebar = ({ mobileOpen, onMobileClose }: SidebarProps) => {
   const [expandedSections, setExpandedSections] = useState<string[]>([
   'booking',
   'rooms',
-  'guests',
   'finance',
   'staff',
   'settings']
@@ -53,16 +52,14 @@ const Sidebar = ({ mobileOpen, onMobileClose }: SidebarProps) => {
 
   useEffect(() => {
     const path = location.pathname;
-    if (path.includes('/booking') && !expandedSections.includes('booking')) {
+    if ((path.includes('/booking') || path === '/guests/check-in-out') && !expandedSections.includes('booking')) {
       setExpandedSections((prev) => [...prev, 'booking']);
     } else if (path.includes('/staff') && !expandedSections.includes('staff')) {
       setExpandedSections((prev) => [...prev, 'staff']);
-    } else if ((path === '/rooms/management' || path === '/settings/users' || path === '/settings/hotel' || path === '/settings/rates') && !expandedSections.includes('settings')) {
+    } else if ((path === '/settings/users' || path === '/settings/hotel' || path === '/settings/rates') && !expandedSections.includes('settings')) {
       setExpandedSections((prev) => [...prev, 'settings']);
     } else if (path.includes('/rooms') && !expandedSections.includes('rooms')) {
       setExpandedSections((prev) => [...prev, 'rooms']);
-    } else if (path.includes('/guests') && !expandedSections.includes('guests')) {
-      setExpandedSections((prev) => [...prev, 'guests']);
     } else if (path.includes('/finance') && !expandedSections.includes('finance')) {
       setExpandedSections((prev) => [...prev, 'finance']);
     }
@@ -77,8 +74,8 @@ const Sidebar = ({ mobileOpen, onMobileClose }: SidebarProps) => {
   const isExpanded = (section: string) => expandedSections.includes(section);
   const allCollapsed = expandedSections.length === 0;
   const ALL_SECTIONS = isAdmin
-    ? ['booking', 'rooms', 'guests', 'finance', 'staff', 'settings']
-    : ['booking', 'rooms', 'guests', 'finance', 'staff'];
+    ? ['booking', 'rooms', 'finance', 'staff', 'settings']
+    : ['booking', 'rooms', 'finance', 'staff'];
   const toggleAll = () =>
     setExpandedSections(allCollapsed ? ALL_SECTIONS : []);
   const navLinkClass = ({ isActive }: {isActive: boolean;}) =>
@@ -91,12 +88,11 @@ const Sidebar = ({ mobileOpen, onMobileClose }: SidebarProps) => {
   const label = `whitespace-nowrap transition-opacity duration-150 ${open ? 'opacity-100 delay-75' : 'opacity-0'}`;
   const path = location.pathname;
   const sectionOf = (key: string) => {
-    if (key === 'booking') return path.startsWith('/booking');
-    if (key === 'rooms') return path.startsWith('/rooms') && path !== '/rooms/management';
-    if (key === 'guests') return path.startsWith('/guests');
+    if (key === 'booking') return path.startsWith('/booking') || path === '/guests/check-in-out';
+    if (key === 'rooms') return path.startsWith('/rooms');
     if (key === 'finance') return path.startsWith('/finance');
     if (key === 'staff') return path.startsWith('/staff');
-    return path === '/rooms/management' || path.startsWith('/settings');
+    return path.startsWith('/settings');
   };
   const sectionBtn = (key: string) =>
     `w-full flex items-center justify-between px-3.5 py-2 text-sm font-bold uppercase tracking-wider rounded-md transition-colors ${
@@ -130,7 +126,7 @@ const Sidebar = ({ mobileOpen, onMobileClose }: SidebarProps) => {
 
             <div className="flex items-center">
               <CalendarIcon className="h-5 w-5 mr-3 shrink-0" />
-              <span className={label}>Booking</span>
+              <span className={label}>Front Desk</span>
             </div>
             {isExpanded('booking') ?
             <ChevronDownIcon className="h-3 w-3" /> :
@@ -145,6 +141,9 @@ const Sidebar = ({ mobileOpen, onMobileClose }: SidebarProps) => {
               </NavLink>
               <NavLink to="/booking/new" className={childNavLinkClass}>
                 New Booking
+              </NavLink>
+              <NavLink to="/guests/check-in-out" className={childNavLinkClass}>
+                Check-In / Out
               </NavLink>
             </div>
           }
@@ -168,11 +167,11 @@ const Sidebar = ({ mobileOpen, onMobileClose }: SidebarProps) => {
           </button>
           {open && isExpanded('rooms') &&
           <div className="mt-1 space-y-1">
+              <NavLink to="/rooms/rack" className={childNavLinkClass}>
+                Room Rack
+              </NavLink>
               <NavLink to="/rooms/availability" className={childNavLinkClass}>
                 Room Availability
-              </NavLink>
-              <NavLink to="/rooms/matrix" className={childNavLinkClass}>
-                Room Assignment
               </NavLink>
               <NavLink to="/rooms/housekeeping" className={childNavLinkClass}>
                 Housekeeping &amp; Maintenance
@@ -184,33 +183,12 @@ const Sidebar = ({ mobileOpen, onMobileClose }: SidebarProps) => {
           }
         </div>
 
-        {/* Guests Section */}
-        <div className="mt-2">
-          <button
-            onClick={() => toggleSection('guests')}
-            className={sectionBtn('guests')}>
-
-            <div className="flex items-center">
-              <UsersIcon className="h-5 w-5 mr-3 shrink-0" />
-              <span className={label}>Guests</span>
-            </div>
-            {isExpanded('guests') ?
-            <ChevronDownIcon className="h-3 w-3" /> :
-
-            <ChevronRightIcon className="h-3 w-3" />
-            }
-          </button>
-          {open && isExpanded('guests') &&
-          <div className="mt-1 space-y-1">
-              <NavLink to="/guests/check-in-out" className={childNavLinkClass}>
-                Check-In / Out
-              </NavLink>
-              <NavLink to="/guests/management" className={childNavLinkClass}>
-                Guest Management
-              </NavLink>
-            </div>
-          }
-        </div>
+        {/* Guests — one page, so a link that looks like the section headers around it */}
+        <NavLink to="/guests/management" className={({ isActive }) =>
+          `mt-2 flex items-center px-3.5 py-2 text-sm font-bold uppercase tracking-wider rounded-md transition-colors ${isActive ? 'bg-blue-50 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300' : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'}`}>
+          <UsersIcon className="h-5 w-5 mr-3 shrink-0" />
+          <span className={label}>Guests</span>
+        </NavLink>
 
         {/* Finance Section */}
         <div className="mt-2">
@@ -233,6 +211,11 @@ const Sidebar = ({ mobileOpen, onMobileClose }: SidebarProps) => {
               <NavLink to="/finance/billing" className={childNavLinkClass}>
                 Billing
               </NavLink>
+              {isAdmin && (
+                <NavLink to="/finance/night-audit" className={childNavLinkClass}>
+                  Night Audit
+                </NavLink>
+              )}
               {isAdmin && (
                 <NavLink to="/finance/platforms" className={childNavLinkClass}>
                   Booking Platforms
@@ -270,7 +253,7 @@ const Sidebar = ({ mobileOpen, onMobileClose }: SidebarProps) => {
                 <span className="flex items-center justify-between w-full">
                   Approvals
                   {pendingApprovals > 0 && (
-                    <span className="ml-2 min-w-[1.25rem] px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-xs font-semibold text-center" aria-label={`${pendingApprovals} pending`}>
+                    <span className="ml-2 min-w-[1.25rem] px-1.5 py-0.5 rounded-full bg-amber-700 text-white text-xs font-semibold text-center" aria-label={`${pendingApprovals} pending`}>
                       {pendingApprovals}
                     </span>
                   )}
@@ -303,14 +286,9 @@ const Sidebar = ({ mobileOpen, onMobileClose }: SidebarProps) => {
             </button>
             {open && isExpanded('settings') &&
             <div className="mt-1 space-y-1">
-                <NavLink to="/rooms/management" className={childNavLinkClass}>
-                  Room Management
+                <NavLink to="/settings/rates" className={childNavLinkClass}>
+                  Room Rates
                 </NavLink>
-                {isAdmin && (
-                  <NavLink to="/settings/rates" className={childNavLinkClass}>
-                    Room Rates
-                  </NavLink>
-                )}
                 <NavLink to="/settings/users" className={childNavLinkClass}>
                   User Management
                 </NavLink>
@@ -341,12 +319,12 @@ const Sidebar = ({ mobileOpen, onMobileClose }: SidebarProps) => {
             title={allCollapsed ? 'Expand all menus' : 'Collapse all menus'}
             aria-label={allCollapsed ? 'Expand all menus' : 'Collapse all menus'}
             tabIndex={open ? 0 : -1}
-            className={`absolute right-1 top-1/2 -translate-y-1/2 p-2 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:text-gray-200 dark:hover:bg-gray-700 transition-[color,background-color,opacity] shrink-0 ${open ? 'opacity-100 delay-75' : 'opacity-0 pointer-events-none'}`}
+            className={`absolute right-1 top-1/2 -translate-y-1/2 p-2 rounded-md text-gray-500 dark:text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:text-gray-200 dark:hover:bg-gray-700 transition-[color,background-color,opacity] shrink-0 ${open ? 'opacity-100 delay-75' : 'opacity-0 pointer-events-none'}`}
           >
             <ChevronsUpDownIcon className="h-4 w-4" />
           </button>
         </div>
-        <p className={`px-3.5 pt-1 text-xs text-gray-400 dark:text-gray-500 ${label}`}>v1.2.0</p>
+        <p className={`px-3.5 pt-1 text-xs text-gray-500 dark:text-gray-400 ${label}`}>v1.2.0</p>
       </div>
     </>
   );

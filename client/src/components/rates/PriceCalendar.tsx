@@ -8,7 +8,7 @@ import SeasonModal from './SeasonModal';
 import { DAY_NAMES, seasonKey } from './rateFormat';
 
 const DAYS = 14;
-const th = 'px-1 py-2 text-center font-normal text-xs text-gray-500 dark:text-gray-400';
+const th = 'px-1 py-2 text-center font-normal text-xs text-gray-600 dark:text-gray-400';
 
 type Kind = 'standard' | 'higher' | 'lower' | 'closed' | 'none';
 const KIND_STYLE: Record<Kind, string> = {
@@ -61,7 +61,7 @@ const PriceCalendar = ({ plans, roomTypes, rates, onChanged }: { plans: RatePlan
       <div className="px-6 py-4 border-b dark:border-gray-700 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-medium text-gray-800 dark:text-gray-100">Price calendar</h2>
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">The nightly price for two adults. Click a day to change the season that covers it, or to add one.</p>
+          <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">The nightly price for two adults. Click a day to change the season that covers it, or to add one.</p>
         </div>
         <label className="text-sm text-gray-600 dark:text-gray-300">Rate plan{' '}
           <select className="ml-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md py-1 px-2 text-sm" value={plan._id} onChange={(e) => setPlanId(e.target.value)}>
@@ -88,7 +88,7 @@ const PriceCalendar = ({ plans, roomTypes, rates, onChanged }: { plans: RatePlan
         <table className="w-full text-sm border-collapse" style={{ minWidth: '56rem' }}>
           <thead>
             <tr>
-              <th className="sticky left-0 z-10 bg-white dark:bg-gray-800 px-6 py-2 text-left font-normal text-xs uppercase text-gray-500 dark:text-gray-400">Room type</th>
+              <th className="sticky left-0 z-10 bg-white dark:bg-gray-800 px-6 py-2 text-left font-normal text-xs uppercase text-gray-600 dark:text-gray-400">Room type</th>
               {days.map((d) => {
                 const h = dayHeading(d);
                 return (
@@ -124,7 +124,7 @@ const PriceCalendar = ({ plans, roomTypes, rates, onChanged }: { plans: RatePlan
           </tbody>
         </table>
       </div>
-      <p className="px-6 py-3 text-xs text-gray-500 dark:text-gray-400 border-t dark:border-gray-700">A blue dot marks a day with a stay or arrival restriction. Hover a day to read it.</p>
+      <p className="px-6 py-3 text-xs text-gray-600 dark:text-gray-400 border-t dark:border-gray-700">A blue dot marks a day with a stay or arrival restriction. Hover a day to read it.</p>
 
       {edit && (
         <SeasonModal planId={plan._id} season={edit.season} roomTypes={roomTypes} defaultDate={edit.date}

@@ -59,31 +59,31 @@ const GuestCards = ({ guest, onClose }: { guest: Guest; onClose: () => void }) =
         <div className="flex justify-between items-start mb-4">
           <div>
             <h3 className="text-lg font-medium text-gray-800 dark:text-gray-200">Cards on file</h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400">{guest.firstName} {guest.lastName} · {guest.customerId}</p>
+            <p className="text-sm text-gray-600 dark:text-gray-400">{guest.firstName} {guest.lastName} · {guest.customerId}</p>
           </div>
-          <button onClick={onClose} aria-label="Close" className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="w-5 h-5" /></button>
+          <button onClick={onClose} aria-label="Close" className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="w-5 h-5" /></button>
         </div>
 
         <p className="mb-4 rounded-md bg-blue-50 dark:bg-blue-900/20 px-3 py-2 text-xs text-blue-800 dark:text-blue-200">
           Only the brand, last 4 digits, expiry and name on the card are kept, enough to recognise the card at check-in. The full number and security code are never stored. To take a payment, use Process Payment.
         </p>
 
-        {cards === null && <p className="text-sm text-gray-400">Loading…</p>}
+        {cards === null && <p className="text-sm text-gray-500 dark:text-gray-400">Loading…</p>}
         {cards && cards.length === 0 && !adding && <EmptyState message="No cards saved for this guest." />}
 
         <ul className="space-y-2">
           {cards?.map((c) => (
             <li key={c._id} className="flex items-center gap-3 rounded-md border border-gray-200 dark:border-gray-700 p-3">
-              <CreditCardIcon className="h-5 w-5 shrink-0 text-gray-400" aria-hidden />
+              <CreditCardIcon className="h-5 w-5 shrink-0 text-gray-500 dark:text-gray-400" aria-hidden />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-gray-800 dark:text-gray-100">
                   {c.brand} <span className="font-mono">•••• {c.last4}</span>
                   {c.isDefault && <span className="ml-2 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">Default</span>}
                 </p>
-                <p className="truncate text-xs text-gray-500 dark:text-gray-400">{c.holderName} · expires {pad(c.expiryMonth)}/{String(c.expiryYear).slice(-2)}</p>
+                <p className="truncate text-xs text-gray-600 dark:text-gray-400">{c.holderName} · expires {pad(c.expiryMonth)}/{String(c.expiryYear).slice(-2)}</p>
               </div>
               {!c.isDefault && (
-                <button type="button" onClick={() => makeDefault(c)} title="Make default" aria-label={`Make the card ending ${c.last4} the default`} className="p-1 text-gray-400 hover:text-amber-500"><StarIcon className="h-4 w-4" /></button>
+                <button type="button" onClick={() => makeDefault(c)} title="Make default" aria-label={`Make the card ending ${c.last4} the default`} className="p-1 text-gray-500 dark:text-gray-400 hover:text-amber-500"><StarIcon className="h-4 w-4" /></button>
               )}
               <button type="button" onClick={() => remove(c)} title="Remove" aria-label={`Remove the card ending ${c.last4}`} className="p-1 text-red-400 hover:text-red-600"><Trash2Icon className="h-4 w-4" /></button>
             </li>

@@ -8,7 +8,9 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { floorLabel, groupByFloor, roomTypeOf } from '../../lib/rooms';
 import EmptyState, { EmptyTableRow } from '../common/EmptyState';
-import { SkeletonTableRows } from '../common/Skeleton';
+import { SkeletonTableRows, SkeletonRoomCards } from '../common/Skeleton';
+import RoomCard, { RoomStatusBadge } from '../common/RoomCard';
+import { ROOM_GRID } from '../../lib/roomStatus';
 import { useClientTable } from '../../hooks/useClientTable';
 import SortableTh, { THEAD_CLASS } from '../common/SortableTh';
 
@@ -55,16 +57,6 @@ const RoomAvailability = () => {
     status: r.roomStatus,
   }[key]), { key: 'roomNumber', dir: 'asc' });
 
-  const statusBadge = (status: Room['roomStatus']) => {
-    const map: Record<string, string> = {
-      'Vacant':      'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
-      'Occupied':    'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
-      'Maintenance': 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200',
-      'Out Of Order':'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
-    };
-    return <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${map[status] ?? 'bg-gray-100 text-gray-700'}`}>{status}</span>;
-  };
-
   // Calendar
   const today = new Date();
   const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
@@ -89,7 +81,7 @@ const RoomAvailability = () => {
   const filterBar = (
           <div className="flex flex-col sm:flex-row gap-4 mb-6">
       <div className="relative flex-1">
-        <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+        <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-500 dark:text-gray-400" />
         <input
           type="text"
           className="pl-10 block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 text-sm"
@@ -99,14 +91,14 @@ const RoomAvailability = () => {
         />
       </div>
       <div className="relative">
-        <FilterIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+        <FilterIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-500 dark:text-gray-400" />
         <select className="pl-10 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 pr-3 text-sm" value={typeFilter} onChange={e => { setTypeFilter(e.target.value); table.resetPage(); }}>
           <option value="All Types">All Types</option>
           {roomTypes.map(t => <option key={t} value={t}>{t}</option>)}
         </select>
       </div>
       <div className="relative">
-        <FilterIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+        <FilterIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-500 dark:text-gray-400" />
         <select className="pl-10 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 pr-3 text-sm" value={statusFilter} onChange={e => { setStatusFilter(e.target.value); table.resetPage(); }}>
           {statusOptions.map(s => <option key={s} value={s}>{s}</option>)}
         </select>
@@ -119,7 +111,7 @@ const RoomAvailability = () => {
       <div className="flex border-b dark:border-gray-700" role="tablist">
         {([['overview', CalendarDaysIcon, 'Calendar & rooms'], ['floors', LayersIcon, 'By floor']] as const).map(([key, Icon, label]) => (
           <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
-            className={`flex items-center gap-1.5 px-5 py-3 text-sm font-medium border-b-2 transition-colors ${tab === key ? 'border-blue-500 text-blue-600 dark:text-blue-400' : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}>
+            className={`flex items-center gap-1.5 px-5 py-3 text-sm font-medium border-b-2 transition-colors ${tab === key ? 'border-blue-500 text-blue-600 dark:text-blue-400' : 'border-transparent text-gray-600 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}>
             <Icon className="h-4 w-4" />{label}
           </button>
         ))}
@@ -129,7 +121,7 @@ const RoomAvailability = () => {
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow">
         <div className="px-6 py-4 border-b dark:border-gray-700">
           <h2 className="text-lg font-medium text-gray-800 dark:text-gray-100">Availability Calendar</h2>
-          <p className="text-sm text-gray-500 mt-1">{vacantCount} vacant rooms available · {Object.entries(vacantByType).map(([t, n]) => `${t}: ${n}`).join(', ')}</p>
+          <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">{vacantCount} vacant rooms available · {Object.entries(vacantByType).map(([t, n]) => `${t}: ${n}`).join(', ')}</p>
         </div>
         <div className="p-6 flex flex-col items-center">
           <div className="mb-4 flex items-center gap-3 text-sm font-medium text-gray-700 dark:text-gray-200">
@@ -143,7 +135,7 @@ const RoomAvailability = () => {
           </div>
           <div className="grid grid-cols-7 gap-1 w-full max-w-3xl">
             {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => (
-              <div key={d} className="py-2 text-xs font-medium text-center text-gray-500 dark:text-gray-400">{d}</div>
+              <div key={d} className="py-2 text-xs font-medium text-center text-gray-600 dark:text-gray-400">{d}</div>
             ))}
             {calCells.map((day, i) => {
               if (!day) return <div key={`e-${i}`} />;
@@ -151,10 +143,10 @@ const RoomAvailability = () => {
               const isPast = date < startOfToday;
               const isToday = date.getTime() === startOfToday.getTime();
               return (
-                <div key={day} className={`relative group p-2 border dark:border-gray-600 rounded text-center ${isPast ? 'bg-gray-100 text-gray-400 dark:bg-gray-700/60 dark:text-gray-500' : 'bg-white dark:bg-gray-800'} ${isToday ? 'ring-2 ring-blue-500' : ''}`}>
+                <div key={day} className={`relative group p-2 border dark:border-gray-600 rounded text-center ${isPast ? 'bg-gray-100 text-gray-600 dark:bg-gray-700/60 dark:text-gray-300' : 'bg-white dark:bg-gray-800'} ${isToday ? 'ring-2 ring-blue-500' : ''}`}>
                   <div className="text-sm font-medium">{day}</div>
                   {!isPast && (
-                    <div className="text-xs text-green-600 dark:text-green-400">{vacantCount} avail.</div>
+                    <div className="text-xs text-green-700 dark:text-green-400">{vacantCount} avail.</div>
                   )}
                   {!isPast && Object.keys(vacantByType).length > 0 && (
                     <div className="pointer-events-none absolute left-1/2 top-full z-10 mt-1 hidden w-40 -translate-x-1/2 rounded-md border border-gray-200 bg-white p-2 text-xs text-gray-700 shadow-lg group-hover:block dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">
@@ -166,7 +158,7 @@ const RoomAvailability = () => {
               );
             })}
           </div>
-          <div className="flex items-center gap-4 mt-4 text-xs text-gray-500 dark:text-gray-400">
+          <div className="flex items-center gap-4 mt-4 text-xs text-gray-600 dark:text-gray-400">
             <div className="flex items-center gap-1"><div className="w-4 h-4 bg-gray-100 dark:bg-gray-700/60 border rounded" /><span>Past</span></div>
             <div className="flex items-center gap-1"><div className="w-4 h-4 border-2 border-blue-500 rounded" /><span>Today</span></div>
             <div className="flex items-center gap-1"><div className="w-4 h-4 bg-white dark:bg-gray-800 border dark:border-gray-600 rounded" /><span>Available</span></div>
@@ -204,11 +196,11 @@ const RoomAvailability = () => {
                           <td className="px-4 py-4 text-sm font-medium text-gray-900 dark:text-white">{room.roomNumber}</td>
                           <td className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">{typeName}</td>
                           <td className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">{price > 0 ? money(price) : '—'}</td>
-                          <td className="px-4 py-4">{statusBadge(room.roomStatus)}</td>
+                          <td className="px-4 py-4">{<RoomStatusBadge status={room.roomStatus} />}</td>
                           <td className="px-4 py-4 text-sm">
                             {room.roomStatus === 'Vacant'
                               ? <Link to={`/booking/new?roomType=${typeof room.roomType === 'object' ? (room.roomType as RoomDetail)._id : room.roomType}&room=${room._id}&roomNumber=${room.roomNumber}`} className="text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300">Book Now</Link>
-                              : <span className="text-gray-400">Unavailable</span>}
+                              : <span className="text-gray-500 dark:text-gray-400">Unavailable</span>}
                           </td>
                         </tr>
                       );
@@ -229,7 +221,7 @@ const RoomAvailability = () => {
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
           {filterBar}
           {loading ? (
-            <p className="text-center text-sm text-gray-500 py-8">Loading…</p>
+            <SkeletonRoomCards n={12} />
           ) : floorGroups.length === 0 ? (
             <EmptyState message="No rooms match your filters." sub="Clear a filter to see more rooms." />
           ) : (
@@ -238,26 +230,17 @@ const RoomAvailability = () => {
                 <section key={floor} aria-label={floorLabel(floor)}>
                   <h3 className="flex items-baseline gap-2 mb-3 text-sm font-semibold text-gray-800 dark:text-gray-100">
                     {floorLabel(floor)}
-                    <span className="text-xs font-normal text-gray-500 dark:text-gray-400">
+                    <span className="text-xs font-normal text-gray-600 dark:text-gray-400">
                       {floorRooms.filter(r => r.roomStatus === 'Vacant').length} of {floorRooms.length} vacant
                     </span>
                   </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                  <div className={ROOM_GRID}>
                     {floorRooms.map(room => {
                       const rt = roomTypeOf(room);
                       return (
-                        <div key={room._id} className="border border-gray-200 dark:border-gray-700 rounded-lg p-4 flex flex-col gap-2">
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <p className="text-lg font-semibold text-gray-900 dark:text-white">Room {room.roomNumber}</p>
-                              <p className="text-sm text-gray-600 dark:text-gray-400">{rt?.name ?? '—'}{rt && rt.price > 0 ? ` · ${money(rt.price)}/night` : ''}</p>
-                            </div>
-                            {statusBadge(room.roomStatus)}
-                          </div>
-                          {room.roomStatus === 'Vacant'
-                            ? <Link to={`/booking/new?roomType=${rt?._id ?? ''}&room=${room._id}&roomNumber=${room.roomNumber}`} className="mt-1 text-sm font-medium text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300">Book now →</Link>
-                            : <span className="mt-1 text-sm text-gray-400">Unavailable</span>}
-                        </div>
+                        <RoomCard key={room._id} room={room} footer={room.roomStatus === 'Vacant'
+                          ? <Link to={`/booking/new?roomType=${rt?._id ?? ''}&room=${room._id}&roomNumber=${room.roomNumber}`} className="text-sm font-medium text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300">Book now →</Link>
+                          : <span className="text-sm text-gray-500 dark:text-gray-400">Unavailable</span>} />
                       );
                     })}
                   </div>

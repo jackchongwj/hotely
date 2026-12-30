@@ -64,7 +64,7 @@ const EmailConfirmations = () => {
       <div className="flex items-start justify-between gap-3 border-b dark:border-gray-700 pb-3">
         <div>
           <h3 className="text-base font-semibold text-gray-800 dark:text-white">Business Email</h3>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">The address guests get mail from, and what each email says.</p>
+          <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5">The address guests get mail from, and what each email says.</p>
         </div>
         {status && (
           <span className={`shrink-0 inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full ${status.connected ? 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300' : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300'}`}>
@@ -84,7 +84,7 @@ const EmailConfirmations = () => {
   return shell(
     <>
       {failed && <p className="text-sm text-red-500">Could not load the email settings.</p>}
-      {!status && !templates && !failed && <p className="text-sm text-gray-400">Loading…</p>}
+      {!status && !templates && !failed && <p className="text-sm text-gray-500 dark:text-gray-400">Loading…</p>}
 
       {status && (
         <section aria-labelledby="email-sender" className="space-y-3">
@@ -100,7 +100,7 @@ const EmailConfirmations = () => {
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-gray-500 dark:text-gray-400">
+            <p className="text-xs text-gray-600 dark:text-gray-400">
               {status.connected
                 ? <>Guests see <strong className="text-gray-700 dark:text-gray-200">{status.from}</strong>, sent through {status.provider && PROVIDER[status.provider]}. The address must belong to a domain verified with {status.provider && PROVIDER[status.provider]}.</>
                 : <>Not sending yet. Still to set on the server: <code className="font-mono">{status.missing.join(', ')}</code>. Keys are kept in the server's environment file and never shown here.</>}
@@ -142,16 +142,16 @@ const EmailConfirmations = () => {
                     {t.kind === 'custom' && <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">Custom</span>}
                     {t.customized && <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">Edited</span>}
                   </p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
+                  <p className="text-xs text-gray-600 dark:text-gray-400 truncate">
                     {t.key === 'pay_link_reminder' && status ? (status.reminderHours > 0 ? `Once, ${status.reminderHours} hours before an unpaid link expires` : 'Reminders are switched off on the server') : t.when}
                   </p>
                 </div>
                 <Switch on={t.enabled} label={`Send ${t.name}`} onChange={() => toggle(t)} />
-                <button type="button" onClick={() => setEditing(t)} aria-label={`Edit ${t.name}`} className="p-1.5 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"><PencilIcon className="h-4 w-4" /></button>
+                <button type="button" onClick={() => setEditing(t)} aria-label={`Edit ${t.name}`} className="p-1.5 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"><PencilIcon className="h-4 w-4" /></button>
               </li>
             ))}
           </ul>
-          <p className="text-xs text-gray-400">Times in emails use {status?.timeZone.replace('_', ' ')}. Mail to example addresses (such as the sample data) is skipped.</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400">Times in emails use {status?.timeZone.replace('_', ' ')}. Mail to example addresses (such as the sample data) is skipped.</p>
         </section>
       )}
     </>

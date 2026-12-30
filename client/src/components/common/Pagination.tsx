@@ -39,7 +39,7 @@ const Pagination: React.FC<Props> = ({ page, pages, total, limit, onPageChange, 
         >
           {PAGE_SIZE_OPTIONS.map(n => <option key={n} value={n}>{n}</option>)}
         </select>
-        <span className="text-gray-500 dark:text-gray-400">
+        <span className="text-gray-600 dark:text-gray-400">
           {total === 0 ? 'No results' : `${from}–${to} of ${total}`}
         </span>
       </div>
@@ -55,7 +55,7 @@ const Pagination: React.FC<Props> = ({ page, pages, total, limit, onPageChange, 
 
         {pageWindow(page, pages).map((p, i) =>
           p === '…' ? (
-            <span key={`ellipsis-${i}`} className="min-w-[2rem] h-8 flex items-center justify-center text-gray-400">…</span>
+            <span key={`ellipsis-${i}`} className="min-w-[2rem] h-8 flex items-center justify-center text-gray-500 dark:text-gray-400">…</span>
           ) : (
             <button
               key={p}

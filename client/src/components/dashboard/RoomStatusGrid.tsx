@@ -48,7 +48,7 @@ export function RoomStatusGrid() {
                 </div>
                 <div className="text-sm font-semibold text-gray-900 dark:text-gray-100">
                   {s.count}{' '}
-                  <span className="text-gray-400 font-normal text-xs">({pct}%)</span>
+                  <span className="text-gray-500 dark:text-gray-400 font-normal text-xs">({pct}%)</span>
                 </div>
               </div>
               <div className="w-full bg-gray-100 dark:bg-gray-700 rounded-full h-2">
@@ -62,15 +62,15 @@ export function RoomStatusGrid() {
       <div className="mt-6 pt-6 border-t border-gray-100 dark:border-gray-700">
         <div className="flex justify-between text-center">
           <div>
-            <p className="text-xs text-gray-400 uppercase tracking-wide">Occupancy</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wide">Occupancy</p>
             <p className="text-xl font-bold text-gray-900 dark:text-gray-100 mt-1">{occupancyPct}%</p>
           </div>
           <div>
-            <p className="text-xs text-gray-400 uppercase tracking-wide">Vacant</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wide">Vacant</p>
             <p className="text-xl font-bold text-gray-900 dark:text-gray-100 mt-1">{vacant}</p>
           </div>
           <div>
-            <p className="text-xs text-gray-400 uppercase tracking-wide">Maintenance</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wide">Maintenance</p>
             <p className="text-xl font-bold text-gray-900 dark:text-gray-100 mt-1">{maintenance + outOfOrder}</p>
           </div>
         </div>

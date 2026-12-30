@@ -21,6 +21,7 @@ import clientRoutes from './routes/client.routes.js';
 import { requireAuth } from './middleware/auth.middleware.js';
 import { auditTrail } from './middleware/audit.middleware.js';
 import { apiLimiter, parseTrustProxy } from './middleware/rateLimit.middleware.js';
+import { runDueAudits, auditCutoff } from './services/nightAudit.service.js';
 
 dotenv.config();
 
@@ -106,6 +107,22 @@ connectDB().then(() => {
         console.error('[cron] Pay link reminders failed:', err);
       }
     });
+  }
+
+  // Night audit: closes the business date once the cut-off (NIGHT_AUDIT_TIME, default 03:00 hotel time) has passed.
+  // It checks at that minute every hour, so a failure is retried an hour later, and once at start-up for a server that was off overnight.
+  // NIGHT_AUDIT_AUTO=off leaves it to the administrator's manual run.
+  if (process.env.NIGHT_AUDIT_AUTO !== 'off') {
+    const sweep = async () => {
+      try {
+        const closed = await runDueAudits();
+        if (closed.length) console.log(`[cron] Night audit closed: ${closed.join(', ')}`);
+      } catch (err) {
+        console.error('[cron] Night audit failed:', err);
+      }
+    };
+    cron.schedule(`${auditCutoff().minute} * * * *`, sweep, { timezone: process.env.HOTEL_TIMEZONE || 'Asia/Kuala_Lumpur' });
+    sweep();
   }
 
   // Midnight session sweep — force all users to re-authenticate each day

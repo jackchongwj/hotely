@@ -137,8 +137,8 @@ const WalkIn = () => {
         <div className="flex items-center gap-3">
           {(['guest', 'stay', 'done'] as const).map((s, i) => (
             <React.Fragment key={s}>
-              <div className={`flex items-center gap-2 text-sm font-medium ${step === s ? 'text-blue-600 dark:text-blue-400' : i < ['guest','stay','done'].indexOf(step) ? 'text-green-600 dark:text-green-400' : 'text-gray-400'}`}>
-                <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold border-2 ${step === s ? 'border-blue-600 bg-blue-600 text-white' : i < ['guest','stay','done'].indexOf(step) ? 'border-green-500 bg-green-500 text-white' : 'border-gray-300 text-gray-400'}`}>{i + 1}</span>
+              <div className={`flex items-center gap-2 text-sm font-medium ${step === s ? 'text-blue-600 dark:text-blue-400' : i < ['guest','stay','done'].indexOf(step) ? 'text-green-600 dark:text-green-400' : 'text-gray-500'}`}>
+                <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold border-2 ${step === s ? 'border-blue-600 bg-blue-600 text-white' : i < ['guest','stay','done'].indexOf(step) ? 'border-green-500 bg-green-500 text-white' : 'border-gray-300 text-gray-500 dark:text-gray-400'}`}>{i + 1}</span>
                 {s === 'guest' ? 'Guest' : s === 'stay' ? 'Stay Details' : 'Checked In'}
               </div>
               {i < 2 && <ArrowRightIcon className="w-4 h-4 text-gray-300" />}
@@ -166,7 +166,7 @@ const WalkIn = () => {
           {!newGuestMode ? (
             <>
               <div className="relative">
-                <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500 dark:text-gray-400" />
                 <input type="text" className="pl-9 block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md py-2 text-sm" placeholder="Search by name, ID, passport…"
                   value={guestSearch} onChange={e => setGuestSearch(e.target.value)} />
               </div>
@@ -182,9 +182,9 @@ const WalkIn = () => {
                       </div>
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-gray-800 dark:text-white truncate">{g.firstName} {g.lastName}</p>
-                        <p className="text-xs text-gray-500">{g.customerId} · {g.email}</p>
+                        <p className="text-xs text-gray-600 dark:text-gray-400">{g.customerId} · {g.email}</p>
                       </div>
-                      {selectedGuest?._id === g._id && <CheckCircleIcon className="w-5 h-5 text-blue-600 ml-auto shrink-0" />}
+                      {selectedGuest?._id === g._id && <CheckCircleIcon className="w-5 h-5 text-blue-600 dark:text-blue-400 ml-auto shrink-0" />}
                     </button>
                   ))}
                 </div>
@@ -238,7 +238,7 @@ const WalkIn = () => {
 
             {stayForm.roomTypeId && (
               <div>
-                <label className={labelCls}>Room <span className="text-xs text-gray-400">(vacant rooms only)</span></label>
+                <label className={labelCls}>Room <span className="text-xs text-gray-500 dark:text-gray-400">(vacant rooms only)</span></label>
                 {availRooms.length === 0 ? (
                   <p className="text-sm text-red-500 py-2">No vacant rooms of this type available tonight.</p>
                 ) : (
@@ -284,7 +284,7 @@ const WalkIn = () => {
 
             <div className="flex justify-between pt-2">
               <button type="button" onClick={() => setStep('guest')} className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm text-gray-700 dark:text-gray-300">← Back</button>
-              <button type="submit" disabled={staySubmitting || availRooms.length === 0} className="px-5 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md text-sm font-medium disabled:opacity-60">
+              <button type="submit" disabled={staySubmitting || availRooms.length === 0} className="px-5 py-2 bg-green-700 hover:bg-green-800 text-white rounded-md text-sm font-medium disabled:opacity-60">
                 {staySubmitting ? 'Processing…' : 'Check In Now'}
               </button>
             </div>
@@ -297,7 +297,7 @@ const WalkIn = () => {
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-8 text-center space-y-4">
           <CheckCircleIcon className="w-16 h-16 text-green-500 mx-auto" />
           <h2 className="text-xl font-semibold text-gray-800 dark:text-white">Check-In Complete!</h2>
-          <p className="text-gray-500 dark:text-gray-400">
+          <p className="text-gray-600 dark:text-gray-400">
             Reservation <strong className="text-gray-800 dark:text-white">{doneId}</strong> created and guest is now checked in.
           </p>
           <div className="flex justify-center gap-3 pt-2">

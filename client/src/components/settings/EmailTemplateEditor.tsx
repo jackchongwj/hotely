@@ -100,14 +100,14 @@ const EmailTemplateEditor = ({ template, starter, onBack, onChanged }: Props) =>
         <div className="space-y-4 min-w-0">
           <div>
             <h4 className="text-sm font-semibold text-gray-800 dark:text-white">{isNew ? 'New template' : source.name}</h4>
-            <p className="text-xs text-gray-500 dark:text-gray-400">{custom ? 'Sent by staff from a reservation.' : source.when + '.'}</p>
+            <p className="text-xs text-gray-600 dark:text-gray-400">{custom ? 'Sent by staff from a reservation.' : source.when + '.'}</p>
           </div>
 
           {custom && (
             <div>
               <label htmlFor="tpl-name" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Template name</label>
               <input id="tpl-name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="e.g. Pre-arrival information" className={FIELD} />
-              <p className="mt-1 text-xs text-gray-400">Only staff see this. Guests see the subject.</p>
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Only staff see this. Guests see the subject.</p>
             </div>
           )}
 
@@ -119,11 +119,11 @@ const EmailTemplateEditor = ({ template, starter, onBack, onChanged }: Props) =>
           <div>
             <label htmlFor="tpl-body" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Message</label>
             <textarea id="tpl-body" ref={bodyRef} value={body} rows={14} maxLength={5000} onFocus={() => { lastField.current = 'body'; }} onChange={(e) => setBody(e.target.value)} className={`${FIELD} font-mono leading-relaxed`} spellCheck />
-            <p className="mt-1 text-xs text-gray-400">A blank line starts a new paragraph. Put **two asterisks** around words to make them bold.</p>
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">A blank line starts a new paragraph. Put **two asterisks** around words to make them bold.</p>
           </div>
 
           <div>
-            <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1.5">Insert a detail</p>
+            <p className="text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider mb-1.5">Insert a detail</p>
             <div className="flex flex-wrap gap-1.5">
               {source.tokens.map((t) => (
                 <button key={t.token} type="button" title={t.description} onClick={() => insert(`{{${t.token}}}`)}
@@ -134,7 +134,7 @@ const EmailTemplateEditor = ({ template, starter, onBack, onChanged }: Props) =>
             </div>
             {source.blocks.length > 0 && (
               <>
-                <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mt-3 mb-1.5">Insert a ready-made section</p>
+                <p className="text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider mt-3 mb-1.5">Insert a ready-made section</p>
                 <div className="flex flex-wrap gap-1.5">
                   {source.blocks.map((b) => (
                     <button key={b} type="button" onClick={() => { lastField.current = 'body'; insert(`\n\n{{${b}}}\n\n`); }}
@@ -143,22 +143,22 @@ const EmailTemplateEditor = ({ template, starter, onBack, onChanged }: Props) =>
                     </button>
                   ))}
                 </div>
-                <p className="mt-1 text-xs text-gray-400">Sections such as the booking details table are filled in for each guest. Keep each on its own line.</p>
+                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Sections such as the booking details table are filled in for each guest. Keep each on its own line.</p>
               </>
             )}
           </div>
         </div>
 
         <div className="min-w-0">
-          <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1.5">Preview with sample details</p>
+          <p className="text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider mb-1.5">Preview with sample details</p>
           {problem ? (
             <p role="alert" className="text-sm text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900 rounded-md px-3 py-2">{problem}</p>
           ) : preview ? (
             <div className="border border-gray-200 dark:border-gray-700 rounded-md overflow-hidden">
-              <p className="px-3 py-2 text-sm bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200"><span className="text-gray-400">Subject: </span>{preview.subject}</p>
+              <p className="px-3 py-2 text-sm bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200"><span className="text-gray-500 dark:text-gray-400">Subject: </span>{preview.subject}</p>
               <iframe title="Email preview" sandbox="" srcDoc={preview.html} className="w-full h-[34rem] bg-white" />
             </div>
-          ) : <p className="text-sm text-gray-400">Building the preview…</p>}
+          ) : <p className="text-sm text-gray-500 dark:text-gray-400">Building the preview…</p>}
         </div>
       </div>
     </div>

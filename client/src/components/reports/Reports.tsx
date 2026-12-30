@@ -46,9 +46,9 @@ const KPICard = ({ label, value, sub, icon, accent }: {
   <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-5 flex items-start gap-4">
     <div className={`p-3 rounded-lg ${accent} shrink-0`}>{icon}</div>
     <div className="min-w-0">
-      <p className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-0.5">{label}</p>
+      <p className="text-xs text-gray-600 dark:text-gray-400 uppercase tracking-wider mb-0.5">{label}</p>
       <p className="text-2xl font-bold text-gray-800 dark:text-white truncate">{value}</p>
-      {sub && <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{sub}</p>}
+      {sub && <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{sub}</p>}
     </div>
   </div>
 );
@@ -64,7 +64,7 @@ const SectionCard = ({ title, children, action }: { title: string; children: Rea
 );
 
 const Spinner = () => (
-  <div className="flex items-center justify-center py-12 text-sm text-gray-400">Loading…</div>
+  <div className="flex items-center justify-center py-12 text-sm text-gray-500 dark:text-gray-400">Loading…</div>
 );
 
 const PeriodToggle = ({ value, onChange }: { value: Period; onChange: (p: Period) => void }) => (
@@ -155,7 +155,7 @@ const OverviewTab = ({ kpis, period }: { kpis: KPIs | null; period: Period }) =>
         ].map(({ label, value }) => (
           <div key={label} className="bg-white dark:bg-gray-800 rounded-lg shadow p-4 text-center">
             <p className="text-2xl font-bold text-gray-800 dark:text-white">{value}</p>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{label}</p>
+            <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">{label}</p>
           </div>
         ))}
       </div>
@@ -197,7 +197,7 @@ const RevenueTab = ({ kpis, period }: { kpis: KPIs | null; period: Period }) => 
         ].map(({ label, value }) => (
           <div key={label} className="bg-white dark:bg-gray-800 rounded-lg shadow p-4 text-center">
             <p className="text-2xl font-bold text-gray-800 dark:text-white">{value}</p>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{label}</p>
+            <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">{label}</p>
           </div>
         ))}
       </div>
@@ -291,7 +291,7 @@ const OccupancyTab = ({ kpis, period }: { kpis: KPIs | null; period: Period }) =
         ].map(({ label, value }) => (
           <div key={label} className="bg-white dark:bg-gray-800 rounded-lg shadow p-4 text-center">
             <p className="text-2xl font-bold text-gray-800 dark:text-white">{value}</p>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{label}</p>
+            <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">{label}</p>
           </div>
         ))}
       </div>
@@ -359,7 +359,7 @@ const BookingsTab = ({ kpis }: { kpis: KPIs | null }) => {
         ].map(({ label, value }) => (
           <div key={label} className="bg-white dark:bg-gray-800 rounded-lg shadow p-4 text-center">
             <p className="text-2xl font-bold text-gray-800 dark:text-white">{value}</p>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{label}</p>
+            <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">{label}</p>
           </div>
         ))}
       </div>
@@ -384,9 +384,9 @@ const BookingsTab = ({ kpis }: { kpis: KPIs | null }) => {
                   <div key={c.channel} className="flex items-center gap-3 text-sm">
                     <span className="w-3 h-3 rounded-full shrink-0" style={{ background: COLORS[i % COLORS.length] }} />
                     <span className="flex-1 text-gray-700 dark:text-gray-300 capitalize">{c.channel}</span>
-                    <span className="text-gray-500 dark:text-gray-400">{c.count} bookings</span>
+                    <span className="text-gray-600 dark:text-gray-400">{c.count} bookings</span>
                     <span className="font-medium text-gray-800 dark:text-gray-200 w-24 text-right">{fmt(sym, c.revenue)}</span>
-                    <span className="text-gray-400 w-10 text-right">{totalBookings > 0 ? Math.round((c.count / totalBookings) * 100) : 0}%</span>
+                    <span className="text-gray-500 dark:text-gray-400 w-10 text-right">{totalBookings > 0 ? Math.round((c.count / totalBookings) * 100) : 0}%</span>
                   </div>
                 ))}
               </div>
@@ -443,7 +443,7 @@ const Reports = () => {
           <h2 className="text-lg font-semibold text-gray-800 dark:text-white">Reports & Analytics</h2>
           <div className="flex items-center gap-2 flex-wrap">
             <PeriodToggle value={period} onChange={p => { setPeriod(p); }} />
-            <button onClick={loadKPIs} className="p-1.5 border border-gray-300 dark:border-gray-600 rounded-md text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700">
+            <button onClick={loadKPIs} className="p-1.5 border border-gray-300 dark:border-gray-600 rounded-md text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">
               <RefreshCwIcon className="w-4 h-4" />
             </button>
             <div className="h-4 w-px bg-gray-200 dark:bg-gray-600" />
@@ -463,7 +463,7 @@ const Reports = () => {
               className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
                 tab === t.id
                   ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400'
-                  : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
+                  : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
               }`}>
               {t.icon}{t.label}
             </button>

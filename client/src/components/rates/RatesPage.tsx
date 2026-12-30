@@ -50,7 +50,7 @@ const RatesPage = () => {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-gray-800 dark:text-gray-100">Room Rates</h1>
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+          <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
             What each room type costs under each rate plan, and what is sold with it. A booking keeps the price it was made at when a rate changes later.
           </p>
         </div>
@@ -62,7 +62,7 @@ const RatesPage = () => {
       <div className="border-b dark:border-gray-700 flex gap-6" role="tablist">
         {([['calendar', 'Price calendar'], ['plans', 'Rate plans'], ['types', 'Room types'], ['packages', 'Packages']] as const).map(([id, text]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-            className={`pb-3 -mb-px text-sm font-medium border-b-2 ${tab === id ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400' : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}>
+            className={`pb-3 -mb-px text-sm font-medium border-b-2 ${tab === id ? 'border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400' : 'border-transparent text-gray-600 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}>
             {text}
           </button>
         ))}
@@ -71,15 +71,15 @@ const RatesPage = () => {
       {tab === 'calendar' ? <PriceCalendar plans={plans ?? []} roomTypes={roomTypes} rates={allRates} onChanged={load} /> : tab === 'types' ? <RoomTypesPanel types={roomTypes} plans={plans ?? []} rates={allRates} loading={loadingTypes} onChanged={load} /> : tab === 'packages' ? <PackagesPanel packages={packages} onChanged={load} /> : (
         <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
           <nav aria-label="Rate plans" className="space-y-1">
-            {plans === null && <p className="text-sm text-gray-500">Loading…</p>}
+            {plans === null && <p className="text-sm text-gray-600 dark:text-gray-400">Loading…</p>}
             {plans?.map((p) => (
               <button key={p._id} type="button" onClick={() => setSelected(p._id)} aria-current={p._id === selected}
                 className={`w-full text-left rounded-md px-3 py-2 border ${p._id === selected ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'border-transparent hover:bg-gray-100 dark:hover:bg-gray-800'}`}>
                 <span className="flex items-center justify-between gap-2">
                   <span className="font-mono text-xs text-gray-800 dark:text-gray-100">{p.code}</span>
-                  <span className="text-xs text-gray-500 dark:text-gray-400">{p.isDefault ? 'Default' : !p.active ? 'Off' : KIND_LABELS[p.kind]}</span>
+                  <span className="text-xs text-gray-600 dark:text-gray-400">{p.isDefault ? 'Default' : !p.active ? 'Off' : KIND_LABELS[p.kind]}</span>
                 </span>
-                <span className={`block text-sm truncate ${p.active ? 'text-gray-600 dark:text-gray-300' : 'text-gray-400'}`}>{p.name}</span>
+                <span className={`block text-sm truncate ${p.active ? 'text-gray-600 dark:text-gray-300' : 'text-gray-500 dark:text-gray-400'}`}>{p.name}</span>
               </button>
             ))}
           </nav>

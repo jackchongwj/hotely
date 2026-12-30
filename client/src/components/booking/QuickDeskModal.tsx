@@ -53,15 +53,15 @@ const QuickDeskModal = ({ mode, version, onClose, onCheckIn, onCheckOut }: Props
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col">
         <div className="flex items-center justify-between px-5 py-4 border-b dark:border-gray-700">
           <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white">
-            <Icon className="w-5 h-5 text-blue-600" />
+            <Icon className="w-5 h-5 text-blue-600 dark:text-blue-400" />
             {checkingIn ? 'Quick check-in' : 'Quick check-out'}
-            <span className="text-sm font-normal text-gray-500 dark:text-gray-400">{rows.length} {checkingIn ? 'due today or overdue' : 'in house'}</span>
+            <span className="text-sm font-normal text-gray-600 dark:text-gray-400">{rows.length} {checkingIn ? 'due today or overdue' : 'in house'}</span>
           </h2>
-          <button onClick={onClose} aria-label="Close" className="p-1 rounded text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="w-5 h-5" /></button>
+          <button onClick={onClose} aria-label="Close" className="p-1 rounded text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="w-5 h-5" /></button>
         </div>
         <div className="px-5 pt-4">
           <div className="relative">
-            <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500 dark:text-gray-400" />
             <input
               autoFocus
               value={query}
@@ -73,7 +73,7 @@ const QuickDeskModal = ({ mode, version, onClose, onCheckIn, onCheckOut }: Props
         </div>
         <div className="p-5 overflow-y-auto">
           {loading ? (
-            <p className="text-center text-sm text-gray-500 py-8">Loading…</p>
+            <p className="text-center text-sm text-gray-600 dark:text-gray-400 py-8">Loading…</p>
           ) : rows.length === 0 ? (
             <EmptyState message={checkingIn ? 'No arrivals waiting.' : 'Nobody is checked in.'} sub={query ? 'Try a different search.' : undefined} />
           ) : (
@@ -85,7 +85,7 @@ const QuickDeskModal = ({ mode, version, onClose, onCheckIn, onCheckOut }: Props
                   <li key={r._id} className="flex items-center justify-between gap-3 py-3">
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{g ? `${g.firstName} ${g.lastName}` : r.reservationId}</p>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                      <p className="text-xs text-gray-600 dark:text-gray-400">
                         {r.reservationId} · {typeName(r)}{room ? ` · Room ${room}` : ''} · {fmt(r.arrivalDate)} → {fmt(r.departureDate)}
                       </p>
                     </div>

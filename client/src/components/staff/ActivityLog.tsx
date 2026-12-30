@@ -77,11 +77,11 @@ const ActivityLog = () => {
         <div className="px-6 py-4 border-b dark:border-gray-700 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-medium text-gray-800 dark:text-white">Activity Log</h2>
-            <span className="text-sm text-gray-500 dark:text-gray-400">{total} total</span>
+            <span className="text-sm text-gray-600 dark:text-gray-400">{total} total</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="relative">
-              <FilterIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <FilterIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 dark:text-gray-400" />
               <select
                 aria-label="Filter by record type"
                 className="pl-8 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md py-1.5 text-sm"
@@ -101,7 +101,7 @@ const ActivityLog = () => {
               {RESULT_OPTIONS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             </select>
             <button onClick={() => load(page, limit, entityFilter, resultFilter)}
-              className="p-1.5 border border-gray-300 dark:border-gray-600 rounded-md text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-700">
+              className="p-1.5 border border-gray-300 dark:border-gray-600 rounded-md text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700">
               <RefreshCwIcon className="w-4 h-4" />
             </button>
           </div>
@@ -130,9 +130,9 @@ const ActivityLog = () => {
                       {(() => { const b = resultBadge(log); return b && <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${b.style}`}>{b.text}</span>; })()}
                     </div>
                     <p className="text-sm text-gray-600 dark:text-gray-400 mt-0.5">{log.description}</p>
-                    {log.method && <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5 font-mono truncate">{log.method} {log.path}</p>}
+                    {log.method && <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 font-mono truncate">{log.method} {log.path}</p>}
                   </div>
-                  <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0 pt-1">{timeAgo(log.createdAt)}</span>
+                  <span className="text-xs text-gray-500 dark:text-gray-400 shrink-0 pt-1">{timeAgo(log.createdAt)}</span>
                 </div>
               );
             })}

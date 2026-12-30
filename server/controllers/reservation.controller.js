@@ -11,9 +11,10 @@ import { logActivity } from "../services/activityLog.service.js";
 import { sendBookingConfirmation, sendCheckInConfirmation, sendCheckOutSummary } from "../services/email.service.js";
 import { sendCancellationEmail } from "../services/paymentEmails.js";
 import { inInventory } from '../utils/roomInventory.js';
-import { syncNights, stayRoomCharge, hotelToday, dateKey } from '../utils/stayNights.js';
+import { syncNights, stayRoomCharge, dateKey } from '../utils/stayNights.js';
+import { getBusinessDate, dayRange } from '../services/businessDate.service.js';
 import { earnedByDay } from '../services/revenue.service.js';
-import { priceStay } from '../services/ratePlans.service.js';
+import { priceStay, packageSnapshot } from '../services/ratePlans.service.js';
 
 const db = getDb();
 
@@ -91,18 +92,12 @@ function withJoins(query) {
     .leftJoin(rooms, eq(reservations.roomId, rooms.id));
 }
 
-const dayBounds = () => {
-  const start = new Date(); start.setHours(0, 0, 0, 0);
-  const end = new Date(start); end.setDate(end.getDate() + 1);
-  return { start, end };
-};
-
 // Money on the Billing page, summed over every reservation rather than one page of them.
 // Today's revenue is the nights earned today; the total is the full room charge of every stay that has checked out.
 export const getReservationSummary = async (req, res) => {
   try {
     const sum = (condition) => sql`coalesce(sum(${stayRoomCharge}) filter (where ${condition}), 0)`.mapWith(Number);
-    const today = hotelToday();
+    const today = await getBusinessDate();
     const [[row], [tonight]] = await Promise.all([
       db.select({
         totalRevenue: sum(sql`${reservations.checkedOut}`),
@@ -119,7 +114,7 @@ export const getReservationSummary = async (req, res) => {
 // The dashboard's "Today's Check-ins": the first few still to arrive, and how many there are in all.
 export const getArrivalsToday = async (req, res) => {
   try {
-    const { start, end } = dayBounds();
+    const { start, end } = dayRange(await getBusinessDate());
     const where = and(
       sql`${reservations.arrivalDate} >= ${start.toISOString()}::timestamptz`,
       sql`${reservations.arrivalDate} < ${end.toISOString()}::timestamptz`,
@@ -157,8 +152,7 @@ export const getAllReservations = async (req, res) => {
     else if (status === 'Confirmed')   conditions.push(eq(reservations.checkedIn, false), eq(reservations.checkedOut, false), eq(reservations.cancelled, false));
     const where = conditions.length ? and(...conditions) : undefined;
 
-    const today    = new Date(); today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1);
+    const { start: today, end: tomorrow } = dayRange(await getBusinessDate());
 
     const sortPriority = sql`CASE
       WHEN (${reservations.arrivalDate} >= ${today.toISOString()} AND ${reservations.arrivalDate} < ${tomorrow.toISOString()})
@@ -222,7 +216,7 @@ export const bookRoom = async (guest, roomType, body, { override = false } = {})
     const priced = await priceStay({ roomType, ratePlanId: body.ratePlanId, arrival: body.arrivalDate, departure: body.departureDate, adults: Number(body.numAdults), override }, tx);
     const reservationId = await nextReservationId();
     const data = buildReservationData(guest, roomType, body);
-    [reservation] = await tx.insert(reservations).values({ reservationId, ...data, ratePlanId: priced.plan.id, roomId: body.roomId || null }).returning();
+    [reservation] = await tx.insert(reservations).values({ reservationId, ...data, ratePlanId: priced.plan.id, packageLines: await packageSnapshot(priced.plan.id, tx), roomId: body.roomId || null }).returning();
     await syncNights(tx, reservation, priced.nights);
   });
   return reservation;
@@ -320,6 +314,7 @@ export const editReservation = async (req, res) => {
           adults: Number(numAdults ?? reservation.numAdults), ignore, override: canOverride(req), allowInactive: !planChanged,
         }, tx);
         updates.ratePlanId = priced.plan.id;
+        if (planChanged) updates.packageLines = await packageSnapshot(priced.plan.id, tx);
       }
       await tx.update(reservations).set(updates).where(eq(reservations.id, id));
       if (priced) {

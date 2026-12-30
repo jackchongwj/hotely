@@ -33,12 +33,12 @@ const SetupPanel = ({ info, onClose }: { info: SetupInfo; onClose: () => void })
               {info.connected ? 'Connected' : 'Not connected'}
             </span>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="h-5 w-5" /></button>
+          <button type="button" onClick={onClose} aria-label="Close" className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="h-5 w-5" /></button>
         </div>
 
         <p className="text-sm text-gray-600 dark:text-gray-300">{info.intro}</p>
 
-        <h4 className="mt-5 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Server settings</h4>
+        <h4 className="mt-5 text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-400">Server settings</h4>
         <ul className="mt-2 divide-y divide-gray-100 dark:divide-gray-700 rounded-md border border-gray-200 dark:border-gray-700">
           {info.envNames.map((name) => (
             <li key={name} className="flex items-center justify-between gap-3 px-3 py-2">
@@ -55,20 +55,20 @@ const SetupPanel = ({ info, onClose }: { info: SetupInfo; onClose: () => void })
 
         {address && (
           <>
-            <h4 className="mt-5 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{address.label}</h4>
+            <h4 className="mt-5 text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-400">{address.label}</h4>
             <div className="mt-2 flex items-center gap-2 rounded-md bg-gray-50 dark:bg-gray-900 px-3 py-2">
               <code className="min-w-0 flex-1 break-all font-mono text-xs text-gray-700 dark:text-gray-300">{address.value}</code>
-              <button type="button" onClick={() => copy(address.value)} aria-label={`Copy ${address.label.toLowerCase()}`} className="shrink-0 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><CopyIcon className="h-4 w-4" /></button>
+              <button type="button" onClick={() => copy(address.value)} aria-label={`Copy ${address.label.toLowerCase()}`} className="shrink-0 p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><CopyIcon className="h-4 w-4" /></button>
             </div>
           </>
         )}
 
-        <h4 className="mt-5 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Steps</h4>
+        <h4 className="mt-5 text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-400">Steps</h4>
         <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-gray-700 dark:text-gray-300">
           {info.steps.map((s) => <li key={s}>{s}</li>)}
         </ol>
 
-        <p className="mt-5 text-xs text-gray-500 dark:text-gray-400">Keys and secrets are never entered, stored or shown in Hotely. They live only in the server's environment file.</p>
+        <p className="mt-5 text-xs text-gray-600 dark:text-gray-400">Keys and secrets are never entered, stored or shown in Hotely. They live only in the server's environment file.</p>
         <div className="mt-4 flex justify-end">
           <button type="button" onClick={onClose} className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm text-gray-700 dark:text-gray-300">Close</button>
         </div>

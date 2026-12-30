@@ -21,7 +21,7 @@ class ErrorBoundary extends React.Component<Props, State> {
           <div className="max-w-md w-full bg-white dark:bg-gray-800 rounded-lg shadow p-8 text-center space-y-4">
             <div className="text-4xl">⚠️</div>
             <h2 className="text-lg font-semibold text-gray-800 dark:text-white">Something went wrong</h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
+            <p className="text-sm text-gray-600 dark:text-gray-400">
               An unexpected error occurred. Refreshing the page usually fixes this.
             </p>
             {this.state.message && (

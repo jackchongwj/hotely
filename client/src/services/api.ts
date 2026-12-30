@@ -300,6 +300,8 @@ export const reservationApi = {
     guestId?: string; roomType?: string;
     arrivalDate?: string; departureDate?: string;
     numAdults?: number; numChildren?: number; bookingChannel?: string;
+    /** Move the stay to another rate plan; every night is repriced under it. */
+    ratePlanId?: string;
   }) =>
     request<{ message: string; reservation: Reservation }>(`/api/reservation-list/${id}`, {
       method: 'PATCH',
@@ -642,6 +644,30 @@ export interface StayQuote {
   packages: { packageId: string; description: string; quantity: number; unitPrice: number; total: number; taxable: boolean }[];
   grandTotal: number;
 }
+
+export interface AuditStayRef { id: string; reservationId: string; guest: string }
+export interface AuditFigures {
+  roomsAvailable: number; nightsSold: number; roomRevenue: number; occupancy: number; adr: number; revpar: number;
+  arrivals: number; departures: number; noShows: number; payments: Record<string, number>;
+}
+export interface AuditPreview {
+  businessDate: string;
+  canRun: boolean;
+  checks: { arrivalsNotCheckedIn: AuditStayRef[]; departuresNotCheckedOut: AuditStayRef[]; occupiedWithoutStay: { id: string; roomNumber: number }[] };
+  figures: AuditFigures;
+  lastRun: { businessDate: string; runAt: string; mode: 'auto' | 'manual' } | null;
+}
+export interface AuditRun {
+  _id: string; businessDate: string; mode: 'auto' | 'manual'; runAt: string;
+  runBy: { fname: string | null; lname: string | null } | null;
+  summary: { figures: AuditFigures; unresolved: { arrivals: number; departures: number; rooms: number }; invoicesRefreshed: number };
+}
+
+export const nightAuditApi = {
+  preview: () => request<AuditPreview>('/api/night-audit/preview'),
+  history: () => request<{ runs: AuditRun[] }>('/api/night-audit'),
+  run: (noShowIds: string[]) => request<{ run: AuditRun; businessDate: string }>('/api/night-audit', { method: 'POST', body: JSON.stringify({ noShowIds }) }),
+};
 
 export const rateApi = {
   plans: () => request<{ plans: RatePlan[] }>('/api/rate-plans'),

@@ -220,7 +220,7 @@ const GuestManagement = () => {
         <div className="p-6">
           <div className="flex gap-4 mb-6">
             <div className="relative flex-1">
-              <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+              <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-500 dark:text-gray-400" />
               <input type="text" className="pl-10 block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 text-sm" placeholder="Search by name, email, or ID…" value={searchQuery} onChange={e => handleSearch(e.target.value)} />
             </div>
           </div>
@@ -253,8 +253,8 @@ const GuestManagement = () => {
                           </div>
                           <div>
                             <div className="text-sm font-medium text-gray-900 dark:text-white">{g.firstName} {g.lastName}</div>
-                            <div className="text-xs text-gray-500">{g.email}</div>
-                            {g.notes && <div className="text-xs text-gray-400 italic truncate max-w-[160px]">{g.notes}</div>}
+                            <div className="text-xs text-gray-600 dark:text-gray-400">{g.email}</div>
+                            {g.notes && <div className="text-xs text-gray-500 dark:text-gray-400 italic truncate max-w-[160px]">{g.notes}</div>}
                           </div>
                         </div>
                       </td>
@@ -263,12 +263,12 @@ const GuestManagement = () => {
                       <td className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">{g.nationality}</td>
                       <td className="px-4 py-4">
                         <div className="flex items-center gap-2">
-                          <button onClick={() => openHistory(g)} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200" title="Reservation history"><ClockIcon className="w-4 h-4" /></button>
-                          <button onClick={() => openDocs(g)} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200" title="Documents">
+                          <button onClick={() => openHistory(g)} className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200" title="Reservation history"><ClockIcon className="w-4 h-4" /></button>
+                          <button onClick={() => openDocs(g)} className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200" title="Documents">
                             <FileIcon className="w-4 h-4" />
                             {(g.documents?.length ?? 0) > 0 && <span className="sr-only">{g.documents!.length}</span>}
                           </button>
-                          <button onClick={() => setCardGuest(g)} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200" title="Cards on file" aria-label={`Cards on file for ${g.firstName} ${g.lastName}`}><CreditCardIcon className="w-4 h-4" /></button>
+                          <button onClick={() => setCardGuest(g)} className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200" title="Cards on file" aria-label={`Cards on file for ${g.firstName} ${g.lastName}`}><CreditCardIcon className="w-4 h-4" /></button>
                           <button onClick={() => openEdit(g)} className="p-1 text-blue-500 hover:text-blue-700"><PencilIcon className="w-4 h-4" /></button>
                           <button onClick={() => handleDelete(g._id)} className="p-1 text-red-400 hover:text-red-600"><TrashIcon className="w-4 h-4" /></button>
                         </div>
@@ -298,21 +298,21 @@ const GuestManagement = () => {
             <div className="flex justify-between items-start mb-4">
               <div>
                 <h3 className="text-lg font-medium text-gray-800 dark:text-gray-200">{historyGuest.firstName} {historyGuest.lastName}</h3>
-                <p className="text-sm text-gray-500 dark:text-gray-400">{historyGuest.customerId} · {historyGuest.email}</p>
+                <p className="text-sm text-gray-600 dark:text-gray-400">{historyGuest.customerId} · {historyGuest.email}</p>
               </div>
-              <button onClick={() => setHistoryGuest(null)} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="w-5 h-5" /></button>
+              <button onClick={() => setHistoryGuest(null)} className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="w-5 h-5" /></button>
             </div>
             <div className="overflow-y-auto scrollbar-hide flex-1">
               {historyLoading ? (
-                <p className="text-center text-sm text-gray-500 py-8">Loading…</p>
+                <p className="text-center text-sm text-gray-600 dark:text-gray-400 py-8">Loading…</p>
               ) : history.length === 0 ? (
-                <p className="text-center text-sm text-gray-500 py-8">No reservations found for this guest.</p>
+                <p className="text-center text-sm text-gray-600 dark:text-gray-400 py-8">No reservations found for this guest.</p>
               ) : (
                 <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700 text-sm">
                   <thead className="bg-gray-50 dark:bg-gray-700 sticky top-0 z-10">
                     <tr>
                       {['Reservation', 'Room Type', 'Arrival', 'Departure', 'Nights', 'Total', 'Status'].map(h => (
-                        <th key={h} className="px-3 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">{h}</th>
+                        <th key={h} className="px-3 py-2 text-left text-xs font-medium text-gray-600 dark:text-gray-300 uppercase tracking-wider">{h}</th>
                       ))}
                     </tr>
                   </thead>
@@ -337,7 +337,7 @@ const GuestManagement = () => {
                 </table>
               )}
             </div>
-            <div className="mt-4 pt-4 border-t dark:border-gray-700 flex justify-between items-center text-sm text-gray-500 dark:text-gray-400">
+            <div className="mt-4 pt-4 border-t dark:border-gray-700 flex justify-between items-center text-sm text-gray-600 dark:text-gray-400">
               <span>{history.length} reservation{history.length !== 1 ? 's' : ''}</span>
               <button onClick={() => setHistoryGuest(null)} className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm text-gray-700 dark:text-gray-300">Close</button>
             </div>
@@ -354,9 +354,9 @@ const GuestManagement = () => {
             <div className="flex justify-between items-start mb-4">
               <div>
                 <h3 className="text-lg font-medium text-gray-800 dark:text-gray-200">Documents</h3>
-                <p className="text-sm text-gray-500 dark:text-gray-400">{docGuest.firstName} {docGuest.lastName} · {docGuest.customerId}</p>
+                <p className="text-sm text-gray-600 dark:text-gray-400">{docGuest.firstName} {docGuest.lastName} · {docGuest.customerId}</p>
               </div>
-              <button onClick={() => setDocGuest(null)} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="w-5 h-5" /></button>
+              <button onClick={() => setDocGuest(null)} className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="w-5 h-5" /></button>
             </div>
 
             {uploadError && <p className="mb-3 text-sm text-red-500">{uploadError}</p>}
@@ -367,7 +367,7 @@ const GuestManagement = () => {
               ) : (docGuest.documents ?? []).map((doc: GuestDocument) => (
                 <div key={doc._id} className="flex items-center justify-between p-2 border border-gray-200 dark:border-gray-700 rounded-md">
                   <div className="flex items-center gap-2 min-w-0">
-                    <FileIcon className="w-4 h-4 text-gray-400 shrink-0" />
+                    <FileIcon className="w-4 h-4 text-gray-500 dark:text-gray-400 shrink-0" />
                     <a href={`/uploads/${doc.filename}`} target="_blank" rel="noreferrer" className="text-sm text-blue-600 dark:text-blue-400 hover:underline truncate">
                       {doc.originalName}
                     </a>
@@ -400,7 +400,7 @@ const GuestManagement = () => {
             {/* Sticky header */}
             <div className="flex items-center justify-between px-6 py-4 border-b dark:border-gray-700 shrink-0">
               <h3 className="text-lg font-medium text-gray-800 dark:text-gray-200">{editing ? 'Edit Guest' : 'Add New Guest'}</h3>
-              <button onClick={() => setShowModal(false)} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+              <button onClick={() => setShowModal(false)} className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
                 <XIcon className="w-5 h-5" />
               </button>
             </div>

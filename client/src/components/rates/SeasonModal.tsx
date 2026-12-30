@@ -75,9 +75,9 @@ const SeasonModal = ({ planId, season, roomTypes, defaultDate = '', onClose, onS
         className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto scrollbar-hide space-y-4">
         <div className="flex items-start justify-between gap-3">
           <h3 className="text-lg font-medium text-gray-800 dark:text-gray-100">{season ? 'Edit season' : 'Add season'}</h3>
-          <button type="button" onClick={onClose} aria-label="Close" className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="h-5 w-5" /></button>
+          <button type="button" onClick={onClose} aria-label="Close" className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><XIcon className="h-5 w-5" /></button>
         </div>
-        <p className="text-sm text-gray-500 dark:text-gray-400">Where seasons overlap, the one covering the fewest days wins, so a short peak can sit on top of a full-year rate.</p>
+        <p className="text-sm text-gray-600 dark:text-gray-400">Where seasons overlap, the one covering the fewest days wins, so a short peak can sit on top of a full-year rate.</p>
 
         <div className="grid grid-cols-2 gap-4">
           <div><label className={label} htmlFor="rate-from">From</label><input id="rate-from" type="date" className={field} value={form.validFrom} onChange={(e) => set({ validFrom: e.target.value })} required /></div>
@@ -107,7 +107,7 @@ const SeasonModal = ({ planId, season, roomTypes, defaultDate = '', onClose, onS
           <div className="divide-y divide-gray-100 dark:divide-gray-700 rounded-md border border-gray-200 dark:border-gray-700">
             {roomTypes.map((t) => (
               <label key={t._id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                <span className="text-gray-800 dark:text-gray-100">{t.name} <span className="text-xs text-gray-500 dark:text-gray-400">standard {money(t.price)}</span></span>
+                <span className="text-gray-800 dark:text-gray-100">{t.name} <span className="text-xs text-gray-600 dark:text-gray-400">standard {money(t.price)}</span></span>
                 <input type="number" min="0" step="0.01" aria-label={`${t.name} price`} className="w-28 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md px-2 py-1 text-sm text-right" value={prices[t._id]} placeholder="Not sold" onChange={(e) => setPrices({ ...prices, [t._id]: e.target.value })} />
               </label>
             ))}
@@ -119,7 +119,7 @@ const SeasonModal = ({ planId, season, roomTypes, defaultDate = '', onClose, onS
           <div><label className={label} htmlFor="rate-min">Fewest nights</label><input id="rate-min" type="number" min="1" step="1" className={field} value={form.minLos} onChange={(e) => set({ minLos: e.target.value })} placeholder="Any" /></div>
           <div><label className={label} htmlFor="rate-max">Most nights</label><input id="rate-max" type="number" min="1" step="1" className={field} value={form.maxLos} onChange={(e) => set({ maxLos: e.target.value })} placeholder="Any" /></div>
         </div>
-        <p className="-mt-2 text-xs text-gray-500 dark:text-gray-400">Two adults are included in the price. Stay length is taken from the arrival night.</p>
+        <p className="-mt-2 text-xs text-gray-600 dark:text-gray-400">Two adults are included in the price. Stay length is taken from the arrival night.</p>
 
         <fieldset>
           <legend className={label}>Stop sales</legend>

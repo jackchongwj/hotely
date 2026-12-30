@@ -12,7 +12,7 @@ interface Props {
   onChange: (invoice: Invoice) => void;
 }
 
-const quiet = 'text-xs font-medium text-gray-500 hover:text-blue-600 hover:underline disabled:opacity-60';
+const quiet = 'text-xs font-medium text-gray-600 dark:text-gray-400 hover:text-blue-600 hover:underline disabled:opacity-60';
 
 /** The receipt or slip kept with one payment: view it, add it, swap it, and (administrators) remove it. */
 const ReceiptControl = ({ invoice, payment, isAdmin, onChange }: Props) => {

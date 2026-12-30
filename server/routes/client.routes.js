@@ -25,6 +25,7 @@ import { createRoomDetail, getAllRoomDetails, updateRoomDetail, deleteRoomDetail
 import { getAllInventoryItems, getInventorySummary, createInventoryItem, updateInventoryItem, deleteInventoryItem, recordMovement, getItemMovements, createStockCount, getStockCounts, getStockCount, applyStockCount } from '../controllers/inventory.controller.js';
 import { getNotifications, markRead, markAllRead } from '../controllers/notification.controller.js';
 import { getActivityLogs } from '../controllers/activityLog.controller.js';
+import { getAuditHistory, getAuditPreview, postAuditRun } from '../controllers/nightAudit.controller.js';
 import { getHotelSettings, updateHotelSettings } from '../controllers/hotelSettings.controller.js';
 import { getAnnouncements, createAnnouncement, updateAnnouncement, deleteAnnouncement } from '../controllers/announcement.controller.js';
 import { getShifts, createShift, updateShift, deleteShift } from '../controllers/shift.controller.js';
@@ -75,6 +76,9 @@ router.get('/room-types', requireAuth, getAllRoomDetails);
 
 // Room settings routes (admin only)
 router.get('/rate-plans', requireAuth, listPlans);
+router.get('/night-audit', requireAdminAuth, getAuditHistory);
+router.get('/night-audit/preview', requireAdminAuth, getAuditPreview);
+router.post('/night-audit', requireAdminAuth, postAuditRun);
 router.post('/rate-plans', requireAdminAuth, createPlan);
 router.put('/rate-plans/:id', requireAdminAuth, updatePlan);
 router.delete('/rate-plans/:id', requireAdminAuth, deletePlan);

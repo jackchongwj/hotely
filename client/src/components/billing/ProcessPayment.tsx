@@ -200,7 +200,7 @@ const ProcessPayment = () => {
   if (loadFailed) {
     return <div className={`${card} p-8 text-center text-sm text-red-500`}>Could not load this folio. <Link className="underline" to="/finance/billing">Back to billing</Link></div>;
   }
-  if (!invoice) return <div className={`${card} p-8 text-center text-sm text-gray-400`}>Loading folio…</div>;
+  if (!invoice) return <div className={`${card} p-8 text-center text-sm text-gray-500 dark:text-gray-400`}>Loading folio…</div>;
 
   const closed = invoice.status === 'paid' || invoice.status === 'void';
   const status = waiting ? 'Waiting for payment' : 'Ready';
@@ -208,7 +208,7 @@ const ProcessPayment = () => {
 
   return (
     <div className="space-y-4">
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400">
+      <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-sm text-gray-600 dark:text-gray-400">
         <Link to="/finance/billing" className="hover:underline">Billing</Link>
         <ChevronRightIcon className="h-3.5 w-3.5" aria-hidden />
         <Link to={back} className="hover:underline">{invoice.invoiceNumber}</Link>
@@ -218,9 +218,9 @@ const ProcessPayment = () => {
 
       <section className={`${card} p-5`} aria-label="Folio summary">
         <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-sm text-gray-700 dark:text-gray-300">
-          <p><span className="text-gray-500 dark:text-gray-400">Guest </span><strong>{guest ? `${guest.firstName} ${guest.lastName}` : '—'}</strong></p>
-          {stay && <p><span className="text-gray-500 dark:text-gray-400">Stay </span><strong>{new Date(stay.arrivalDate).toLocaleDateString('en-MY')} to {new Date(stay.departureDate).toLocaleDateString('en-MY')}</strong></p>}
-          <p><span className="text-gray-500 dark:text-gray-400">Folio </span><strong>{invoice.invoiceNumber}</strong></p>
+          <p><span className="text-gray-600 dark:text-gray-400">Guest </span><strong>{guest ? `${guest.firstName} ${guest.lastName}` : '—'}</strong></p>
+          {stay && <p><span className="text-gray-600 dark:text-gray-400">Stay </span><strong>{new Date(stay.arrivalDate).toLocaleDateString('en-MY')} to {new Date(stay.departureDate).toLocaleDateString('en-MY')}</strong></p>}
+          <p><span className="text-gray-600 dark:text-gray-400">Folio </span><strong>{invoice.invoiceNumber}</strong></p>
         </div>
         <dl className="mt-3 grid grid-cols-2 sm:grid-cols-5 gap-3 rounded-md bg-blue-50/60 dark:bg-blue-900/10 p-4">
           {[
@@ -231,7 +231,7 @@ const ProcessPayment = () => {
             ['Balance due', money(invoice.balance, true)],
           ].map(([term, desc], i) => (
             <div key={term}>
-              <dt className="text-xs text-gray-500 dark:text-gray-400">{term}</dt>
+              <dt className="text-xs text-gray-600 dark:text-gray-400">{term}</dt>
               <dd className={`text-lg font-semibold ${i === 4 ? 'text-red-600 dark:text-red-400' : 'text-gray-800 dark:text-white'}`}>{desc}</dd>
             </div>
           ))}
@@ -251,7 +251,7 @@ const ProcessPayment = () => {
       ) : (
         <div className="grid gap-4 lg:grid-cols-[1fr_23rem] items-start">
           <section className={`${card} p-5`} aria-label="Select payment channel">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-3">Select payment channel</h2>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-400 mb-3">Select payment channel</h2>
             <div role="radiogroup" aria-label="Payment channel" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {channels.map(c => {
                 const on = c.id === channel.id;
@@ -266,7 +266,7 @@ const ProcessPayment = () => {
                       {connected(c) && <span className="rounded-full bg-green-100 dark:bg-green-900/40 px-2 py-0.5 text-[10px] font-semibold text-green-700 dark:text-green-300">Connected</span>}
                     </span>
                     <span className="mt-2 block text-sm font-semibold text-gray-800 dark:text-gray-100">{c.title}</span>
-                    <span className="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">{c.detail}</span>
+                    <span className="mt-0.5 block text-xs text-gray-600 dark:text-gray-400">{c.detail}</span>
                     {c.brands && <PaymentBrands brands={c.brands} />}
                   </button>
                 );
@@ -281,7 +281,7 @@ const ProcessPayment = () => {
                 {waiting && <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" aria-hidden />}{status}
               </span>
             </div>
-            <p className="text-xs text-gray-500 dark:text-gray-400">Channel: <strong className="text-gray-700 dark:text-gray-200">{channel.title}</strong></p>
+            <p className="text-xs text-gray-600 dark:text-gray-400">Channel: <strong className="text-gray-700 dark:text-gray-200">{channel.title}</strong></p>
 
             <div>
               <label className={label} htmlFor="pp-amount">Amount to charge</label>
@@ -305,7 +305,7 @@ const ProcessPayment = () => {
               <div className="rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/60 dark:bg-blue-900/20 p-4 text-center space-y-3">
                 <p className="text-sm font-medium text-gray-800 dark:text-gray-100">Guest: please scan to pay {money(waiting.link.amount, true)}</p>
                 <div className="inline-block rounded-lg bg-white p-3"><QRCodeSVG value={waiting.url} size={160} /></div>
-                <p className="text-xs text-gray-500 dark:text-gray-400">This page updates by itself when the payment arrives.</p>
+                <p className="text-xs text-gray-600 dark:text-gray-400">This page updates by itself when the payment arrives.</p>
                 <div className="flex flex-wrap justify-center gap-2">
                   {!window.__HOTELY_DEMO__ && (
                     <a href={waiting.url} target="_blank" rel="noreferrer" className={`${quick} inline-flex items-center gap-1`}><ExternalLinkIcon className="h-3 w-3" aria-hidden />Open checkout here</a>
@@ -325,11 +325,11 @@ const ProcessPayment = () => {
               <>
                 {channel.kind === 'gateway' && (
                   <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 p-4 text-center">
-                    <p className="text-xs uppercase tracking-wider text-gray-400">Guest display</p>
+                    <p className="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">Guest display</p>
                     <p className="mt-1 text-sm font-medium text-gray-800 dark:text-gray-100">
                       {channel.id === 'card' ? 'Please tap, insert card or scan the QR code' : channel.id === 'wallet' ? 'Please scan the QR code with your phone' : 'Please scan the QR code to pay'}
                     </p>
-                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">A secure checkout opens as a QR code. The payment records itself.</p>
+                    <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">A secure checkout opens as a QR code. The payment records itself.</p>
                   </div>
                 )}
 
@@ -339,7 +339,7 @@ const ProcessPayment = () => {
                       <label className={label} htmlFor="pp-ota-ref">{channel.title.replace('Prepaid by ', '')} booking reference</label>
                       <input id="pp-ota-ref" className={field} placeholder="As shown on the platform" value={reference} onChange={e => setReference(e.target.value)} />
                     </div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">No money is taken here. The amount is listed under Finance → Booking Platforms until the payout arrives.</p>
+                    <p className="text-xs text-gray-600 dark:text-gray-400">No money is taken here. The amount is listed under Finance → Booking Platforms until the payout arrives.</p>
                   </div>
                 )}
 
@@ -355,7 +355,7 @@ const ProcessPayment = () => {
                         <option value={1}>1 day</option><option value={3}>3 days</option><option value={7}>7 days</option><option value={30}>30 days</option>
                       </select>
                     </div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">The guest opens it on their own phone and chooses cards, wallets or online banking.</p>
+                    <p className="text-xs text-gray-600 dark:text-gray-400">The guest opens it on their own phone and chooses cards, wallets or online banking.</p>
                   </div>
                 )}
 
@@ -388,10 +388,10 @@ const ProcessPayment = () => {
                         <button type="button" onClick={() => fileInput.current?.click()} className={`${quick} inline-flex items-center gap-1`}>
                           <PaperclipIcon className="h-3 w-3" aria-hidden />{receipt ? 'Change file' : 'Attach a photo or PDF'}
                         </button>
-                        {receipt && <span className="min-w-0 truncate text-xs text-gray-500 dark:text-gray-400">{receipt.name}</span>}
+                        {receipt && <span className="min-w-0 truncate text-xs text-gray-600 dark:text-gray-400">{receipt.name}</span>}
                       </div>
                       <input ref={fileInput} type="file" accept={RECEIPT_ACCEPT} className="sr-only" aria-label="Receipt file" onChange={e => chooseReceipt(e.target.files?.[0] ?? null)} />
-                      <p className="mt-1 text-xs text-gray-400">JPG, PNG, GIF, WebP or PDF, up to {MAX_RECEIPT_BYTES / 1024 / 1024} MB.</p>
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">JPG, PNG, GIF, WebP or PDF, up to {MAX_RECEIPT_BYTES / 1024 / 1024} MB.</p>
                     </div>
                   </div>
                 )}

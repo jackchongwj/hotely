@@ -180,3 +180,35 @@ describe('quote and invoice', () => {
     } finally { await db.update(s.hotelSettings).set({ sstRate: 0 }); }
   });
 });
+
+describe('packages are kept as they were when the stay was booked', () => {
+  const invoiceOf = async (reservation) => (await call('GET', `/api/invoices/reservation/${reservation._id}`)).body.invoice;
+
+  test('a later price change does not reach an existing booking', async () => {
+    const pkg = await makePackage({ price: 15, posting: 'per_person' });
+    const plan = await makePlan([pkg._id]);
+    const reservation = (await book(plan._id, 2, '2031-05-10', '2031-05-12')).body.reservation;
+    await call('PUT', `/api/packages/${pkg._id}`, { body: { price: 99 } });
+    const invoice = await invoiceOf(reservation);
+    assert.deepEqual(invoice.lineItems.map((l) => [l.description, l.unitPrice, l.total]).slice(1), [['Breakfast', 15, 60]]);
+  });
+
+  test('a package added to the plan afterwards is not charged to a booking made before it', async () => {
+    const plan = await makePlan();
+    const reservation = (await book(plan._id, 2, '2031-05-14', '2031-05-16')).body.reservation;
+    const added = await makePackage({ price: 20, posting: 'per_night' });
+    await call('PUT', `/api/rate-plans/${plan._id}/packages`, { body: { packageIds: [added._id] } });
+    assert.equal((await invoiceOf(reservation)).lineItems.length, 1);
+  });
+
+  test('moving the booking to another plan takes that plan\'s packages', async () => {
+    const pkg = await makePackage({ price: 30, posting: 'per_stay', name: 'Welcome drink' });
+    const withPackage = await makePlan([pkg._id]);
+    const plain = await makePlan();
+    const reservation = (await book(plain._id, 2, '2031-05-18', '2031-05-20')).body.reservation;
+    const res = await call('PATCH', `/api/reservation-list/${reservation._id}`, { body: { ratePlanId: withPackage._id } });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual((await invoiceOf(reservation)).lineItems.map((l) => l.description).slice(1), ['Welcome drink']);
+  });
+});
+

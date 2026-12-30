@@ -139,7 +139,7 @@ const CheckInOut = () => {
             <button
               key={tab}
               onClick={() => { setActiveTab(tab); setSearchQuery(''); }}
-              className={`px-6 py-4 text-sm font-medium flex items-center gap-1 ${activeTab === tab ? 'border-b-2 border-blue-500 text-blue-600 dark:text-blue-400' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400'}`}
+              className={`px-6 py-4 text-sm font-medium flex items-center gap-1 ${activeTab === tab ? 'border-b-2 border-blue-500 text-blue-600 dark:text-blue-400' : 'text-gray-600 hover:text-gray-700 dark:text-gray-400'}`}
             >
               {tab === 'check-in' ? <LogInIcon className="h-4 w-4" /> : <LogOutIcon className="h-4 w-4" />}
               {tab === 'check-in' ? 'Check-In' : 'Check-Out'}
@@ -148,7 +148,7 @@ const CheckInOut = () => {
         </div>
         <div className="p-6">
           <div className="relative mb-6">
-            <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+            <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-500 dark:text-gray-400" />
             <input
               type="text"
               className="pl-10 block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 text-sm"
@@ -257,7 +257,7 @@ const CheckInOut = () => {
                           <button
                             onClick={() => handleCheckOut(r)}
                             disabled={actionId === r._id}
-                            className="inline-flex items-center px-3 py-1 border border-transparent rounded-md text-xs font-medium text-white bg-green-600 hover:bg-green-700 disabled:opacity-50"
+                            className="inline-flex items-center px-3 py-1 border border-transparent rounded-md text-xs font-medium text-white bg-green-700 hover:bg-green-800 disabled:opacity-50"
                           >
                             <LogOutIcon className="h-3 w-3 mr-1" />
                             {actionId === r._id ? 'Checking out…' : 'Check Out'}

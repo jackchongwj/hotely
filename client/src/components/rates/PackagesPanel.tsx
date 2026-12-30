@@ -42,7 +42,7 @@ const PackagesPanel = ({ packages, onChanged }: { packages: RoomPackage[]; onCha
     <section className="bg-white dark:bg-gray-800 rounded-lg shadow" aria-label="Packages">
       <div className="px-6 py-4 border-b dark:border-gray-700">
         <h2 className="text-base font-medium text-gray-800 dark:text-gray-100">Packages</h2>
-        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Added to the invoice as their own lines. Choose which plans include each one from the plan's page.</p>
+        <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">Added to the invoice as their own lines. Choose which plans include each one from the plan's page.</p>
       </div>
 
       {packages.length === 0 ? (
@@ -50,18 +50,18 @@ const PackagesPanel = ({ packages, onChanged }: { packages: RoomPackage[]; onCha
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-xs text-gray-500 dark:text-gray-400 uppercase"><tr>{['Code', 'Name', 'Price', 'Charged', 'SST', ''].map((h, i) => <th key={i} className={th}>{h}</th>)}</tr></thead>
+            <thead className="text-xs text-gray-600 dark:text-gray-400 uppercase"><tr>{['Code', 'Name', 'Price', 'Charged', 'SST', ''].map((h, i) => <th key={i} className={th}>{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
               {packages.map((p) => (
                 <tr key={p._id}>
                   <td className="px-6 py-2 font-mono text-xs">{p.code}</td>
                   <td className="px-6 py-2">{p.name}</td>
                   <td className="px-6 py-2 font-medium">{money(p.price, true)}</td>
-                  <td className="px-6 py-2 text-gray-500 dark:text-gray-400">{POSTING_LABELS[p.posting]}</td>
-                  <td className="px-6 py-2 text-gray-500 dark:text-gray-400">{p.taxable ? 'Taxed' : 'Not taxed'}</td>
+                  <td className="px-6 py-2 text-gray-600 dark:text-gray-400">{POSTING_LABELS[p.posting]}</td>
+                  <td className="px-6 py-2 text-gray-600 dark:text-gray-400">{p.taxable ? 'Taxed' : 'Not taxed'}</td>
                   <td className="px-6 py-2 text-right whitespace-nowrap">
-                    <button type="button" onClick={() => startEdit(p)} aria-label={`Edit ${p.name}`} className="p-1 text-gray-400 hover:text-blue-600"><PencilIcon className="h-4 w-4" /></button>
-                    <button type="button" onClick={() => remove(p)} aria-label={`Delete ${p.name}`} className="p-1 text-gray-400 hover:text-red-600"><Trash2Icon className="h-4 w-4" /></button>
+                    <button type="button" onClick={() => startEdit(p)} aria-label={`Edit ${p.name}`} className="p-1 text-gray-500 dark:text-gray-400 hover:text-blue-600"><PencilIcon className="h-4 w-4" /></button>
+                    <button type="button" onClick={() => remove(p)} aria-label={`Delete ${p.name}`} className="p-1 text-gray-500 dark:text-gray-400 hover:text-red-600"><Trash2Icon className="h-4 w-4" /></button>
                   </td>
                 </tr>
               ))}
@@ -72,10 +72,10 @@ const PackagesPanel = ({ packages, onChanged }: { packages: RoomPackage[]; onCha
 
       <form onSubmit={submit} className="px-6 pt-8 pb-4 border-t dark:border-gray-700 grid gap-3 sm:grid-cols-6 items-end">
         <p className="sm:col-span-6 text-sm font-medium text-gray-700 dark:text-gray-300">{editing ? 'Edit package' : 'Add a package'}</p>
-        <label className="sm:col-span-1 text-xs text-gray-500 dark:text-gray-400">Code<input className={`${field} mt-1 w-full uppercase`} value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} maxLength={20} placeholder="BKF" required /></label>
-        <label className="sm:col-span-2 text-xs text-gray-500 dark:text-gray-400">Name<input className={`${field} mt-1 w-full`} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={60} placeholder="Breakfast" required /></label>
-        <label className="sm:col-span-1 text-xs text-gray-500 dark:text-gray-400">Price<input type="number" min="0" step="0.01" className={`${field} mt-1 w-full`} value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></label>
-        <label className="sm:col-span-2 text-xs text-gray-500 dark:text-gray-400">Charged
+        <label className="sm:col-span-1 text-xs text-gray-600 dark:text-gray-400">Code<input className={`${field} mt-1 w-full uppercase`} value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} maxLength={20} placeholder="BKF" required /></label>
+        <label className="sm:col-span-2 text-xs text-gray-600 dark:text-gray-400">Name<input className={`${field} mt-1 w-full`} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={60} placeholder="Breakfast" required /></label>
+        <label className="sm:col-span-1 text-xs text-gray-600 dark:text-gray-400">Price<input type="number" min="0" step="0.01" className={`${field} mt-1 w-full`} value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></label>
+        <label className="sm:col-span-2 text-xs text-gray-600 dark:text-gray-400">Charged
           <select className={`${field} mt-1 w-full`} value={form.posting} onChange={(e) => setForm({ ...form, posting: e.target.value as PackagePosting })}>
             {(Object.keys(POSTING_LABELS) as PackagePosting[]).map((k) => <option key={k} value={k}>{POSTING_LABELS[k]}</option>)}
           </select></label>

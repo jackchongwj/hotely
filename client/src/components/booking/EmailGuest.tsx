@@ -20,7 +20,7 @@ const EmailGuest = ({ reservationId, email }: { reservationId: string; email?: s
 
   return (
     <div className="mt-4 pt-4 border-t dark:border-gray-700">
-      <label htmlFor="email-guest" className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1.5">Email the guest</label>
+      <label htmlFor="email-guest" className="block text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider mb-1.5">Email the guest</label>
       <div className="flex gap-2">
         <select id="email-guest" value={key} onChange={(e) => setKey(e.target.value)} className="flex-1 min-w-0 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md py-1.5 px-2 text-sm">
           {options.map((o) => <option key={o.key} value={o.key}>{o.name}</option>)}
@@ -30,7 +30,7 @@ const EmailGuest = ({ reservationId, email }: { reservationId: string; email?: s
           <MailIcon className="h-4 w-4" aria-hidden />{sending ? 'Sending…' : 'Send'}
         </button>
       </div>
-      {email && <p className="mt-1 text-xs text-gray-400">Goes to {email}</p>}
+      {email && <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Goes to {email}</p>}
     </div>
   );
 };

@@ -30,7 +30,7 @@ function PersonPicker({ staff, selected, onToggle }: { staff: StaffMember[]; sel
         onChange={e => setFilter(e.target.value)}
       />
       <ul className="flex-1 min-h-0 overflow-y-auto scrollbar-hide space-y-0.5">
-        {shown.length === 0 && <li className="text-xs text-gray-400 py-3 text-center">No one to add.</li>}
+        {shown.length === 0 && <li className="text-xs text-gray-500 dark:text-gray-400 py-3 text-center">No one to add.</li>}
         {shown.map(s => {
           const on = selected.has(s._id);
           return (
@@ -95,7 +95,7 @@ export function NewGroupForm({
       </div>
       <div className="flex flex-col min-h-0 flex-1">
         <p className="text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
-          Members <span className="font-normal text-gray-400">({picked.size} picked, you are added automatically)</span>
+          Members <span className="font-normal text-gray-500 dark:text-gray-400">({picked.size} picked, you are added automatically)</span>
         </p>
         <PersonPicker staff={staff} selected={picked} onToggle={toggle} />
       </div>
@@ -165,12 +165,12 @@ export function GroupDetails({
         <ul className="space-y-0.5">
           {group.members.map(m => (
             <li key={m._id} className="flex items-center gap-2 px-2 py-1 text-sm text-gray-700 dark:text-gray-300 rounded-md">
-              <span className="truncate flex-1">{nameOf(m)}{m._id === myId && <span className="text-gray-400"> (you)</span>}</span>
+              <span className="truncate flex-1">{nameOf(m)}{m._id === myId && <span className="text-gray-500 dark:text-gray-400"> (you)</span>}</span>
               {m._id === group.createdBy && <span className="text-[10px] uppercase tracking-wide text-blue-600 dark:text-blue-300 font-semibold">Owner</span>}
               {isOwner && m._id !== myId && (
                 <button
                   onClick={() => run(onUpdate({ removeIds: [m._id] }))}
-                  className="p-0.5 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                  className="p-0.5 rounded text-gray-500 dark:text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
                   aria-label={`Remove ${nameOf(m)}`}
                   title="Remove from group"
                 >

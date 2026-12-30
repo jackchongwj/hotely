@@ -7,7 +7,7 @@ import Login from './components/auth/Login';
 import Overview from './components/dashboard/Overview';
 import RoomAvailability from './components/booking/RoomAvailability';
 import ReservationList from './components/booking/ReservationList';
-import RoomManagement from './components/rooms/RoomManagement';
+import RoomRack from './components/rooms/RoomRack';
 import Inventory from './components/rooms/Inventory';
 import GuestManagement from './components/guests/GuestManagement';
 import CheckInOut from './components/guests/CheckInOut';
@@ -15,11 +15,11 @@ import BillingSystem from './components/billing/BillingSystem';
 import ProcessPayment from './components/billing/ProcessPayment';
 import PlatformPayouts from './components/billing/PlatformPayouts';
 import RatesPage from './components/rates/RatesPage';
+import NightAuditPage from './components/audit/NightAuditPage';
 import Reports from './components/reports/Reports';
 import RoomOperations from './components/operations/RoomOperations';
 import UserManagement from './components/settings/UserManagement';
 import NewBooking from './components/booking/NewBooking';
-import RoomMatrix from './components/rooms/RoomMatrix';
 import ActivityLog from './components/staff/ActivityLog';
 import Approvals from './components/staff/Approvals';
 import Announcements from './components/staff/Announcements';
@@ -29,7 +29,7 @@ import PayPage from './components/pay/PayPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
-  if (loading) return <div className="min-h-screen flex items-center justify-center text-gray-500">Loading…</div>;
+  if (loading) return <div className="min-h-screen flex items-center justify-center text-gray-600 dark:text-gray-400">Loading…</div>;
   if (!user) return <Navigate to="/login" replace />;
   return <>{children}</>;
 }
@@ -53,15 +53,14 @@ function AppRoutes() {
       } />
       <Route path="/booking/availability" element={<Navigate to="/rooms/availability" replace />} />
 
-      <Route path="/rooms/matrix" element={
-        <ProtectedRoute><DashboardLayout><RoomMatrix /></DashboardLayout></ProtectedRoute>
+      <Route path="/rooms/rack" element={
+        <ProtectedRoute><DashboardLayout><RoomRack /></DashboardLayout></ProtectedRoute>
       } />
+      <Route path="/rooms/matrix" element={<Navigate to="/rooms/rack" replace />} />
       <Route path="/rooms/availability" element={
         <ProtectedRoute><DashboardLayout><RoomAvailability /></DashboardLayout></ProtectedRoute>
       } />
-      <Route path="/rooms/management" element={
-        <ProtectedRoute><DashboardLayout><RoomManagement /></DashboardLayout></ProtectedRoute>
-      } />
+      <Route path="/rooms/management" element={<Navigate to="/rooms/rack?tab=manage" replace />} />
       <Route path="/rooms/housekeeping" element={
         <ProtectedRoute><DashboardLayout><RoomOperations /></DashboardLayout></ProtectedRoute>
       } />
@@ -69,7 +68,7 @@ function AppRoutes() {
         <ProtectedRoute><DashboardLayout><Inventory /></DashboardLayout></ProtectedRoute>
       } />
       <Route path="/rooms/maintenance" element={<Navigate to="/rooms/housekeeping?tab=tickets" replace />} />
-      <Route path="/rooms" element={<Navigate to="/rooms/management" replace />} />
+      <Route path="/rooms" element={<Navigate to="/rooms/rack" replace />} />
       <Route path="/housekeeping" element={<Navigate to="/rooms/housekeeping" replace />} />
 
       <Route path="/guests/check-in-out" element={
@@ -92,6 +91,10 @@ function AppRoutes() {
       } />
       <Route path="/settings/rates" element={
         <ProtectedRoute><DashboardLayout><RatesPage /></DashboardLayout></ProtectedRoute>
+      } />
+      <Route path="/settings/night-audit" element={<Navigate to="/finance/night-audit" replace />} />
+      <Route path="/finance/night-audit" element={
+        <ProtectedRoute><DashboardLayout><NightAuditPage /></DashboardLayout></ProtectedRoute>
       } />
       <Route path="/finance/rates" element={<Navigate to="/settings/rates?tab=plans" replace />} />
       <Route path="/finance/reports" element={

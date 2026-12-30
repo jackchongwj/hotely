@@ -26,7 +26,7 @@ export function RevenueChart() {
       <div className="flex justify-between items-center mb-6">
         <div>
           <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Revenue Overview</h3>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Last 7 days performance</p>
+          <p className="text-sm text-gray-600 dark:text-gray-400">Last 7 days performance</p>
         </div>
       </div>
 

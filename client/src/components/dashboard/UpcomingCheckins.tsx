@@ -41,12 +41,12 @@ export function UpcomingCheckins() {
               <div className="flex-1 min-w-0">
                 <div className="flex justify-between items-start">
                   <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100 truncate">{guestName}</h4>
-                  <div className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 bg-white dark:bg-gray-700 px-2 py-0.5 rounded-full border border-gray-100 dark:border-gray-600">
+                  <div className="flex items-center gap-1 text-xs text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 px-2 py-0.5 rounded-full border border-gray-100 dark:border-gray-600">
                     <Clock className="w-3 h-3" />
                     {res.daysOfStay}n
                   </div>
                 </div>
-                <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{roomTypeName} · {res.numAdults} adults</p>
+                <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5">{roomTypeName} · {res.numAdults} adults</p>
               </div>
             </div>
           );

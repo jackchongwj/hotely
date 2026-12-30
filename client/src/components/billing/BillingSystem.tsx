@@ -93,7 +93,7 @@ const BillingSystem = () => {
             <div className="flex items-center gap-4">
               <div className={`${c.iconBg} p-3 rounded-full`}>{c.icon}</div>
               <div>
-                <p className="text-sm font-medium text-gray-500 dark:text-gray-400">{c.label}</p>
+                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">{c.label}</p>
                 <p className="text-2xl font-semibold text-gray-800 dark:text-gray-100">{c.value}</p>
               </div>
             </div>
@@ -104,12 +104,12 @@ const BillingSystem = () => {
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow">
         <div className="px-6 py-4 border-b dark:border-gray-700 flex items-center justify-between">
           <h2 className="text-lg font-medium text-gray-800 dark:text-gray-200">Billing & Invoicing</h2>
-          <span className="text-sm text-gray-500 dark:text-gray-400">{total} records</span>
+          <span className="text-sm text-gray-600 dark:text-gray-400">{total} records</span>
         </div>
         <div className="p-6">
           <div className="flex flex-col sm:flex-row gap-4 mb-6">
             <div className="relative flex-1">
-              <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+              <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-500 dark:text-gray-400" />
               <input
                 type="text"
                 className="pl-10 block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 text-sm"
@@ -119,7 +119,7 @@ const BillingSystem = () => {
               />
             </div>
             <div className="relative">
-              <FilterIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+              <FilterIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-500 dark:text-gray-400" />
               <select
                 className="pl-10 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md shadow-sm py-2 pr-3 text-sm"
                 value={statusFilter}
