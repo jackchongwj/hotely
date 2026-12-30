@@ -1,9 +1,9 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { companies, folios, folioWindows, invoiceLineItems, invoicePayments, invoices, reservations } from '../db/schema.js';
 import { toClient } from '../utils/serialize.js';
 import { guestWindow, invoiceOfWindow, roomBlockIn } from '../services/folioWindows.service.js';
-import { invoiceFigures, lockStay, writeInvoiceFigures } from './invoice.controller.js';
+import { lockStay, refreshStayInvoices, windowFigures, writeInvoiceFigures } from './invoice.controller.js';
 import { PaymentError, settleInvoiceIn } from '../services/payments.service.js';
 
 const db = getDb();
@@ -16,25 +16,59 @@ const fail = (res, error) => {
 };
 
 /** Every window of a stay with what it carries and its invoice, if it has one. The guest's window always comes first. */
+const present = async (window, companyName, q, extra = {}) => {
+  const invoice = await invoiceOfWindow(window, q);
+  return {
+    id: window.id,
+    reservationId: window.reservationId,
+    master: window.reservationId === null,
+    billTo: window.billTo,
+    label: window.label,
+    company: window.companyId ? { id: window.companyId, name: companyName } : null,
+    invoice: invoice ? { id: invoice.id, invoiceNumber: invoice.invoiceNumber, total: invoice.total, balance: invoice.balance, amountPaid: invoice.amountPaid, status: invoice.status } : null,
+    ...extra,
+  };
+};
+
 const describeWindows = async (reservationId, q = db) => {
   await guestWindow(reservationId, q);
   const [reservation] = await q.select().from(reservations).where(eq(reservations.id, reservationId));
-  const rows = await q.select({ window: folioWindows, companyName: companies.name }).from(folioWindows)
+  const own = await q.select({ window: folioWindows, companyName: companies.name }).from(folioWindows)
     .leftJoin(companies, eq(folioWindows.companyId, companies.id))
-    .where(eq(folioWindows.reservationId, reservationId)).orderBy(asc(folioWindows.billTo), asc(folioWindows.createdAt));
-  const sorted = [...rows].sort((a, b) => (a.window.billTo === 'guest' ? -1 : 0) - (b.window.billTo === 'guest' ? -1 : 0));
-  return Promise.all(sorted.map(async ({ window, companyName }) => {
-    const invoice = await invoiceOfWindow(window, q);
-    return {
-      id: window.id,
-      reservationId,
-      billTo: window.billTo,
-      label: window.label,
-      company: window.companyId ? { id: window.companyId, name: companyName } : null,
-      roomBlock: roomBlockIn(reservation, window),
-      invoice: invoice ? { id: invoice.id, invoiceNumber: invoice.invoiceNumber, total: invoice.total, balance: invoice.balance, amountPaid: invoice.amountPaid, status: invoice.status } : null,
-    };
+    .where(eq(folioWindows.reservationId, reservationId)).orderBy(asc(folioWindows.createdAt));
+  const masters = reservation.companyId
+    ? await q.select({ window: folioWindows, companyName: companies.name }).from(folioWindows)
+      .leftJoin(companies, eq(folioWindows.companyId, companies.id))
+      .where(and(isNull(folioWindows.reservationId), eq(folioWindows.companyId, reservation.companyId))).orderBy(asc(folioWindows.createdAt))
+    : [];
+  const ordered = [...own.filter((r) => r.window.billTo === 'guest'), ...own.filter((r) => r.window.billTo !== 'guest'), ...masters];
+  return Promise.all(ordered.map(({ window, companyName }) => present(window, companyName, q, { roomBlock: roomBlockIn(reservation, window) })));
+};
+
+/** A company's master folios, each with how many stays are on it. */
+const describeMasters = async (companyId) => {
+  const rows = await db.select({ window: folioWindows, companyName: companies.name }).from(folioWindows)
+    .leftJoin(companies, eq(folioWindows.companyId, companies.id))
+    .where(and(isNull(folioWindows.reservationId), eq(folioWindows.companyId, companyId))).orderBy(asc(folioWindows.createdAt));
+  return Promise.all(rows.map(async ({ window, companyName }) => {
+    const stays = await staysOnMaster(window.id);
+    return present(window, companyName, db, { stays: stays.length });
   }));
+};
+
+/** The stays that send their room block or an extra to this master folio. */
+const staysOnMaster = async (windowId, q = db) => [...new Set([
+  ...(await q.select({ id: reservations.id }).from(reservations).where(eq(reservations.roomWindowId, windowId))).map((r) => r.id),
+  ...(await q.select({ id: folios.reservationId }).from(folios).where(eq(folios.windowId, windowId))).map((r) => r.id),
+])].sort();
+
+/** The master folios a stay currently sends anything to. */
+const mastersOfStay = async (q, reservationId) => {
+  const fromRoom = await q.select({ id: reservations.roomWindowId }).from(reservations).where(eq(reservations.id, reservationId));
+  const fromExtras = await q.select({ id: folios.windowId }).from(folios).where(and(eq(folios.reservationId, reservationId), isNotNull(folios.windowId)));
+  const ids = [...new Set([...fromRoom, ...fromExtras].map((r) => r.id).filter(Boolean))];
+  if (!ids.length) return [];
+  return (await q.select({ id: folioWindows.id }).from(folioWindows).where(and(inArray(folioWindows.id, ids), isNull(folioWindows.reservationId)))).map((w) => w.id);
 };
 
 /**
@@ -43,12 +77,20 @@ const describeWindows = async (reservationId, q = db) => {
  */
 const rerouteStay = async (reservationId, mutate) => db.transaction(async (tx) => {
   await lockStay(tx, reservationId);
+  const before = await mastersOfStay(tx, reservationId);
+  for (const id of before.sort()) await lockStay(tx, `master:${id}`);
   await mutate(tx);
-  const windows = await tx.select().from(folioWindows).where(eq(folioWindows.reservationId, reservationId));
+  const after = await mastersOfStay(tx, reservationId);
+  for (const id of after.filter((x) => !before.includes(x)).sort()) await lockStay(tx, `master:${id}`);
+  const masterIds = [...new Set([...before, ...after])];
+  const windows = [
+    ...await tx.select().from(folioWindows).where(eq(folioWindows.reservationId, reservationId)),
+    ...(masterIds.length ? await tx.select().from(folioWindows).where(inArray(folioWindows.id, masterIds)) : []),
+  ];
   for (const window of windows) {
     const invoice = await invoiceOfWindow(window, tx);
     if (!invoice || invoice.status === 'void') continue;
-    const figures = await invoiceFigures(reservationId, window, tx);
+    const figures = await windowFigures(window, tx);
     if (cents(figures.taxes.total) < cents(invoice.amountPaid)) {
       throw new PaymentError(409, `${invoice.invoiceNumber} has already been paid ${cents(invoice.amountPaid).toFixed(2)}, which is more than it would be worth after this change. Refund the payment first.`);
     }
@@ -57,11 +99,17 @@ const rerouteStay = async (reservationId, mutate) => db.transaction(async (tx) =
   }
 });
 
+/** A window a stay may route to: one of its own, or a master folio of the company it is booked to. */
 const windowOfStay = async (q, reservationId, windowId) => {
   if (!UUID.test(String(windowId ?? ''))) throw new PaymentError(400, 'Choose a window.');
-  const [window] = await q.select().from(folioWindows).where(and(eq(folioWindows.id, windowId), eq(folioWindows.reservationId, reservationId)));
-  if (!window) throw new PaymentError(400, 'That window does not belong to this stay.');
-  return window;
+  const [window] = await q.select().from(folioWindows).where(eq(folioWindows.id, windowId));
+  if (window?.reservationId === reservationId) return window;
+  if (window && window.reservationId === null) {
+    const [stay] = await q.select({ companyId: reservations.companyId }).from(reservations).where(eq(reservations.id, reservationId));
+    if (stay?.companyId && stay.companyId === window.companyId) return window;
+    throw new PaymentError(400, 'This stay is not booked to the company of that master folio, so it cannot be billed there.');
+  }
+  throw new PaymentError(400, 'That window does not belong to this stay.');
 };
 
 const assertOpen = async (q, window) => {
@@ -74,17 +122,34 @@ const stored = (window) => (window.billTo === 'guest' ? null : window.id);
 
 export const listWindows = async (req, res) => {
   try {
-    const { reservationId } = req.query;
-    if (!UUID.test(String(reservationId ?? ''))) return res.status(400).json({ message: 'reservationId is required' });
+    const { reservationId, companyId } = req.query;
+    if (!reservationId && UUID.test(String(companyId ?? ''))) return res.json({ windows: toClient(await describeMasters(companyId)) });
+    if (!UUID.test(String(reservationId ?? ''))) return res.status(400).json({ message: 'reservationId or companyId is required' });
     const [reservation] = await db.select({ id: reservations.id }).from(reservations).where(eq(reservations.id, reservationId));
     if (!reservation) return res.status(404).json({ message: 'Reservation not found' });
     res.json({ windows: toClient(await describeWindows(reservationId)) });
   } catch (error) { fail(res, error); }
 };
 
+const createMasterWindow = async (req, res) => {
+  const { companyId } = req.body ?? {};
+  const label = String(req.body?.label ?? '').trim().slice(0, 80);
+  if (!UUID.test(String(companyId ?? ''))) return res.status(400).json({ message: 'companyId is required' });
+  if (!label) return res.status(400).json({ message: 'Give the master folio a name, e.g. the event it is for.' });
+  const [company] = await db.select().from(companies).where(eq(companies.id, companyId));
+  if (!company) return res.status(404).json({ message: 'Company not found' });
+  if (!company.active) return res.status(400).json({ message: `${company.name} is switched off.` });
+  const [same] = await db.select({ id: folioWindows.id }).from(folioWindows)
+    .where(and(isNull(folioWindows.reservationId), eq(folioWindows.companyId, companyId), sql`lower(${folioWindows.label}) = ${label.toLowerCase()}`));
+  if (same) return res.status(409).json({ message: `${company.name} already has a master folio called "${label}".` });
+  const [window] = await db.insert(folioWindows).values({ reservationId: null, billTo: 'company', companyId, label }).returning();
+  res.status(201).json({ window: toClient(await present(window, company.name, db, { stays: 0 })) });
+};
+
 export const createCompanyWindow = async (req, res) => {
   try {
     const { reservationId, companyId } = req.body ?? {};
+    if (!reservationId) return await createMasterWindow(req, res);
     if (!UUID.test(String(reservationId ?? '')) || !UUID.test(String(companyId ?? ''))) return res.status(400).json({ message: 'reservationId and companyId are required' });
     const [reservation] = await db.select().from(reservations).where(eq(reservations.id, reservationId));
     if (!reservation) return res.status(404).json({ message: 'Reservation not found' });
@@ -101,11 +166,33 @@ export const createCompanyWindow = async (req, res) => {
   } catch (error) { fail(res, error); }
 };
 
+/** A master folio goes: its stays take their charges back, so their own invoices are brought up to date afterwards. */
+const removeMaster = async (window, res) => {
+  const stays = await staysOnMaster(window.id);
+  await db.transaction(async (tx) => {
+    for (const id of stays) await lockStay(tx, id);
+    await lockStay(tx, `master:${window.id}`);
+    const invoice = await invoiceOfWindow(window, tx);
+    if (invoice) {
+      const [payment] = await tx.select({ id: invoicePayments.id }).from(invoicePayments).where(eq(invoicePayments.invoiceId, invoice.id)).limit(1);
+      if (payment) throw new PaymentError(409, `${invoice.invoiceNumber} has payments on it, so this master folio cannot be removed.`);
+      await tx.delete(invoiceLineItems).where(eq(invoiceLineItems.invoiceId, invoice.id));
+      await tx.delete(invoices).where(eq(invoices.id, invoice.id));
+    }
+    await tx.update(folios).set({ windowId: null }).where(eq(folios.windowId, window.id));
+    await tx.update(reservations).set({ roomWindowId: null }).where(eq(reservations.roomWindowId, window.id));
+    await tx.delete(folioWindows).where(eq(folioWindows.id, window.id));
+  });
+  for (const id of stays) await refreshStayInvoices(id);
+  res.json({ message: 'Master folio removed' });
+};
+
 export const deleteWindow = async (req, res) => {
   try {
     const [window] = await db.select().from(folioWindows).where(eq(folioWindows.id, req.params.id));
     if (!window) return res.status(404).json({ message: 'Window not found' });
     if (window.billTo === 'guest') return res.status(400).json({ message: "The guest's window cannot be removed." });
+    if (window.reservationId === null) return await removeMaster(window, res);
     await rerouteStay(window.reservationId, async (tx) => {
       const invoice = await invoiceOfWindow(window, tx);
       if (invoice) {

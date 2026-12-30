@@ -244,7 +244,7 @@ export const invoices = pgTable('invoices', {
   id: uuid('id').defaultRandom().primaryKey(),
   invoiceNumber: text('invoice_number').unique(), // "INV-0001", nullable
   windowId: uuid('window_id').unique().references(() => folioWindows.id, { onDelete: 'set null' }), // null on an invoice made before windows existed: it counts as the guest's
-  reservationId: uuid('reservation_id').notNull().references(() => reservations.id), // the stay it is about
+  reservationId: uuid('reservation_id').references(() => reservations.id), // the stay it is about; null on a master folio's invoice
   guestId: uuid('guest_id').references(() => guests.id),
   subtotal: doublePrecision('subtotal').notNull(),
   taxRate: doublePrecision('tax_rate').default(0),
@@ -658,5 +658,6 @@ export const folioWindows = pgTable('folio_windows', {
 }, (t) => ({
   oneGuestWindow: uniqueIndex('folio_windows_one_guest').on(t.reservationId).where(sql`${t.billTo} = 'guest'`),
   reservationIdx: index('folio_windows_reservation_idx').on(t.reservationId),
+  oneMasterName: uniqueIndex('folio_windows_one_master').on(t.companyId, sql`lower(${t.label})`).where(sql`${t.reservationId} is null`),
   oneCompanyWindow: uniqueIndex('folio_windows_one_company').on(t.reservationId, t.companyId).where(sql`${t.billTo} = 'company'`),
 }));

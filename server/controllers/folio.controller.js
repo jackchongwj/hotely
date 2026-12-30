@@ -7,8 +7,8 @@ import { refreshStayInvoices } from './invoice.controller.js';
 const db = getDb();
 
 // The charge is already saved, so a failure to update the invoices must not turn the request into an error; the night audit tries again.
-const refreshInvoicesQuietly = (reservationId) =>
-  refreshStayInvoices(reservationId).catch((err) => console.error('Could not refresh the invoices of a stay after a folio change:', err.message));
+const refreshInvoicesQuietly = (reservationId, windowIds = []) =>
+  refreshStayInvoices(reservationId, windowIds).catch((err) => console.error('Could not refresh the invoices of a stay after a folio change:', err.message));
 
 export const getFolioCharges = async (req, res) => {
   try {
@@ -67,7 +67,7 @@ export const deleteFolioCharge = async (req, res) => {
   try {
     const [charge] = await db.delete(folios).where(eq(folios.id, req.params.id)).returning();
     if (!charge) return res.status(404).json({ message: 'Charge not found' });
-    await refreshInvoicesQuietly(charge.reservationId);
+    await refreshInvoicesQuietly(charge.reservationId, [charge.windowId]);
     res.json({ message: 'Charge removed' });
   } catch (error) {
     res.status(500).json({ message: error.message });

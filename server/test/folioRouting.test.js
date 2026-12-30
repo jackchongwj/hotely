@@ -381,6 +381,6 @@ describe('a company\'s invoice', () => {
     const inv = await invoiceOfWindow(w);
     const sent = await call('POST', `/api/invoices/${inv._id}/send`);
     assert.equal(sent.status, 400);
-    assert.match(sent.body.message, /company/i);
+    assert.match(sent.body.message, /billing email/i);
   });
 });

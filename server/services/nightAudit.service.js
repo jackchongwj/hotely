@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { auditRuns, guests, hotelSettings, invoices, invoicePayments, reservations, rooms, users } from '../db/schema.js';
 import { inInventory } from '../utils/roomInventory.js';
@@ -130,7 +130,9 @@ export const runAudit = async ({ mode = 'manual', runById = null, noShowIds = []
     const open = await db.select({ id: invoices.id }).from(invoices)
       .innerJoin(reservations, eq(invoices.reservationId, reservations.id))
       .where(and(eq(reservations.checkedIn, true), eq(reservations.checkedOut, false), eq(reservations.cancelled, false), ne(invoices.status, 'void')));
-    for (const { id } of open) if (await refreshInvoice(id)) refreshed += 1;
+    // A master folio belongs to no one stay, so the join above misses it; it is refreshed with the in-house stays.
+    const masters = await db.select({ id: invoices.id }).from(invoices).where(and(isNull(invoices.reservationId), ne(invoices.status, 'void')));
+    for (const { id } of [...open, ...masters]) if (await refreshInvoice(id)) refreshed += 1;
     if (refreshed) {
       closed.summary = { ...closed.summary, invoicesRefreshed: refreshed };
       await db.update(auditRuns).set({ summary: closed.summary }).where(eq(auditRuns.id, closed.id));

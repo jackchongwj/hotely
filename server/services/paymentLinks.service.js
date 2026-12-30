@@ -1,3 +1,4 @@
+import { isCompanyInvoice } from './folioWindows.service.js';
 import crypto from 'node:crypto';
 import { desc, eq, and, gt, lte, isNull, isNotNull } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
@@ -39,6 +40,7 @@ export const createLink = async (invoiceId, { amount, email, expiresInHours = 72
   const [invoice] = await db.select().from(invoices).where(eq(invoices.id, invoiceId));
   if (!invoice) throw new PaymentError(404, 'Invoice not found');
   if (invoice.status === 'void' || invoice.balance <= 0) throw new PaymentError(400, 'This invoice has nothing left to pay.');
+  if (await isCompanyInvoice(invoice.id)) throw new PaymentError(400, 'Online payment links are for guest invoices. A company pays by transfer; record the payment when it arrives.');
 
   const wanted = amount === undefined || amount === null || amount === '' ? invoice.balance : round(amount);
   if (!(wanted > 0)) throw new PaymentError(400, 'Link amount must be greater than 0');
