@@ -955,6 +955,42 @@ put('/api/invoices/:id/void', ({ params }) => {
   return { invoice: invoiceFor(inv.reservation) };
 });
 
+// ─── folio windows (the demo has one bill per stay; group folios can be made and removed) ───
+
+const masterOut = (m: Rec) => ({ _id: m._id, reservationId: null, master: true, billTo: 'company', label: m.label, company: { _id: m.companyId, name: db.companies.find((c: Rec) => c._id === m.companyId)?.name ?? '' }, stays: 0, invoice: null });
+get('/api/folio-windows', ({ query }) => {
+  const stay = query.get('reservationId');
+  if (stay) {
+    const res = find(db.reservations, stay, 'Reservation');
+    const masters = res.companyId ? db.masterFolios.filter((m: Rec) => m.companyId === res.companyId).map(masterOut) : [];
+    return { windows: [{ _id: `guest-${stay}`, reservationId: stay, master: false, billTo: 'guest', label: 'Guest', company: null, roomBlock: true, invoice: null }, ...masters] };
+  }
+  return { windows: db.masterFolios.filter((m: Rec) => m.companyId === query.get('companyId')).map(masterOut) };
+});
+post('/api/folio-windows', ({ body }) => {
+  if (body.reservationId) throw new HttpError(400, 'Billing a stay to a company window is not available in the demo.');
+  const label = String(body.label ?? '').trim();
+  if (!label) throw new HttpError(400, 'Give the master folio a name, e.g. the event it is for.');
+  find(db.companies, body.companyId, 'Company');
+  if (db.masterFolios.some((m: Rec) => m.companyId === body.companyId && m.label.toLowerCase() === label.toLowerCase())) throw new HttpError(409, `That company already has a master folio called "${label}".`);
+  const made = { _id: uid(), companyId: body.companyId, label };
+  db.masterFolios.push(made);
+  return { window: masterOut(made) };
+});
+get('/api/invoices/window/:id', ({ params }) => {
+  const m = find(db.masterFolios, params.id, 'Master folio');
+  const company = db.companies.find((c: Rec) => c._id === m.companyId);
+  return { invoice: {
+    _id: `master-${m._id}`, invoiceNumber: 'INV-GROUP', reservationId: null, guestId: null, lineItems: [], subtotal: 0, taxRate: 0, taxAmount: 0, total: 0, status: 'paid',
+    payments: [], amountPaid: 0, balance: 0, createdAt: new Date().toISOString(),
+    window: { _id: m._id, billTo: 'company', label: m.label, master: true }, company: { _id: company?._id, name: company?.name, billingEmail: company?.billingEmail ?? '', billingContact: company?.billingContact ?? '' },
+  } };
+});
+del('/api/folio-windows/:id', ({ params }) => {
+  db.masterFolios.splice(db.masterFolios.indexOf(find(db.masterFolios, params.id, 'Master folio')), 1);
+  return { message: 'Master folio removed' };
+});
+
 // ─── activity, settings, announcements, shifts ────────────────────────────────
 
 get('/api/activity-log', ({ query }) => {

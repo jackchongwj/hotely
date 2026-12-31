@@ -854,11 +854,27 @@ export interface InvoiceLineItem {
   total: number;
 }
 
+/** One bill of a stay (the guest's, or a company's), or a master folio that gathers several stays of a company. */
+export interface FolioWindow {
+  _id: string;
+  reservationId: string | null;
+  master: boolean;
+  billTo: 'guest' | 'company';
+  label: string;
+  company: { _id: string; name: string } | null;
+  roomBlock?: boolean;
+  stays?: number;
+  invoice: { _id: string; invoiceNumber: string; total: number; balance: number; amountPaid: number; status: InvoiceStatus } | null;
+}
+
 export interface Invoice {
   _id: string;
   invoiceNumber: string;
-  reservationId: Reservation | string;
+  /** Null on a master folio's invoice, which belongs to no single stay. */
+  reservationId: (Reservation & { companyId?: string | null }) | string | null;
   guestId: Guest | string | null;
+  window?: { _id: string; billTo: 'guest' | 'company'; label: string; master: boolean } | null;
+  company?: { _id: string; name: string; billingEmail: string; billingContact: string } | null;
   lineItems: InvoiceLineItem[];
   subtotal: number;
   taxRate: number;
@@ -881,6 +897,9 @@ export interface Invoice {
 export const invoiceApi = {
   getOrCreate: (reservationId: string) =>
     request<{ invoice: Invoice }>(`/api/invoices/reservation/${reservationId}`),
+
+  forWindow: (windowId: string) =>
+    request<{ invoice: Invoice }>(`/api/invoices/window/${windowId}`),
 
   recordPayment: (id: string, data: DeskPaymentInput) =>
     request<{ invoice: Invoice }>(`/api/invoices/${id}/payment`, {
@@ -1289,6 +1308,8 @@ export interface FolioCharge {
   description: string;
   amount: number;
   category: string;
+  /** The window it is billed in; null means the guest's. */
+  windowId?: string | null;
   addedBy?: { fname: string; lname: string } | null;
   createdAt: string;
 }
@@ -1305,6 +1326,22 @@ export const folioApi = {
 
   delete: (id: string) =>
     request<{ message: string }>(`/api/folio/${id}`, { method: 'DELETE' }),
+};
+
+export const folioWindowApi = {
+  list: (reservationId: string) => request<{ windows: FolioWindow[] }>(`/api/folio-windows?reservationId=${reservationId}`),
+  masters: (companyId: string) => request<{ windows: FolioWindow[] }>(`/api/folio-windows?companyId=${companyId}`),
+  addCompany: (reservationId: string, companyId: string) =>
+    request<{ window: FolioWindow }>('/api/folio-windows', { method: 'POST', body: JSON.stringify({ reservationId, companyId }) }),
+  addMaster: (companyId: string, label: string) =>
+    request<{ window: FolioWindow }>('/api/folio-windows', { method: 'POST', body: JSON.stringify({ companyId, label }) }),
+  remove: (id: string) => request<{ message: string }>(`/api/folio-windows/${id}`, { method: 'DELETE' }),
+  moveCharge: (chargeId: string, windowId: string) =>
+    request<{ message?: string }>(`/api/folio/${chargeId}/move`, { method: 'POST', body: JSON.stringify({ windowId }) }),
+  splitCharge: (chargeId: string, amount: number, windowId: string) =>
+    request<{ message?: string }>(`/api/folio/${chargeId}/split`, { method: 'POST', body: JSON.stringify({ amount, windowId }) }),
+  moveRoom: (reservationId: string, windowId: string) =>
+    request<{ message?: string }>(`/api/reservation-list/${reservationId}/room-window`, { method: 'PUT', body: JSON.stringify({ windowId }) }),
 };
 
 // ─── Maintenance API ──────────────────────────────────────────────────────────

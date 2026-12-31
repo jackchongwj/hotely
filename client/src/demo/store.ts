@@ -75,6 +75,7 @@ function load() {
     shifts: [] as Rec[],
     tickets: [] as Rec[],
     folio: [] as Rec[],
+    masterFolios: [] as Rec[],
     invoices: [] as Rec[],
     paymentLinks: [] as Rec[],
     holds: [] as Rec[],

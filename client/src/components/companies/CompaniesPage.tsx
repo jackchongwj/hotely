@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PencilIcon, PlusIcon, SearchIcon, TrashIcon, FilterIcon } from 'lucide-react';
+import { PencilIcon, PlusIcon, SearchIcon, TrashIcon, FilterIcon, LayersIcon } from 'lucide-react';
 import { companyApi, Company } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useCurrency } from '../../context/CurrencyContext';
@@ -11,6 +11,7 @@ import Pagination from '../common/Pagination';
 import { SkeletonTableRows } from '../common/Skeleton';
 import SortableTh, { THEAD_CLASS } from '../common/SortableTh';
 import CompanyModal from './CompanyModal';
+import MasterFoliosModal from './MasterFoliosModal';
 
 type SortKey = 'name' | 'type' | 'terms' | 'stays' | 'status';
 
@@ -33,6 +34,7 @@ const CompaniesPage = () => {
   const [limit, setLimit] = useState(10);
   const { sort, toggle } = useSort<SortKey>(null, () => setPage(1));
   const [editing, setEditing] = useState<Company | 'new' | null>(null);
+  const [grouping, setGrouping] = useState<Company | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(() => {
@@ -103,12 +105,12 @@ const CompaniesPage = () => {
                       <SortableTh label="Rate plan" />
                       <SortableTh<SortKey> label="Stays" sortKey="stays" sort={sort} onSort={toggle} />
                       <SortableTh<SortKey> label="Status" sortKey="status" sort={sort} onSort={toggle} />
-                      {isAdmin && <SortableTh label="Actions" />}
+                      <SortableTh label="Actions" />
                     </tr>
                   </thead>
                   <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                     {rows.length === 0 ? (
-                      <EmptyTableRow colSpan={isAdmin ? 7 : 6} message={query || type || active ? 'No companies match.' : 'No companies yet.'}
+                      <EmptyTableRow colSpan={7} message={query || type || active ? 'No companies match.' : 'No companies yet.'}
                         sub={query || type || active ? 'Clear a filter to see more.' : isAdmin ? 'Add the first company to bill stays to it.' : 'An administrator can add companies.'} />
                     ) : rows.map((c) => (
                       <tr key={c._id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
@@ -130,14 +132,15 @@ const CompaniesPage = () => {
                             <span className={`h-2 w-2 rounded-full ${c.active ? 'bg-green-500' : 'bg-gray-400'}`} aria-hidden />{c.active ? 'Active' : 'Switched off'}
                           </span>
                         </td>
-                        {isAdmin && (
-                          <td className="px-4 py-4 whitespace-nowrap">
-                            <div className="flex gap-1">
+                        <td className="px-4 py-4 whitespace-nowrap">
+                          <div className="flex gap-1">
+                            <button onClick={() => setGrouping(c)} aria-label={`Group folios for ${c.name}`} title="Group folios" className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"><LayersIcon className="w-4 h-4" /></button>
+                            {isAdmin && <>
                               <button onClick={() => setEditing(c)} aria-label={`Edit ${c.name}`} title="Edit" className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"><PencilIcon className="h-4 w-4" /></button>
                               {c.reservationCount === 0 && <button onClick={() => remove(c)} aria-label={`Delete ${c.name}`} title="Delete" className="p-1 text-gray-500 dark:text-gray-400 hover:text-red-600"><TrashIcon className="h-4 w-4" /></button>}
-                            </div>
-                          </td>
-                        )}
+                            </>}
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -149,6 +152,7 @@ const CompaniesPage = () => {
         </div>
       </div>
       {!isAdmin && rows.length === 0 && !loading && !query && <EmptyState message="Ask an administrator to add the companies you bill." />}
+      {grouping && <MasterFoliosModal company={grouping} onClose={() => setGrouping(null)} />}
       {editing && <CompanyModal company={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
     </div>
   );

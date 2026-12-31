@@ -1,9 +1,9 @@
 import { Bone, SkeletonList, SkeletonParagraph, SkeletonRegion } from '../common/Skeleton';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { XIcon, LinkIcon, DownloadIcon, SendIcon, BanIcon, PlusIcon, CheckCircleIcon, AlertTriangleIcon, Undo2Icon } from 'lucide-react';
+import { XIcon, LinkIcon, DownloadIcon, SendIcon, BanIcon, PlusIcon, CheckCircleIcon, AlertTriangleIcon, Undo2Icon, BuildingIcon } from 'lucide-react';
 import {
-  invoiceApi, paymentApi, Invoice, InvoiceStatus, InvoicePayment, PaymentMethod, Guest, DepositSummary, PendingApprovalError,
+  invoiceApi, paymentApi, folioWindowApi, Invoice, InvoiceStatus, InvoicePayment, PaymentMethod, Guest, DepositSummary, FolioWindow, PendingApprovalError,
 } from '../../services/api';
 import { toastSuccess, toastError, reportError } from '../../lib/toast';
 import useEscapeKey from '../../hooks/useEscapeKey';
@@ -56,6 +56,11 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
   const isAdmin = user?.role === 'Administrator';
 
   const [invoice, setInvoice] = useState<Invoice | null>(null);
+  const [windows, setWindows] = useState<FolioWindow[]>([]);
+  // null is the guest's own window, which is what every stay starts with.
+  const [windowId, setWindowId] = useState<string | null>(null);
+  const [transfer, setTransfer] = useState<{ amount: string; reference: string } | null>(null);
+  const [transferBusy, setTransferBusy] = useState(false);
   const [deposit, setDeposit] = useState<DepositSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [sending,   setSending]   = useState(false);
@@ -70,15 +75,46 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
 
   const loadDeposit = () => paymentApi.deposit(reservationId).then(setDeposit).catch(() => setDeposit(null));
 
+  const loadWindows = () => folioWindowApi.list(reservationId).then(({ windows }) => setWindows(windows)).catch(() => setWindows([]));
+
+  useEffect(() => { loadWindows(); }, [reservationId]);
+
   useEffect(() => {
-    invoiceApi.getOrCreate(reservationId)
+    setLoading(true);
+    setTransfer(null);
+    (windowId ? invoiceApi.forWindow(windowId) : invoiceApi.getOrCreate(reservationId))
       .then(({ invoice }) => setInvoice(invoice))
       .catch(() => toastError('Failed to load invoice'))
       .finally(() => setLoading(false));
     loadDeposit();
-  }, [reservationId]);
+  }, [reservationId, windowId]);
 
-  const update = (next: Invoice) => { setInvoice(next); loadDeposit(); };
+  const update = (next: Invoice) => { setInvoice(next); loadDeposit(); loadWindows(); };
+
+  const stayCompany = invoice && typeof invoice.reservationId === 'object' && invoice.reservationId ? invoice.reservationId.companyId ?? null : null;
+  const guestWindow = windows.find(w => w.billTo === 'guest');
+  const hasOwnCompanyWindow = windows.some(w => w.billTo === 'company' && !w.master);
+  const [addingWindow, setAddingWindow] = useState(false);
+  const addCompanyWindow = async (companyId: string) => {
+    setAddingWindow(true);
+    try {
+      const { window: made } = await folioWindowApi.addCompany(reservationId, companyId);
+      await loadWindows();
+      setWindowId(made._id);
+    } catch (err) { reportError(err); } finally { setAddingWindow(false); }
+  };
+
+  const handleTransfer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!invoice || !transfer) return;
+    setTransferBusy(true);
+    try {
+      const { invoice: updated } = await invoiceApi.recordPayment(invoice._id, { method: 'bank_transfer', amount: parseFloat(transfer.amount), reference: transfer.reference });
+      update(updated);
+      setTransfer(null);
+      toastSuccess('Payment recorded');
+    } catch (err) { reportError(err); } finally { setTransferBusy(false); }
+  };
 
   const handleSend = async () => {
     if (!invoice) return;
@@ -86,7 +122,7 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
     try {
       const { invoice: updated } = await invoiceApi.send(invoice._id);
       setInvoice(updated);
-      toastSuccess('Invoice sent to guest');
+      toastSuccess(company ? `Invoice sent to ${company.name}` : 'Invoice sent to guest');
     } catch (err: any) {
       toastError(err.message ?? 'Send failed');
     } finally {
@@ -132,6 +168,7 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
   };
 
   const guest = invoice ? (typeof invoice.guestId === 'object' && invoice.guestId ? invoice.guestId as Guest : null) : null;
+  const company = invoice?.window?.billTo === 'company' ? invoice.company ?? null : null;
   const canPayMore = invoice && invoice.status !== 'paid' && invoice.status !== 'void';
   const canVoid    = invoice && isAdmin && invoice.status !== 'paid' && invoice.status !== 'void';
   const statusCfg  = invoice ? STATUS_CONFIG[invoice.status] : null;
@@ -158,6 +195,27 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
           </button>
         </div>
 
+        {(windows.length > 1 || (stayCompany && !hasOwnCompanyWindow && !window.__HOTELY_DEMO__)) && (
+          <div role="tablist" aria-label="Bills for this stay" className="flex flex-wrap items-center gap-1.5 px-6 py-2 border-b dark:border-gray-700 shrink-0">
+            {windows.map(w => {
+              const active = (windowId ?? guestWindow?._id ?? null) === w._id;
+              return (
+                <button key={w._id} role="tab" aria-selected={active} onClick={() => setWindowId(w.billTo === 'guest' ? null : w._id)}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md border ${active ? 'bg-blue-600 border-blue-600 text-white' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}`}>
+                  {w.billTo === 'guest' ? 'Guest' : w.master ? `Group: ${w.label}` : w.company?.name ?? 'Company'}
+                  {w.invoice && w.invoice.total > 0 && <span className={`ml-1.5 ${active ? 'text-blue-100' : 'text-gray-600 dark:text-gray-400'}`}>{fmt(w.invoice.total)}</span>}
+                </button>
+              );
+            })}
+            {stayCompany && !hasOwnCompanyWindow && !window.__HOTELY_DEMO__ && (
+              <button onClick={() => addCompanyWindow(stayCompany)} disabled={addingWindow}
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-md border border-dashed border-gray-400 dark:border-gray-500 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-60">
+                <PlusIcon className="w-3.5 h-3.5" />{addingWindow ? 'Adding…' : 'Bill the company'}
+              </button>
+            )}
+          </div>
+        )}
+
         {loading ? (
           <SkeletonRegion label="Loading invoice" className="flex-1 p-6 space-y-5">
             <div className="flex justify-between"><Bone className="h-5 w-40" /><Bone className="h-5 w-24" /></div>
@@ -173,12 +231,22 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
 
               {/* Guest + dates */}
               <div className="flex items-start justify-between text-sm">
-                <div>
-                  <p className="font-medium text-gray-800 dark:text-white">
-                    {guest ? `${guest.firstName} ${guest.lastName}` : '—'}
-                  </p>
-                  {guest?.email && <p className="text-xs text-gray-600 dark:text-gray-400">{guest.email}</p>}
-                </div>
+                {company ? (
+                  <div>
+                    <p className="font-medium text-gray-800 dark:text-white flex items-center gap-1.5"><BuildingIcon className="w-4 h-4 text-gray-500 dark:text-gray-400" aria-hidden />{company.name}</p>
+                    <p className="text-xs text-gray-600 dark:text-gray-400">
+                      {invoice.window?.master ? `Group folio: ${invoice.window.label}` : 'Billed to the company'}
+                      {company.billingEmail ? ` · ${company.billingEmail}` : ' · no billing email on file'}
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <p className="font-medium text-gray-800 dark:text-white">
+                      {guest ? `${guest.firstName} ${guest.lastName}` : '—'}
+                    </p>
+                    {guest?.email && <p className="text-xs text-gray-600 dark:text-gray-400">{guest.email}</p>}
+                  </div>
+                )}
                 <div className="text-right text-xs text-gray-600 dark:text-gray-400 space-y-0.5">
                   <p>Issued: {new Date(invoice.createdAt).toLocaleDateString('en-MY')}</p>
                   {invoice.dueDate && <p>Due: {new Date(invoice.dueDate).toLocaleDateString('en-MY')}</p>}
@@ -240,7 +308,7 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
               </div>
 
               {/* Deposit */}
-              {deposit && deposit.required > 0 && (
+              {!company && deposit && deposit.required > 0 && (
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-3 py-2 text-sm">
                   <div>
                     <p className="font-medium text-amber-800 dark:text-amber-300">
@@ -316,10 +384,28 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
               )}
 
               {/* Pay by link, card holds */}
-              {invoice.status !== 'void' && (
+              {invoice.status !== 'void' && !company && (
                 <PayLinkPanel invoice={invoice} onChange={loadDeposit} />
               )}
-              {invoice.status !== 'void' && <CardHoldsPanel reservationId={reservationId} onCaptured={update} />}
+              {invoice.status !== 'void' && !company && <CardHoldsPanel reservationId={reservationId} onCaptured={update} />}
+
+              {transfer && company && (
+                <form onSubmit={handleTransfer} className="grid grid-cols-[8rem_1fr_auto_auto] items-end gap-2 rounded-lg bg-gray-50 dark:bg-gray-700/50 p-3">
+                  <div>
+                    <label htmlFor="transfer-amount" className="block text-xs text-gray-600 dark:text-gray-400 mb-1">Amount received</label>
+                    <input id="transfer-amount" type="number" min="0.01" step="0.01" max={invoice.balance} required value={transfer.amount}
+                      onChange={e => setTransfer({ ...transfer, amount: e.target.value })}
+                      className="block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md py-1.5 px-2 text-sm" />
+                  </div>
+                  <div>
+                    <label htmlFor="transfer-ref" className="block text-xs text-gray-600 dark:text-gray-400 mb-1">Bank reference</label>
+                    <input id="transfer-ref" value={transfer.reference} onChange={e => setTransfer({ ...transfer, reference: e.target.value })}
+                      className="block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md py-1.5 px-2 text-sm" />
+                  </div>
+                  <button type="button" onClick={() => setTransfer(null)} className="px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md text-gray-700 dark:text-gray-300">Cancel</button>
+                  <button type="submit" disabled={transferBusy} className="px-3 py-1.5 text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-md disabled:opacity-60">{transferBusy ? 'Saving…' : 'Save'}</button>
+                </form>
+              )}
 
               {/* Paid confirmation */}
               {invoice.status === 'paid' && (
@@ -342,13 +428,19 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
             {/* Footer actions */}
             <div className="flex items-center justify-between px-6 py-4 border-t dark:border-gray-700 shrink-0 flex-wrap gap-2">
               <div className="flex gap-2">
-                {canPayMore && (
+                {canPayMore && company && !transfer && (
+                  <button onClick={() => setTransfer({ amount: invoice.balance.toFixed(2), reference: '' })}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-md">
+                    <PlusIcon className="w-4 h-4" />Record transfer
+                  </button>
+                )}
+                {canPayMore && !company && (
                   <button onClick={() => toPayment()}
                     className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-md">
                     <PlusIcon className="w-4 h-4" />Pay Now
                   </button>
                 )}
-                {canPayMore && (
+                {canPayMore && !company && (
                   <button onClick={() => toPayment('link')}
                     className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 rounded-md hover:bg-blue-50 dark:hover:bg-blue-900/20">
                     <LinkIcon className="w-4 h-4" />Send pay link
@@ -362,7 +454,7 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
                 )}
               </div>
               <div className="flex gap-2">
-                {guest?.email && (
+                {(company ? company.billingEmail : guest?.email) && (
                   <button onClick={handleSend} disabled={sending}
                     className="inline-flex items-center gap-1.5 px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-60">
                     <SendIcon className="w-4 h-4" />{sending ? 'Sending…' : invoice.sentAt ? 'Resend' : 'Send'}

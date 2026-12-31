@@ -61,6 +61,7 @@ export const populateInvoice = async (id) => {
     reservationId: {
       id: reservations.id,
       reservationId: reservations.reservationId,
+      companyId: reservations.companyId,
       arrivalDate: reservations.arrivalDate,
       departureDate: reservations.departureDate,
       daysOfStay: reservations.daysOfStay,
