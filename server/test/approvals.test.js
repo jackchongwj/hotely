@@ -102,7 +102,7 @@ describe('holding a staff change', () => {
       ['PUT', `/api/reservation-list/${ghost}`], ['PATCH', `/api/reservation-list/${ghost}`],
       ['PUT', `/api/reservation-list/${ghost}/extend`], ['PATCH', `/api/reservation-list/${ghost}/no-show`],
       ['POST', `/api/invoices/${ghost}/payment`], ['POST', '/api/folio'], ['DELETE', `/api/folio/${ghost}`],
-      ['POST', `/api/folio/${ghost}/move`], ['POST', `/api/folio/${ghost}/split`], ['PUT', `/api/reservation-list/${ghost}/room-window`], ['DELETE', `/api/folio-windows/${ghost}`],
+      ['POST', `/api/folio/${ghost}/move`], ['POST', `/api/folio/${ghost}/split`], ['PUT', `/api/reservation-list/${ghost}/room-window`], ['POST', `/api/reservation-list/${ghost}/transfer-to-company`], ['POST', `/api/companies/${ghost}/payments`], ['DELETE', `/api/folio-windows/${ghost}`],
       ['DELETE', `/api/guests/${ghost}`], ['DELETE', `/api/guests/${ghost}/documents/${ghost}`],
       ['DELETE', `/api/room-rack/${ghost}`], ['DELETE', `/api/housekeeping/${ghost}`],
       ['DELETE', `/api/inventory/${ghost}`], ['DELETE', `/api/announcements/${ghost}`],

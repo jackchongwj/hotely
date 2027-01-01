@@ -219,6 +219,13 @@ export const refreshStayInvoices = async (reservationId, windowIds = []) => {
 /** Inserts a window's first invoice from what is routed to it. Runs inside the stay's lock. */
 const createWindowInvoice = async (tx, window) => {
   const { reservation, dueDate, lineItems, subtotal, taxes } = await windowFigures(window, tx);
+  let due = reservation?.departureDate ?? dueDate ?? null;
+  if (due && window.billTo === 'company' && window.companyId) {
+    // A company pays on its terms, counted from the day the stay ends.
+    const [company] = await tx.select({ termsDays: companies.termsDays }).from(companies).where(eq(companies.id, window.companyId));
+    due = new Date(due);
+    due.setUTCDate(due.getUTCDate() + (company?.termsDays ?? 0));
+  }
   const [invoice] = await tx.insert(invoices).values({
     invoiceNumber: await nextInvoiceNumber(),
     windowId: window.id,
@@ -228,7 +235,7 @@ const createWindowInvoice = async (tx, window) => {
     ...taxes,
     amountPaid: 0,
     balance: taxes.total,
-    dueDate: reservation?.departureDate ?? dueDate ?? null,
+    dueDate: due,
     status: taxes.total > 0 ? 'draft' : 'paid',
   }).returning();
   if (lineItems.length) await tx.insert(invoiceLineItems).values(lineItems.map((li, position) => ({ ...li, invoiceId: invoice.id, position })));
@@ -264,6 +271,22 @@ export const ensureWindowInvoice = async (windowId) => {
     if (existing) return { invoice: existing, created: false };
     return { invoice: await createWindowInvoice(tx, window), created: true };
   });
+};
+
+/**
+ * A company's invoice is what it owes, so it has to exist as soon as something is billed to it, not only when someone opens it.
+ * Makes it when the window has anything to pay; a window with nothing on it gets none. Never fails the caller's request.
+ */
+export const ensureOwedInvoice = async (windowId) => {
+  try {
+    const [window] = await db.select().from(folioWindows).where(eq(folioWindows.id, windowId));
+    if (!window || window.billTo !== 'company') return;
+    const [existing] = await db.select({ id: invoices.id }).from(invoices).where(eq(invoices.windowId, windowId));
+    if (existing) return;
+    if ((await windowFigures(window)).taxes.total > 0) await ensureWindowInvoice(windowId);
+  } catch (err) {
+    console.error('Could not make the company invoice for a window:', err.message);
+  }
 };
 
 export const getOrCreateInvoice = async (req, res) => {

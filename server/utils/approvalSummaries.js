@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
-import { folios, folioWindows, guests, invoices, reservations } from '../db/schema.js';
+import { companies, folios, folioWindows, guests, invoices, reservations } from '../db/schema.js';
 
 const db = getDb();
 
@@ -57,3 +57,14 @@ export const describeSplitCharge = async (req) => {
 export const describeRoomWindow = async (req) => `Bill the room charges of a stay to ${await windowName(req.body?.windowId)}`;
 
 export const describeRemoveWindow = async (req) => `Remove ${await windowName(req.params.id)}'s billing window and send its charges back to the guest`;
+
+export const describeTransfer = async (req) => {
+  const [stay] = await db.select({ code: reservations.reservationId, company: companies.name }).from(reservations)
+    .leftJoin(companies, eq(reservations.companyId, companies.id)).where(eq(reservations.id, req.params.id));
+  return stay && `Transfer everything on the guest's bill for ${stay.code} to ${stay.company ?? 'its company'}`;
+};
+
+export const describeCompanyPayment = async (req) => {
+  const [company] = await db.select({ name: companies.name }).from(companies).where(eq(companies.id, req.params.id));
+  return company && `Record a payment of ${Number(req.body?.amount).toFixed(2)} from ${company.name}, spread over its oldest open invoices`;
+};

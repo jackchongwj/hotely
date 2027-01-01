@@ -18,7 +18,7 @@ import { priceStay, packageSnapshot } from '../services/ratePlans.service.js';
 import { companyForBooking } from './companies.controller.js';
 import { guestInvoiceOf } from '../services/folioWindows.service.js';
 import { windowForRoom } from '../services/routingRules.service.js';
-import { refreshStayInvoices } from './invoice.controller.js';
+import { ensureOwedInvoice, refreshStayInvoices } from './invoice.controller.js';
 
 const db = getDb();
 
@@ -453,6 +453,7 @@ export const checkInReservation = async (req, res) => {
     const { reservation } = outcome;
     // An invoice made before check-in (a deposit, say) was worked out with the room on the guest's bill.
     if (reservation.roomWindowId) await refreshStayInvoices(reservation.id, [reservation.roomWindowId]).catch((err) => console.error('Could not refresh the invoices after check-in:', err.message));
+    if (reservation.roomWindowId) await ensureOwedInvoice(reservation.roomWindowId);
 
     const [g] = await db.select().from(guests).where(eq(guests.id, reservation.customerId));
     const [room] = await db.select().from(rooms).where(eq(rooms.id, roomId));

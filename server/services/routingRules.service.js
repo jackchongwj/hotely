@@ -14,7 +14,7 @@ export const normalizeRules = (raw) => ({
 });
 
 /** The company window of a stay, made the first time it is needed. Safe to call twice at once. */
-const companyWindowOf = async (q, reservationId, company) => {
+export const companyWindowOf = async (q, reservationId, company) => {
   await q.insert(folioWindows).values({ reservationId, billTo: 'company', companyId: company.id, label: company.name }).onConflictDoNothing();
   const [window] = await q.select().from(folioWindows)
     .where(and(eq(folioWindows.reservationId, reservationId), eq(folioWindows.billTo, 'company'), eq(folioWindows.companyId, company.id)));

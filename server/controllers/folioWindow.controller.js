@@ -3,7 +3,8 @@ import { getDb } from '../db/client.js';
 import { companies, folios, folioWindows, invoiceLineItems, invoicePayments, invoices, reservations } from '../db/schema.js';
 import { toClient } from '../utils/serialize.js';
 import { guestWindow, invoiceOfWindow, roomBlockIn } from '../services/folioWindows.service.js';
-import { lockStay, refreshStayInvoices, windowFigures, writeInvoiceFigures } from './invoice.controller.js';
+import { ensureOwedInvoice, lockStay, refreshStayInvoices, windowFigures, writeInvoiceFigures } from './invoice.controller.js';
+import { companyWindowOf } from '../services/routingRules.service.js';
 import { PaymentError, settleInvoiceIn } from '../services/payments.service.js';
 
 const db = getDb();
@@ -75,7 +76,12 @@ const mastersOfStay = async (q, reservationId) => {
  * Changes how a stay's charges are routed, then brings every invoice of the stay in line with it, all or nothing.
  * A change that would leave an invoice worth less than what has been paid on it is refused, and so is one touching a voided invoice.
  */
-const rerouteStay = async (reservationId, mutate) => db.transaction(async (tx) => {
+const rerouteStay = async (reservationId, mutate) => {
+  const billed = await rerouteStayIn(reservationId, mutate);
+  for (const id of billed) await ensureOwedInvoice(id);
+};
+
+const rerouteStayIn = async (reservationId, mutate) => db.transaction(async (tx) => {
   await lockStay(tx, reservationId);
   const before = await mastersOfStay(tx, reservationId);
   for (const id of before.sort()) await lockStay(tx, `master:${id}`);
@@ -97,7 +103,11 @@ const rerouteStay = async (reservationId, mutate) => db.transaction(async (tx) =
     await writeInvoiceFigures(tx, invoice.id, figures);
     await settleInvoiceIn(tx, invoice.id);
   }
+  return windows.filter((w) => w.billTo === 'company').map((w) => w.id);
 });
+
+/** What the guest's own window is worth right now. */
+const invoiceWorth = async (q, reservationId, window) => (await windowFigures(window, q)).taxes.total;
 
 /** A window a stay may route to: one of its own, or a master folio of the company it is booked to. */
 const windowOfStay = async (q, reservationId, windowId) => {
@@ -249,6 +259,36 @@ export const splitCharge = async (req, res) => {
     const [kept] = await db.select().from(folios).where(eq(folios.id, charge.id));
     const [moved] = await db.select().from(folios).where(eq(folios.id, movedId));
     res.json({ charge: toClient(kept), moved: toClient(moved) });
+  } catch (error) { fail(res, error); }
+};
+
+/**
+ * "The company pays for this stay": the room and every charge go to the company window. Only while nothing has been paid on
+ * the guest's bill, since a payment cannot follow a charge to another invoice.
+ */
+export const transferToCompany = async (req, res) => {
+  try {
+    const reservationId = req.params.id;
+    const [reservation] = await db.select().from(reservations).where(eq(reservations.id, reservationId));
+    if (!reservation) return res.status(404).json({ message: 'Reservation not found' });
+    if (!reservation.companyId) return res.status(400).json({ message: 'This stay is not booked to a company.' });
+    const [company] = await db.select().from(companies).where(eq(companies.id, reservation.companyId));
+    if (!company?.active) return res.status(400).json({ message: `${company?.name ?? 'The company'} is switched off, so it cannot take this bill.` });
+    await rerouteStay(reservationId, async (tx) => {
+      const mine = await guestWindow(reservationId, tx);
+      const [guestInvoice] = await tx.select().from(invoices).where(eq(invoices.windowId, mine.id));
+      const [legacy] = guestInvoice ? [] : await tx.select().from(invoices).where(and(eq(invoices.reservationId, reservationId), isNull(invoices.windowId)));
+      const owned = guestInvoice ?? legacy;
+      if (owned && cents(owned.amountPaid) > 0) throw new PaymentError(409, `${owned.invoiceNumber} has already been paid ${cents(owned.amountPaid).toFixed(2)}, so its charges cannot all move to the company. Move the charges you want billed to the company by hand instead.`);
+      if (owned?.status === 'void') throw new PaymentError(409, `${owned.invoiceNumber} is void.`);
+      const worth = await invoiceWorth(tx, reservationId, mine);
+      if (!(worth > 0)) throw new PaymentError(400, 'There is nothing on the guest\'s bill to transfer.');
+      const target = await companyWindowOf(tx, reservationId, company);
+      await assertOpen(tx, target);
+      await tx.update(reservations).set({ roomWindowId: target.id }).where(eq(reservations.id, reservationId));
+      await tx.update(folios).set({ windowId: target.id }).where(eq(folios.reservationId, reservationId));
+    });
+    res.json({ windows: toClient(await describeWindows(reservationId)) });
   } catch (error) { fail(res, error); }
 };
 

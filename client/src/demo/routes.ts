@@ -1188,7 +1188,7 @@ const realDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.
 
 const companyOut = (c: Rec) => {
   const plan = c.ratePlanId ? db.ratePlans.find((p: Rec) => p._id === c.ratePlanId) : null;
-  return { ...c, routingRules: c.routingRules ?? { room: 'guest', categories: {} }, ratePlan: plan ? { _id: plan._id, code: plan.code, name: plan.name } : null, reservationCount: db.reservations.filter((r: Rec) => r.companyId === c._id).length };
+  return { ...c, owed: 0, overdue: 0, routingRules: c.routingRules ?? { room: 'guest', categories: {} }, ratePlan: plan ? { _id: plan._id, code: plan.code, name: plan.name } : null, reservationCount: db.reservations.filter((r: Rec) => r.companyId === c._id).length };
 };
 const companyFields = (body: Rec, current?: Rec) => {
   const name = body.name !== undefined ? String(body.name).trim() : current?.name;
@@ -1231,6 +1231,10 @@ put('/api/companies/:id', ({ params, body }) => {
   Object.assign(company, companyFields(body, company));
   logActivity('company_updated', `Company "${company.name}" updated`, 'company', company._id);
   return { message: 'Company updated', company: companyOut(company) };
+});
+get('/api/companies/:id/account', ({ params }) => {
+  const c = find(db.companies, params.id, 'Company');
+  return { companyId: c._id, name: c.name, owed: 0, overdue: 0, creditLimit: c.creditLimit ?? null, overLimit: false, termsDays: c.termsDays ?? 30, invoices: [] };
 });
 del('/api/companies/:id', ({ params }) => {
   const company = find(db.companies, params.id, 'Company');

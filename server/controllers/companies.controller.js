@@ -6,6 +6,8 @@ import { toClient } from '../utils/serialize.js';
 import { sortClause } from '../utils/sorting.js';
 import { logActivity } from '../services/activityLog.service.js';
 import { normalizeRules, ROUTABLE_CATEGORIES } from '../services/routingRules.service.js';
+import { accountOf, payCompany } from '../services/cityLedger.service.js';
+import { parseDeskPayment, PaymentError } from '../services/payments.service.js';
 
 const db = getDb();
 
@@ -45,12 +47,17 @@ const parse = (schema, body) => {
 };
 
 const stays = sql`(select count(*) from ${reservations} where ${reservations.companyId} = ${companies.id})::int`;
+// What the company still owes on its company invoices, and the part of it past its due date (the hotel's business day).
+const openOf = (extra) => sql`(select coalesce(sum(i.balance), 0) from invoices i join folio_windows w on w.id = i.window_id
+  where w.company_id = ${companies.id} and w.bill_to = 'company' and i.status <> 'void' and i.balance > 0 ${extra})::float8`;
+const owed = openOf(sql``);
+const overdue = openOf(sql`and i.due_date < (select coalesce(business_date, current_date) from hotel_settings limit 1)`);
 const SHAPE = {
   id: companies.id, name: companies.name, type: companies.type, regNo: companies.regNo, billingContact: companies.billingContact,
   billingEmail: companies.billingEmail, billingAddress: companies.billingAddress, termsDays: companies.termsDays,
   creditLimit: companies.creditLimit, ratePlanId: companies.ratePlanId, commissionPct: companies.commissionPct, routingRules: companies.routingRules, active: companies.active,
   ratePlan: { id: ratePlans.id, code: ratePlans.code, name: ratePlans.name },
-  reservationCount: stays,
+  reservationCount: stays, owed, overdue,
 };
 const select = () => db.select(SHAPE).from(companies).leftJoin(ratePlans, eq(companies.ratePlanId, ratePlans.id));
 const out = (row) => toClient({ ...row, ratePlan: row.ratePlan?.id ? row.ratePlan : null, routingRules: normalizeRules(row.routingRules) });
@@ -121,6 +128,27 @@ export const updateCompany = async (req, res) => {
     logActivity(req, 'company_updated', `Company "${data.name ?? current.name}" updated`, 'company', current.id);
     res.json({ message: 'Company updated', company: out(await oneOrThrow(current.id)) });
   } catch (error) { fail(res, error); }
+};
+
+export const getCompanyAccount = async (req, res) => {
+  try {
+    const current = await oneOrThrow(req.params.id);
+    res.json(toClient(await accountOf(current)));
+  } catch (error) { fail(res, error); }
+};
+
+/** One bank transfer from the company, spread over its open invoices oldest first. */
+export const recordCompanyPayment = async (req, res) => {
+  try {
+    const current = await oneOrThrow(req.params.id);
+    const entry = parseDeskPayment({ ...req.body, method: 'bank_transfer' });
+    const allocations = await payCompany(current.id, entry, { recordedById: req.user?.id });
+    logActivity(req, 'company_payment', `Payment of ${entry.amount.toFixed(2)} from "${current.name}" recorded against ${allocations.length} invoice${allocations.length === 1 ? '' : 's'}`, 'company', current.id);
+    res.json({ allocations: toClient(allocations), account: toClient(await accountOf(current)) });
+  } catch (error) {
+    if (error instanceof PaymentError) return res.status(error.status).json({ message: error.message });
+    fail(res, error);
+  }
 };
 
 export const deleteCompany = async (req, res) => {

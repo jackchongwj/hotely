@@ -88,24 +88,27 @@ export const resettleInvoice = (invoiceId) => db.transaction(async (tx) => settl
  * - A payment carrying a provider reference that was already recorded is ignored, which makes replayed
  *   webhooks harmless. `duplicate: true` tells the caller.
  */
+/** addPayment's work, inside a transaction the caller already holds (so several invoices can be paid all or nothing). */
+export const addPaymentIn = async (tx, invoiceId, entry, { recordedById = null, capToBalance = true } = {}) => {
+  const invoice = await lockInvoice(tx, invoiceId);
+  if (invoice.status === 'void') throw new PaymentError(400, 'Cannot record payment on a voided invoice');
+
+  let amount = entry.amount;
+  if (capToBalance) {
+    if (invoice.status === 'paid') throw new PaymentError(400, 'Invoice is already fully paid');
+    amount = Math.min(amount, cents(invoice.balance));
+  }
+  if (!(amount > 0)) throw new PaymentError(400, 'Payment amount must be greater than 0');
+
+  const [payment] = await tx.insert(invoicePayments).values({
+    invoiceId, kind: 'payment', status: 'succeeded', paidAt: new Date(), recordedById, ...entry, amount,
+  }).returning();
+  return { payment, invoice: await settle(tx, invoice), duplicate: false };
+};
+
 export const addPayment = async (invoiceId, entry, { recordedById = null, capToBalance = true } = {}) => {
   try {
-    return await db.transaction(async (tx) => {
-      const invoice = await lockInvoice(tx, invoiceId);
-      if (invoice.status === 'void') throw new PaymentError(400, 'Cannot record payment on a voided invoice');
-
-      let amount = entry.amount;
-      if (capToBalance) {
-        if (invoice.status === 'paid') throw new PaymentError(400, 'Invoice is already fully paid');
-        amount = Math.min(amount, cents(invoice.balance));
-      }
-      if (!(amount > 0)) throw new PaymentError(400, 'Payment amount must be greater than 0');
-
-      const [payment] = await tx.insert(invoicePayments).values({
-        invoiceId, kind: 'payment', status: 'succeeded', paidAt: new Date(), recordedById, ...entry, amount,
-      }).returning();
-      return { payment, invoice: await settle(tx, invoice), duplicate: false };
-    });
+    return await db.transaction((tx) => addPaymentIn(tx, invoiceId, entry, { recordedById, capToBalance }));
   } catch (err) {
     // 23505 = the (provider, provider_ref, kind) index: this gateway payment was already recorded.
     // drizzle wraps the driver error, so the code can be on the error or on its cause.

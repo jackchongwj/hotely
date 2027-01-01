@@ -2,7 +2,7 @@ import { asc, eq } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
 import { folios, reservations, users } from '../db/schema.js';
 import { toClient } from '../utils/serialize.js';
-import { refreshStayInvoices } from './invoice.controller.js';
+import { ensureOwedInvoice, refreshStayInvoices } from './invoice.controller.js';
 import { windowForCharge } from '../services/routingRules.service.js';
 
 const db = getDb();
@@ -60,6 +60,7 @@ export const addFolioCharge = async (req, res) => {
       addedById: req.user?.id, windowId,
     }).returning();
     await refreshInvoicesQuietly(reservationId, [windowId]);
+    if (windowId) await ensureOwedInvoice(windowId);
     res.status(201).json({ charge: toClient(charge) });
   } catch (error) {
     res.status(400).json({ message: error.message });

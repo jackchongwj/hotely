@@ -116,6 +116,32 @@ export interface Company {
   routingRules: RoutingRules;
   active: boolean;
   reservationCount: number;
+  /** What it still owes on its company invoices, and the part of that past its due date. */
+  owed: number;
+  overdue: number;
+}
+export interface CompanyAccountInvoice {
+  _id: string;
+  invoiceNumber: string;
+  total: number;
+  amountPaid: number;
+  balance: number;
+  status: InvoiceStatus;
+  dueDate: string | null;
+  daysOverdue: number;
+  windowLabel: string;
+  master: boolean;
+  reservationCode: string | null;
+}
+export interface CompanyAccount {
+  companyId: string;
+  name: string;
+  owed: number;
+  overdue: number;
+  creditLimit: number | null;
+  overLimit: boolean;
+  termsDays: number;
+  invoices: CompanyAccountInvoice[];
 }
 export type CompanyInput = Partial<Omit<Company, '_id' | 'ratePlan' | 'reservationCount'>>;
 
@@ -717,6 +743,10 @@ export const companyApi = {
   update: (id: string, data: CompanyInput) =>
     request<{ company: Company }>(`/api/companies/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   remove: (id: string) => request<{ message: string }>(`/api/companies/${id}`, { method: 'DELETE' }),
+  account: (id: string) => request<CompanyAccount>(`/api/companies/${id}/account`),
+  /** One bank transfer, spread over the company's oldest open invoices. */
+  pay: (id: string, data: { amount: number; reference: string }) =>
+    request<{ allocations: { invoiceId: string; invoiceNumber: string; amount: number }[]; account: CompanyAccount }>(`/api/companies/${id}/payments`, { method: 'POST', body: JSON.stringify(data) }),
 };
 
 export const rateApi = {
@@ -1348,6 +1378,8 @@ export const folioWindowApi = {
     request<{ message?: string }>(`/api/folio/${chargeId}/move`, { method: 'POST', body: JSON.stringify({ windowId }) }),
   splitCharge: (chargeId: string, amount: number, windowId: string) =>
     request<{ message?: string }>(`/api/folio/${chargeId}/split`, { method: 'POST', body: JSON.stringify({ amount, windowId }) }),
+  transferToCompany: (reservationId: string) =>
+    request<{ windows: FolioWindow[] }>(`/api/reservation-list/${reservationId}/transfer-to-company`, { method: 'POST', body: '{}' }),
   moveRoom: (reservationId: string, windowId: string) =>
     request<{ message?: string }>(`/api/reservation-list/${reservationId}/room-window`, { method: 'PUT', body: JSON.stringify({ windowId }) }),
 };

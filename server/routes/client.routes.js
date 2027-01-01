@@ -17,7 +17,7 @@ import { createReservation, getAllReservations, getReservationSummary, getArriva
 import { getCalendar } from '../controllers/calendar.controller.js';
 import { getAvailableRooms, createRoom, updateRoom, getAllRooms, deleteRoom } from '../controllers/room.controller.js';
 import { createGuest, deleteGuest, updateGuest, getAllGuests, getGuestReservations, checkDuplicates, uploadDocument, deleteDocument } from '../controllers/guest.controller.js';
-import { listCompanies, createCompany, updateCompany, deleteCompany } from '../controllers/companies.controller.js';
+import { listCompanies, createCompany, updateCompany, deleteCompany, getCompanyAccount, recordCompanyPayment } from '../controllers/companies.controller.js';
 import { listCards, addCard, makeCardDefault, removeCard } from '../controllers/guestCards.controller.js';
 import { listPlans, createPlan, updatePlan, deletePlan, listRates, createRate, updateRate, deleteRate, quote, listPackages, createPackage, updatePackage, deletePackage, setPlanPackages } from '../controllers/rates.controller.js';
 import { getStaffList, getAllUsers, createUser, getUser, updateUser, deleteUser } from '../controllers/user.controller.js';
@@ -32,12 +32,12 @@ import { getAnnouncements, createAnnouncement, updateAnnouncement, deleteAnnounc
 import { getShifts, createShift, updateShift, deleteShift } from '../controllers/shift.controller.js';
 import { getOccupancyTrend, getRevenueByType, getKPIs, getRevenueTrend, getBookingChannels, getMonthlySummary } from '../controllers/analytics.controller.js';
 import { getFolioCharges, addFolioCharge, deleteFolioCharge } from '../controllers/folio.controller.js';
-import { listWindows, createCompanyWindow, deleteWindow, moveCharge, splitCharge, moveRoomBlock } from '../controllers/folioWindow.controller.js';
+import { listWindows, createCompanyWindow, deleteWindow, moveCharge, splitCharge, moveRoomBlock, transferToCompany } from '../controllers/folioWindow.controller.js';
 import { exportReservations, exportGuests, exportHousekeeping } from '../controllers/export.controller.js';
 import { getOrCreateInvoice, getOrCreateWindowInvoice, recordPayment, refundPayment, voidInvoice, sendInvoice, getInvoicePDF } from '../controllers/invoice.controller.js';
 import { approvable } from '../middleware/approval.middleware.js';
 import { getApprovals, getPendingCount, approveRequest, rejectRequest } from '../controllers/approval.controller.js';
-import { describeGuest, describeReservation, describePayment, describeRefund, describeHoldCapture, describeMoveCharge, describeSplitCharge, describeRoomWindow, describeRemoveWindow } from '../utils/approvalSummaries.js';
+import { describeGuest, describeReservation, describePayment, describeRefund, describeHoldCapture, describeMoveCharge, describeSplitCharge, describeRoomWindow, describeRemoveWindow, describeTransfer, describeCompanyPayment } from '../utils/approvalSummaries.js';
 import { getAllTickets, createTicket, updateTicket, deleteTicket, getTicketStats } from '../controllers/maintenance.controller.js';
 
 const router = express.Router();
@@ -82,6 +82,8 @@ router.get('/companies', requireAuth, listCompanies);
 router.post('/companies', requireAdminAuth, createCompany);
 router.put('/companies/:id', requireAdminAuth, updateCompany);
 router.delete('/companies/:id', requireAdminAuth, deleteCompany);
+router.get('/companies/:id/account', requireAuth, getCompanyAccount);
+router.post('/companies/:id/payments', requireAuth, approvable('company.payment', 'Record a company payment', recordCompanyPayment, describeCompanyPayment));
 router.get('/night-audit', requireAdminAuth, getAuditHistory);
 router.get('/night-audit/preview', requireAdminAuth, getAuditPreview);
 router.post('/night-audit', requireAdminAuth, postAuditRun);
@@ -164,6 +166,7 @@ router.post('/folio/:id/split', requireAuth, approvable('folio.split', 'Split a 
 router.get('/folio-windows', requireAuth, listWindows);
 router.post('/folio-windows', requireAuth, createCompanyWindow);
 router.delete('/folio-windows/:id', requireAuth, approvable('folio.window.delete', 'Remove a billing window', deleteWindow, describeRemoveWindow));
+router.post('/reservation-list/:id/transfer-to-company', requireAuth, approvable('folio.transfer', 'Transfer the guest\'s bill to the company', transferToCompany, describeTransfer));
 router.put('/reservation-list/:id/room-window', requireAuth, approvable('folio.room.move', 'Bill the room charges to another window', moveRoomBlock, describeRoomWindow));
 
 // Hotel settings (admin only for write)

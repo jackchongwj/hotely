@@ -6,6 +6,7 @@ import {
   invoiceApi, paymentApi, folioWindowApi, Invoice, InvoiceStatus, InvoicePayment, PaymentMethod, Guest, DepositSummary, FolioWindow, PendingApprovalError,
 } from '../../services/api';
 import { toastSuccess, toastError, reportError } from '../../lib/toast';
+import { confirm as confirmDialog } from '../../lib/confirm';
 import useEscapeKey from '../../hooks/useEscapeKey';
 import { useAuth } from '../../context/AuthContext';
 import { useCurrency } from '../../context/CurrencyContext';
@@ -102,6 +103,19 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
       await loadWindows();
       setWindowId(made._id);
     } catch (err) { reportError(err); } finally { setAddingWindow(false); }
+  };
+
+  const canTransfer = !!invoice && !!stayCompany && invoice.window?.billTo !== 'company' && invoice.status !== 'void' && invoice.total > 0 && invoice.amountPaid === 0 && !windowId;
+  const [transferring, setTransferring] = useState(false);
+  const transferToCompany = async () => {
+    if (!await confirmDialog('Bill everything on this stay to the company? The room and every charge move to the company invoice.', { confirmLabel: 'Bill to company' })) return;
+    setTransferring(true);
+    try {
+      await folioWindowApi.transferToCompany(reservationId);
+      toastSuccess('Moved to the company');
+      const { invoice: next } = await invoiceApi.getOrCreate(reservationId);
+      update(next);
+    } catch (err) { reportError(err); } finally { setTransferring(false); }
   };
 
   const handleTransfer = async (e: React.FormEvent) => {
@@ -444,6 +458,12 @@ const InvoiceModal = ({ reservationId, onClose }: Props) => {
                   <button onClick={() => toPayment('link')}
                     className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 rounded-md hover:bg-blue-50 dark:hover:bg-blue-900/20">
                     <LinkIcon className="w-4 h-4" />Send pay link
+                  </button>
+                )}
+                {canTransfer && (
+                  <button onClick={transferToCompany} disabled={transferring}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-60">
+                    <BuildingIcon className="w-4 h-4" />{transferring ? 'Moving…' : 'Bill to company'}
                   </button>
                 )}
                 {canVoid && (
