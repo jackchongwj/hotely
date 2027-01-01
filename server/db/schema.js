@@ -639,6 +639,7 @@ export const companies = pgTable('companies', {
   creditLimit: doublePrecision('credit_limit'),                         // null = no limit; it only ever warns
   ratePlanId: uuid('rate_plan_id').references(() => ratePlans.id),
   commissionPct: doublePrecision('commission_pct').notNull().default(0),
+  routingRules: jsonb('routing_rules').notNull().default({}),           // { room: 'company'|'guest', categories: { Minibar: 'company' } }
   active: boolean('active').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
 }, (t) => ({

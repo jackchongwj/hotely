@@ -17,6 +17,8 @@ import { earnedByDay } from '../services/revenue.service.js';
 import { priceStay, packageSnapshot } from '../services/ratePlans.service.js';
 import { companyForBooking } from './companies.controller.js';
 import { guestInvoiceOf } from '../services/folioWindows.service.js';
+import { windowForRoom } from '../services/routingRules.service.js';
+import { refreshStayInvoices } from './invoice.controller.js';
 
 const db = getDb();
 
@@ -443,11 +445,14 @@ export const checkInReservation = async (req, res) => {
         .where(and(eq(rooms.id, roomId), eq(rooms.roomStatus, "Vacant"))).returning();
       if (!claimed) return { status: 409, error: `Room ${target.roomNumber} is not vacant (${target.roomStatus}).` };
 
-      const [updated] = await tx.update(reservations).set({ checkedIn: true, roomId }).where(eq(reservations.id, id)).returning();
+      const roomWindowId = await windowForRoom(current, tx);
+      const [updated] = await tx.update(reservations).set({ checkedIn: true, roomId, ...(roomWindowId ? { roomWindowId } : {}) }).where(eq(reservations.id, id)).returning();
       return { reservation: updated };
     });
     if (outcome.error) return res.status(outcome.status).json({ error: outcome.error });
     const { reservation } = outcome;
+    // An invoice made before check-in (a deposit, say) was worked out with the room on the guest's bill.
+    if (reservation.roomWindowId) await refreshStayInvoices(reservation.id, [reservation.roomWindowId]).catch((err) => console.error('Could not refresh the invoices after check-in:', err.message));
 
     const [g] = await db.select().from(guests).where(eq(guests.id, reservation.customerId));
     const [room] = await db.select().from(rooms).where(eq(rooms.id, roomId));

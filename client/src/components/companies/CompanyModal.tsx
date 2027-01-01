@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { XIcon } from 'lucide-react';
-import { companyApi, rateApi, Company, CompanyType, RatePlan } from '../../services/api';
+import { companyApi, rateApi, Company, CompanyType, RatePlan, RoutingRules, ROUTABLE_CATEGORIES } from '../../services/api';
 import { toastSuccess } from '../../lib/toast';
 import useEscapeKey from '../../hooks/useEscapeKey';
 
@@ -16,6 +16,7 @@ const CompanyModal = ({ company, onClose, onSaved }: { company: Company | null; 
     termsDays: String(company?.termsDays ?? 30), creditLimit: company?.creditLimit == null ? '' : String(company.creditLimit),
     ratePlanId: company?.ratePlanId ?? '', commissionPct: String(company?.commissionPct ?? 0), active: company?.active ?? true,
   });
+  const [rules, setRules] = useState<RoutingRules>({ room: company?.routingRules?.room ?? 'guest', categories: { ...company?.routingRules?.categories } });
   const [plans, setPlans] = useState<RatePlan[]>([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -31,7 +32,7 @@ const CompanyModal = ({ company, onClose, onSaved }: { company: Company | null; 
       name: form.name.trim(), type: form.type, regNo: form.regNo.trim(), billingContact: form.billingContact.trim(),
       billingEmail: form.billingEmail.trim(), billingAddress: form.billingAddress.trim(),
       termsDays: Number(form.termsDays), creditLimit: form.creditLimit.trim() === '' ? null : Number(form.creditLimit),
-      ratePlanId: form.ratePlanId || null, commissionPct: Number(form.commissionPct), active: form.active,
+      ratePlanId: form.ratePlanId || null, commissionPct: Number(form.commissionPct), active: form.active, routingRules: rules,
     };
     try {
       if (company) await companyApi.update(company._id, data); else await companyApi.create(data);
@@ -82,6 +83,23 @@ const CompanyModal = ({ company, onClose, onSaved }: { company: Company | null; 
                 {plans.map((p) => <option key={p._id} value={p._id}>{p.name} ({p.code})</option>)}
               </select>
               <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">Chosen for new bookings made for this company. You can still pick another plan.</p></div>
+          </div>
+        </fieldset>
+
+        <fieldset className="border-t dark:border-gray-700 pt-4">
+          <legend className="text-sm font-medium text-gray-800 dark:text-gray-100 pr-2">Who pays what</legend>
+          <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">Applied to stays booked to this company: the room when the guest checks in, and each extra as it is posted. Changing it never moves charges already on a bill.</p>
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-4 gap-4">
+            <div><label className={label} htmlFor="co-route-room">Room and taxes</label>
+              <select id="co-route-room" className={field} value={rules.room} onChange={(e) => setRules((r) => ({ ...r, room: e.target.value as 'company' | 'guest' }))}>
+                <option value="guest">Guest pays</option><option value="company">Company pays</option>
+              </select></div>
+            {ROUTABLE_CATEGORIES.map((cat) => (
+              <div key={cat}><label className={label} htmlFor={`co-route-${cat}`}>{cat}</label>
+                <select id={`co-route-${cat}`} className={field} value={rules.categories[cat] ?? 'guest'} onChange={(e) => setRules((r) => ({ ...r, categories: { ...r.categories, [cat]: e.target.value as 'company' | 'guest' } }))}>
+                  <option value="guest">Guest pays</option><option value="company">Company pays</option>
+                </select></div>
+            ))}
           </div>
         </fieldset>
 

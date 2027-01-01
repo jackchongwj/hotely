@@ -1188,7 +1188,7 @@ const realDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.
 
 const companyOut = (c: Rec) => {
   const plan = c.ratePlanId ? db.ratePlans.find((p: Rec) => p._id === c.ratePlanId) : null;
-  return { ...c, ratePlan: plan ? { _id: plan._id, code: plan.code, name: plan.name } : null, reservationCount: db.reservations.filter((r: Rec) => r.companyId === c._id).length };
+  return { ...c, routingRules: c.routingRules ?? { room: 'guest', categories: {} }, ratePlan: plan ? { _id: plan._id, code: plan.code, name: plan.name } : null, reservationCount: db.reservations.filter((r: Rec) => r.companyId === c._id).length };
 };
 const companyFields = (body: Rec, current?: Rec) => {
   const name = body.name !== undefined ? String(body.name).trim() : current?.name;

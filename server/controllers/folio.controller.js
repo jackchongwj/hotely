@@ -3,6 +3,7 @@ import { getDb } from '../db/client.js';
 import { folios, reservations, users } from '../db/schema.js';
 import { toClient } from '../utils/serialize.js';
 import { refreshStayInvoices } from './invoice.controller.js';
+import { windowForCharge } from '../services/routingRules.service.js';
 
 const db = getDb();
 
@@ -52,11 +53,13 @@ export const addFolioCharge = async (req, res) => {
     if (reservation.checkedOut || reservation.cancelled) {
       return res.status(400).json({ message: 'Cannot add charges to a checked-out or cancelled reservation' });
     }
+    const kind = category ?? 'Other';
+    const windowId = await windowForCharge(reservation, kind);
     const [charge] = await db.insert(folios).values({
-      reservationId, description, amount: Number(amount), category: category ?? 'Other',
-      addedById: req.user?.id,
+      reservationId, description, amount: Number(amount), category: kind,
+      addedById: req.user?.id, windowId,
     }).returning();
-    await refreshInvoicesQuietly(reservationId);
+    await refreshInvoicesQuietly(reservationId, [windowId]);
     res.status(201).json({ charge: toClient(charge) });
   } catch (error) {
     res.status(400).json({ message: error.message });

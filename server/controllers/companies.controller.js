@@ -5,6 +5,7 @@ import { companies, ratePlans, reservations } from '../db/schema.js';
 import { toClient } from '../utils/serialize.js';
 import { sortClause } from '../utils/sorting.js';
 import { logActivity } from '../services/activityLog.service.js';
+import { normalizeRules, ROUTABLE_CATEGORIES } from '../services/routingRules.service.js';
 
 const db = getDb();
 
@@ -29,6 +30,10 @@ const fields = {
   ratePlanId: z.string().regex(UUID, 'Rate plan is not valid').nullable(),
   commissionPct: z.number().min(0).max(100),
   active: z.boolean(),
+  routingRules: z.object({
+    room: z.enum(['company', 'guest']),
+    categories: z.object(Object.fromEntries(ROUTABLE_CATEGORIES.map((k) => [k, z.enum(['company', 'guest']).optional()]))).strict(),
+  }).strict(),
 };
 const createSchema = z.object(fields).partial().required({ name: true });
 const updateSchema = z.object(fields).partial();
@@ -43,12 +48,12 @@ const stays = sql`(select count(*) from ${reservations} where ${reservations.com
 const SHAPE = {
   id: companies.id, name: companies.name, type: companies.type, regNo: companies.regNo, billingContact: companies.billingContact,
   billingEmail: companies.billingEmail, billingAddress: companies.billingAddress, termsDays: companies.termsDays,
-  creditLimit: companies.creditLimit, ratePlanId: companies.ratePlanId, commissionPct: companies.commissionPct, active: companies.active,
+  creditLimit: companies.creditLimit, ratePlanId: companies.ratePlanId, commissionPct: companies.commissionPct, routingRules: companies.routingRules, active: companies.active,
   ratePlan: { id: ratePlans.id, code: ratePlans.code, name: ratePlans.name },
   reservationCount: stays,
 };
 const select = () => db.select(SHAPE).from(companies).leftJoin(ratePlans, eq(companies.ratePlanId, ratePlans.id));
-const out = (row) => toClient({ ...row, ratePlan: row.ratePlan?.id ? row.ratePlan : null });
+const out = (row) => toClient({ ...row, ratePlan: row.ratePlan?.id ? row.ratePlan : null, routingRules: normalizeRules(row.routingRules) });
 
 const oneOrThrow = async (id) => {
   if (!UUID.test(id ?? '')) throw bad(404, 'Company not found');

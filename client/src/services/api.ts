@@ -92,6 +92,13 @@ export interface Reservation {
 }
 
 export type CompanyType = 'company' | 'travel_agent';
+/** Where a company's charges are billed: the room (with its taxes) and, per folio category, the company or the guest. */
+export interface RoutingRules {
+  room: 'company' | 'guest';
+  categories: Partial<Record<string, 'company' | 'guest'>>;
+}
+export const ROUTABLE_CATEGORIES = ['Room Service', 'Minibar', 'Laundry', 'Parking', 'Phone', 'Spa', 'Other'] as const;
+
 export interface Company {
   _id: string;
   name: string;
@@ -106,6 +113,7 @@ export interface Company {
   ratePlanId: string | null;
   ratePlan: { _id: string; code: string; name: string } | null;
   commissionPct: number;
+  routingRules: RoutingRules;
   active: boolean;
   reservationCount: number;
 }
