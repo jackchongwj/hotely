@@ -8,7 +8,7 @@ import { startServer, stopServer, forgetAnonymousLogs } from './server.js';
 
 const { getDb, closeDb } = await import('../db/client.js');
 const s = await import('../db/schema.js');
-const { hotelToday } = await import('../utils/stayNights.js');
+const { getBusinessDate } = await import('../services/businessDate.service.js');
 
 const PORT = 5120;
 const startedAt = new Date();
@@ -53,7 +53,7 @@ const removeFixtures = async () => {
 before(async () => {
   db = getDb();
   await removeFixtures();
-  today = hotelToday(); yesterday = shift(today, -1); tomorrow = shift(today, 1);
+  today = await getBusinessDate(); yesterday = shift(today, -1); tomorrow = shift(today, 1);
   const [admin] = await db.select().from(s.users).where(eq(s.users.role, 'Administrator'));
   cookie = `accessToken=${jwt.sign({ id: admin.id, email: admin.email, role: admin.role }, process.env.JWT_SECRET, { expiresIn: '10m' })}`;
   [guest] = await db.insert(s.guests).values({

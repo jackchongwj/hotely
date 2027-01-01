@@ -8,7 +8,8 @@ import { startServer, stopServer, forgetAnonymousLogs } from './server.js';
 
 const { getDb, closeDb } = await import('../db/client.js');
 const s = await import('../db/schema.js');
-const { hotelToday, addDaysKey } = await import('../utils/stayNights.js');
+const { addDaysKey } = await import('../utils/stayNights.js');
+const { getBusinessDate } = await import('../services/businessDate.service.js');
 
 const PORT = 5101;
 const base = `http://localhost:${PORT}`;
@@ -42,7 +43,6 @@ const earnedOn = async (date) => {
   return Math.round(row.revenue * 100) / 100;
 };
 const dayKey = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
-const todayKey = () => dayKey(new Date());
 
 before(async () => {
   const db = getDb();
@@ -63,7 +63,7 @@ test('billing totals add up every reservation, not one page of them', async () =
   const done = all.filter((r) => r.checkedOut);
   const expected = {
     totalRevenue: done.reduce((sum, r) => sum + total(r), 0),
-    todayRevenue: await earnedOn(hotelToday()),
+    todayRevenue: await earnedOn(await getBusinessDate()),
     pending: all.filter((r) => !r.checkedIn && !r.cancelled).reduce((sum, r) => sum + total(r), 0),
   };
   const got = await ok('/api/reservation-list/summary');
@@ -73,7 +73,8 @@ test('billing totals add up every reservation, not one page of them', async () =
 
 test("today's arrivals are the ones still to check in, earliest first, with the full count", async () => {
   const all = await allReservations();
-  const due = all.filter((r) => dayKey(r.arrivalDate) === todayKey() && !r.checkedIn && !r.cancelled);
+  const businessDate = await getBusinessDate();
+  const due = all.filter((r) => dayKey(r.arrivalDate) === businessDate && !r.checkedIn && !r.cancelled);
   const got = await ok('/api/reservation-list/arrivals-today');
   assert.equal(got.count, due.length);
   assert.ok(got.reservations.length <= 5);
@@ -85,8 +86,9 @@ test("today's arrivals are the ones still to check in, earliest first, with the 
 test('the weekly revenue chart covers seven days ending today and counts each night on its own day', async () => {
   const got = (await ok('/api/dashboard/getWeeklyRevenue')).days;
   assert.equal(got.length, 7);
-  assert.equal(got[6].date, hotelToday());
-  assert.equal(got[0].date, addDaysKey(hotelToday(), -6));
+  const businessDate = await getBusinessDate();
+  assert.equal(got[6].date, businessDate);
+  assert.equal(got[0].date, addDaysKey(businessDate, -6));
   for (const day of got) assert.equal(day.revenue, await earnedOn(day.date), day.date);
   assert.ok(got.some((d) => d.revenue > 0), 'the seed has revenue this week');
 });

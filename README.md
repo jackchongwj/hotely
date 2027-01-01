@@ -20,7 +20,7 @@ It runs the real UI against sample data in your browser (details [below](#try-it
 
 **Rooms and operations**
 - Room assignment board, room types and pricing, and room inventory
-- Housekeeping task board and maintenance tickets with priorities, categories and assignees
+- Housekeeping and Maintenance are separate pages under Room. Housekeeping has a board and a sortable, filterable table of tasks with overdue highlighting; Maintenance holds repair tickets with priorities, categories and assignees
 - Shift schedule, staff announcements and an activity log
 
 **Guests and money**
@@ -223,5 +223,6 @@ hotely/
   visitor looks like the proxy and the sign-in limit applies to everyone at once. Leave it empty for direct
   connections: trusting a forwarded address that no proxy set would let anyone fake their address.
 - `npm test --prefix server` runs a few API tests against `DATABASE_URL`, so point it at a development database. They
-  remove the rows they create.
+  remove the rows they create. The suite is about 530 tests and takes a few minutes. The tests work to the hotel's business
+  date, not the calendar, so they pass at any time of day; the seasonal-rate test reads its year from the seeded rates.
 - Only administrators can create accounts through `/auth/register`, and uploaded guest documents need a signed-in user.
