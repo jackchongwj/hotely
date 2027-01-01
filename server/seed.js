@@ -9,6 +9,7 @@ import * as schema from './db/schema.js';
 import { invoiceTaxes } from './utils/invoiceTaxes.js';
 import { backfillNights } from './db/backfillNights.js';
 import { ensureSeasonalRates } from './db/seasonalRates.js';
+import { seedCompanies, billStaysToCompanies } from './db/seedCompanies.js';
 
 const db = getDb();
 
@@ -396,7 +397,10 @@ async function seed() {
   const methods = ['cash', 'card', 'wallet', 'bank_transfer', 'online'];
   const brands = ['Visa', 'Mastercard', 'Amex'];
   const OTAS = ['Booking.com', 'Agoda'];
-  for (const p of plan.filter((x) => !x.tag)) {
+  // Past stays that are billed to companies (below) get no guest invoice, so their nights are billed once, to the company.
+  const pastStays = plan.filter((x) => x.status === 'out' && !x.tag).slice(0, 7);
+  pastStays.forEach((x) => { x.companyBilled = true; });
+  for (const p of plan.filter((x) => !x.tag && !x.companyBilled)) {
     const total = fullTotal(p);
     const nth = p.code.slice(1);
     if (p.status === 'x') { await makeInvoice(p, 'void', []); continue; }
@@ -645,6 +649,20 @@ async function seed() {
   // Sequences continue after the seeded business keys.
   await db.execute(sql.raw(`ALTER SEQUENCE customer_id_seq RESTART WITH ${g.length + 1}`));
   await db.execute(sql.raw(`ALTER SEQUENCE reservation_id_seq RESTART WITH ${R.length + 1}`));
+  // ── Companies, and what they owe ────────────────────────────────────────────
+  // Done last so the company invoices take the invoice numbers after the ones above. Past stays are billed to companies,
+  // so the receivables report has debts of different ages; a few coming stays are booked to them too.
+  const firms = Object.fromEntries((await seedCompanies(db, { corporatePlanId: corporate.id })).map((c) => [c.name, c]));
+  const axiata = firms['Axiata Group'], petronas = firms['Petronas Dagangan Berhad'], sunrise = firms['Sunrise Travel & Tours'];
+  const billed = [
+    [axiata, { paid: 100 }], [axiata, { group: 'Annual conference' }], [axiata, { group: 'Annual conference' }],
+    [petronas, {}], [petronas, { paid: 100 }], [sunrise, {}], [petronas, {}],
+  ].slice(0, pastStays.length).map(([c, extra], i) => ({ reservationId: pastStays[i].row.id, companyId: c.id, ...extra }));
+  await billStaysToCompanies(db, billed);
+  const comingStays = plan.filter((p) => p.status === 'ok' && !p.tag).slice(0, 3);
+  for (const [i, p] of comingStays.entries()) await db.update(schema.reservations).set({ companyId: [petronas, axiata, sunrise][i].id }).where(eq(schema.reservations.id, p.row.id));
+  console.log(`Companies seeded (${Object.keys(firms).length}), ${billed.length} past stays billed to them`);
+
   await db.execute(sql.raw(`ALTER SEQUENCE invoice_id_seq RESTART WITH ${invoiceCount + 1}`));
   await db.execute(sql.raw(`ALTER SEQUENCE maintenance_ticket_id_seq RESTART WITH ${tickets.length + 1}`));
 
