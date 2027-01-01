@@ -472,9 +472,6 @@ async function seed() {
     hk('Cleaning',    'Daily service, extra towels requested.',    'In Progress', 'Medium', 204, 0,  { assignedToId: daniel.id }),
     hk('Cleaning',    'Overdue: deep clean after long stay.',      'Pending',     'High',   105, -1),
     hk('Cleaning',    'Overdue: refresh bed linen.',               'In Progress', 'Medium', 102, -1, { assignedToId: raj.id }),
-    hk('Maintenance', 'Fix air conditioning unit.',                'In Progress', 'High',   104, 0,  { assignedToId: raj.id }),
-    hk('Maintenance', 'Replace bathroom pipe.',                    'Pending',     'High',   303, 1),
-    hk('Maintenance', 'Replace shower head.',                      'Completed',   'Low',    202, -3, { assignedToId: raj.id }),
     hk('Inspection',  'Pre-arrival room inspection.',              'Pending',     'Medium', 205, 1,  { assignedToId: jack.id }),
     hk('Inspection',  'Fire-safety check, third floor.',           'Pending',     'Low',    301, 5),
     hk('Restocking',  'Replenish minibar and toiletries.',         'In Progress', 'Low',    401, 0,  { assignedToId: maya.id }),
@@ -649,6 +646,9 @@ async function seed() {
   // Sequences continue after the seeded business keys.
   await db.execute(sql.raw(`ALTER SEQUENCE customer_id_seq RESTART WITH ${g.length + 1}`));
   await db.execute(sql.raw(`ALTER SEQUENCE reservation_id_seq RESTART WITH ${R.length + 1}`));
+  await db.execute(sql.raw(`ALTER SEQUENCE invoice_id_seq RESTART WITH ${invoiceCount + 1}`));
+  await db.execute(sql.raw(`ALTER SEQUENCE maintenance_ticket_id_seq RESTART WITH ${tickets.length + 1}`));
+
   // ── Companies, and what they owe ────────────────────────────────────────────
   // Done last so the company invoices take the invoice numbers after the ones above. Past stays are billed to companies,
   // so the receivables report has debts of different ages; a few coming stays are booked to them too.
@@ -662,9 +662,6 @@ async function seed() {
   const comingStays = plan.filter((p) => p.status === 'ok' && !p.tag).slice(0, 3);
   for (const [i, p] of comingStays.entries()) await db.update(schema.reservations).set({ companyId: [petronas, axiata, sunrise][i].id }).where(eq(schema.reservations.id, p.row.id));
   console.log(`Companies seeded (${Object.keys(firms).length}), ${billed.length} past stays billed to them`);
-
-  await db.execute(sql.raw(`ALTER SEQUENCE invoice_id_seq RESTART WITH ${invoiceCount + 1}`));
-  await db.execute(sql.raw(`ALTER SEQUENCE maintenance_ticket_id_seq RESTART WITH ${tickets.length + 1}`));
 
   console.log('\n✓ Seed complete.');
   console.log('  Administrators : admin@hotely.com, sofia@hotely.com  / Admin@123');
