@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { XIcon, AlertTriangleIcon } from 'lucide-react';
-import { companyApi, Company, CompanyAccount } from '../../services/api';
+import { XIcon, AlertTriangleIcon, DownloadIcon, SendIcon } from 'lucide-react';
+import { companyApi, Company, CompanyAccount, AGING_BUCKETS } from '../../services/api';
 import { SkeletonList, SkeletonRegion } from '../common/Skeleton';
 import { toastSuccess, reportError } from '../../lib/toast';
 import useEscapeKey from '../../hooks/useEscapeKey';
@@ -18,6 +18,7 @@ const CompanyAccountModal = ({ company, onClose, onChanged }: Props) => {
   const [account, setAccount] = useState<CompanyAccount | null>(null);
   const [form, setForm] = useState<{ amount: string; reference: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
   const [split, setSplit] = useState<{ invoiceNumber: string; amount: number }[] | null>(null);
   useEscapeKey(true, onClose);
 
@@ -38,6 +39,11 @@ const CompanyAccountModal = ({ company, onClose, onChanged }: Props) => {
     } catch (err) { reportError(err); } finally { setBusy(false); }
   };
 
+  const sendStatement = async () => {
+    setSending(true);
+    try { const { message } = await companyApi.sendStatement(company._id); toastSuccess(message); } catch (err) { reportError(err); } finally { setSending(false); }
+  };
+
   const input = 'block w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 rounded-md py-1.5 px-2 text-sm';
 
   return (
@@ -51,6 +57,20 @@ const CompanyAccountModal = ({ company, onClose, onChanged }: Props) => {
           <button onClick={onClose} aria-label="Close" className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"><XIcon className="w-5 h-5" /></button>
         </div>
 
+        {account && (
+          <div className="flex flex-wrap items-center gap-2 px-6 py-2 border-b dark:border-gray-700 shrink-0">
+            {!window.__HOTELY_DEMO__ && (
+              <a href={companyApi.statementUrl(company._id)} download className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700">
+                <DownloadIcon className="w-3.5 h-3.5" />Statement PDF
+              </a>
+            )}
+            {company.billingEmail && account.owed > 0 && (
+              <button onClick={sendStatement} disabled={sending} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-60">
+                <SendIcon className="w-3.5 h-3.5" />{sending ? 'Sending…' : 'Email statement'}
+              </button>
+            )}
+          </div>
+        )}
         <div className="overflow-y-auto scrollbar-hide flex-1 px-6 py-4 space-y-4">
           {!account ? (
             <SkeletonRegion label="Loading account"><SkeletonList n={3} lead={false} trail={false} /></SkeletonRegion>
@@ -61,6 +81,16 @@ const CompanyAccountModal = ({ company, onClose, onChanged }: Props) => {
                 <div className="rounded-lg bg-gray-50 dark:bg-gray-700/50 p-3"><p className="text-gray-600 dark:text-gray-400">Overdue</p><p className={`text-lg font-semibold ${account.overdue > 0 ? 'text-red-600 dark:text-red-400' : 'text-gray-800 dark:text-white'}`}>{money(account.overdue, true)}</p></div>
                 <div className="rounded-lg bg-gray-50 dark:bg-gray-700/50 p-3"><p className="text-gray-600 dark:text-gray-400">Credit limit</p><p className="text-lg font-semibold text-gray-800 dark:text-white">{account.creditLimit == null ? 'None' : money(account.creditLimit, true)}</p></div>
               </div>
+              {account.owed > 0 && (
+                <div className="grid grid-cols-5 gap-2 text-xs">
+                  {AGING_BUCKETS.map((b) => (
+                    <div key={b.key} className="rounded-md border border-gray-200 dark:border-gray-700 px-2 py-1.5">
+                      <p className="text-gray-600 dark:text-gray-400">{b.label}</p>
+                      <p className={`mt-0.5 font-medium tabular-nums ${b.key !== 'current' && account.aging[b.key] > 0 ? 'text-red-600 dark:text-red-400' : 'text-gray-800 dark:text-gray-200'}`}>{money(account.aging[b.key], true)}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
               {account.overLimit && (
                 <p role="status" className="flex items-center gap-2 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
                   <AlertTriangleIcon className="w-4 h-4 shrink-0" aria-hidden />Over the credit limit by {money(account.owed - (account.creditLimit ?? 0), true)}. New stays are still accepted.

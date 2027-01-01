@@ -2,7 +2,7 @@ import { SkeletonChartCard, SkeletonRegion } from '../common/Skeleton';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   TrendingUpIcon, BarChart2Icon, CalendarDaysIcon, 
-  DownloadIcon, BedDoubleIcon, RefreshCwIcon, ZapIcon,
+  DownloadIcon, BedDoubleIcon, RefreshCwIcon, ZapIcon, WalletIcon,
 } from 'lucide-react';
 import {
   ComposedChart, AreaChart, Area, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -12,6 +12,7 @@ import { analyticsApi, dashboardApi } from '../../services/api';
 import { reportError } from '../../lib/toast';
 import EmptyState from '../common/EmptyState';
 import { ChartCard, type Stat } from './chartKit';
+import ReceivablesTab from './ReceivablesTab';
 import { AXIS_TICK, useChartColors } from './chartTheme';
 import { tooltipFor } from './chartTooltip';
 import { byWeekday, changePct, compact, extremes, niceAxis, longDate, monthLabel, movingAverage, shortDate } from '../../lib/chartMath';
@@ -19,7 +20,7 @@ import { byWeekday, changePct, compact, extremes, niceAxis, longDate, monthLabel
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type Period = '30d' | '90d';
-type Tab = 'overview' | 'revenue' | 'occupancy' | 'bookings';
+type Tab = 'overview' | 'revenue' | 'occupancy' | 'bookings' | 'receivables';
 
 interface KPIs {
   totalRevenue: number; totalBookings: number; totalNights: number;
@@ -551,6 +552,7 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'revenue',   label: 'Revenue',   icon: <TrendingUpIcon className="w-4 h-4" /> },
   { id: 'occupancy', label: 'Occupancy', icon: <BedDoubleIcon className="w-4 h-4" /> },
   { id: 'bookings',  label: 'Bookings',  icon: <CalendarDaysIcon className="w-4 h-4" /> },
+  { id: 'receivables', label: 'Receivables', icon: <WalletIcon className="w-4 h-4" /> },
 ];
 
 const Reports = () => {
@@ -606,7 +608,7 @@ const Reports = () => {
       </div>
 
       {/* Content */}
-      {kpiLoading ? <Spinner /> : (
+      {tab === 'receivables' ? <ReceivablesTab /> : kpiLoading ? <Spinner /> : (
         <>
           {tab === 'overview'  && <OverviewTab  kpis={kpis} period={period} />}
           {tab === 'revenue'   && <RevenueTab   kpis={kpis} period={period} />}

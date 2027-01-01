@@ -6,7 +6,10 @@ import { toClient } from '../utils/serialize.js';
 import { sortClause } from '../utils/sorting.js';
 import { logActivity } from '../services/activityLog.service.js';
 import { normalizeRules, ROUTABLE_CATEGORIES } from '../services/routingRules.service.js';
-import { accountOf, payCompany } from '../services/cityLedger.service.js';
+import { accountOf, agingReport, payCompany, statementOf } from '../services/cityLedger.service.js';
+import { buildStatementPdf } from '../services/statementPdf.js';
+import { sendStatementEmail } from '../services/email.service.js';
+import { getHotel } from '../emails/hotel.js';
 import { parseDeskPayment, PaymentError } from '../services/payments.service.js';
 
 const db = getDb();
@@ -134,6 +137,40 @@ export const getCompanyAccount = async (req, res) => {
   try {
     const current = await oneOrThrow(req.params.id);
     res.json(toClient(await accountOf(current)));
+  } catch (error) { fail(res, error); }
+};
+
+export const getArAging = async (req, res) => {
+  try { res.json(toClient(await agingReport())); } catch (error) { fail(res, error); }
+};
+
+export const getCompanyStatement = async (req, res) => {
+  try {
+    const current = await oneOrThrow(req.params.id);
+    res.json(toClient(await statementOf(current)));
+  } catch (error) { fail(res, error); }
+};
+
+export const getCompanyStatementPdf = async (req, res) => {
+  try {
+    const current = await oneOrThrow(req.params.id);
+    const pdf = await buildStatementPdf({ hotel: await getHotel(), company: current, statement: await statementOf(current) });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="Statement-${current.name.replace(/[^\w]+/g, '-')}.pdf"`);
+    res.send(pdf);
+  } catch (error) { fail(res, error); }
+};
+
+export const sendCompanyStatement = async (req, res) => {
+  try {
+    const current = await oneOrThrow(req.params.id);
+    if (!current.billingEmail) throw bad(400, `${current.name} has no billing email. Add one on the Companies page.`);
+    const statement = await statementOf(current);
+    if (statement.account.owed <= 0) throw bad(400, `${current.name} owes nothing, so there is no statement to send.`);
+    const pdf = await buildStatementPdf({ hotel: await getHotel(), company: current, statement });
+    try { await sendStatementEmail(current, statement, pdf); } catch (err) { return res.status(500).json({ message: err.message }); }
+    logActivity(req, 'company_statement_sent', `Statement sent to "${current.name}"`, 'company', current.id);
+    res.json({ message: `Statement sent to ${current.billingEmail}` });
   } catch (error) { fail(res, error); }
 };
 

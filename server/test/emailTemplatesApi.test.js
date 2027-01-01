@@ -101,7 +101,7 @@ describe('built-in templates', () => {
     const { status, body } = await call('GET', '/api/email-templates');
     assert.equal(status, 200);
     const builtin = body.templates.filter((t) => t.kind === 'builtin');
-    assert.equal(builtin.length, 9);
+    assert.equal(builtin.length, 10);
     const receipt = builtin.find((t) => t.key === 'payment_receipt');
     assert.match(receipt.subject, /receipt\.number/);
     assert.ok(receipt.tokens.some((t) => t.token === 'payment.amount'));

@@ -132,6 +132,17 @@ const checkOut = {
   sample: () => ({ stay: { ...sampleStay(), arrivalDate: iso(-2), departureDate: iso(0) }, total: 378 }),
 };
 
+const bankBlock = (hotel, reference) => (hotel.bankName || hotel.bankAccountNumber) ? `
+      ${divider()}
+      <p style="margin:0 0 10px;font-size:13px;font-weight:600;color:#374151">Bank Transfer Details</p>
+      <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:14px 18px;font-size:13px;color:#14532d;line-height:1.8">
+        <strong>Bank:</strong> ${esc(hotel.bankName || 'Maybank')}<br>
+        <strong>Account Name:</strong> ${esc(hotel.bankAccountName || '')}<br>
+        <strong>Account Number:</strong> ${esc(hotel.bankAccountNumber || '')}<br>
+        <strong>Reference:</strong> <span style="font-family:monospace;font-weight:700">${esc(reference)}</span>
+      </div>
+      <p style="margin:10px 0 0;font-size:12px;color:#6b7280">Please include the invoice number as your payment reference.</p>` : '';
+
 // ─── Invoice ──────────────────────────────────────────────────────────────────
 
 const invoiceEmail = {
@@ -149,16 +160,7 @@ const invoiceEmail = {
     const fmt = moneyOf(hotel);
     const status = String(invoice.status ?? '').replace(/^./, (c) => c.toUpperCase());
     const due = invoice.dueDate ? new Date(invoice.dueDate).toLocaleDateString('en-MY') : '';
-    const bank = (hotel.bankName || hotel.bankAccountNumber) ? `
-      ${divider()}
-      <p style="margin:0 0 10px;font-size:13px;font-weight:600;color:#374151">Bank Transfer Details</p>
-      <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:14px 18px;font-size:13px;color:#14532d;line-height:1.8">
-        <strong>Bank:</strong> ${esc(hotel.bankName || 'Maybank')}<br>
-        <strong>Account Name:</strong> ${esc(hotel.bankAccountName || '')}<br>
-        <strong>Account Number:</strong> ${esc(hotel.bankAccountNumber || '')}<br>
-        <strong>Reference:</strong> <span style="font-family:monospace;font-weight:700">${esc(invoice.invoiceNumber)}</span>
-      </div>
-      <p style="margin:10px 0 0;font-size:12px;color:#6b7280">Please include the invoice number as your payment reference.</p>` : '';
+    const bank = bankBlock(hotel, invoice.invoiceNumber);
     return {
       vars: {
         ...commonVars({ hotel, guest }), 'invoice.number': invoice.invoiceNumber, 'invoice.total': fmt(invoice.total), 'invoice.paid': fmt(invoice.amountPaid),
@@ -366,8 +368,48 @@ export const CUSTOM = {
   sample: () => ({ stay: sampleStay() }),
 };
 
+// ─── Company statement ───────────────────────────────────────────────────────
+
+const AGE_LABELS = { current: 'Current', d30: '1 to 30 days late', d60: '31 to 60 days late', d90: '61 to 90 days late', over90: 'Over 90 days late' };
+const sampleAccount = { owed: 1240, overdue: 540, termsDays: 30, aging: { current: 700, d30: 340, d60: 200, d90: 0, over90: 0 }, invoices: [
+  { invoiceNumber: 'INV-0101', reservationCode: 'R0031', balance: 340, daysOverdue: 12 },
+  { invoiceNumber: 'INV-0107', reservationCode: 'R0040', balance: 700, daysOverdue: 0 },
+] };
+
+const companyStatement = {
+  key: 'company_statement', name: 'Company statement', when: 'When staff email a company its statement of account', accent: TEAL,
+  tokens: {
+    ...COMMON, 'company.name': 'The company name', 'company.contact': 'Its billing contact, or the company name if none is set',
+    'statement.date': 'The date the statement is as of', 'statement.owed': 'Total owed', 'statement.overdue': 'The part that is past its due date',
+    'statement.terms': 'Payment terms, e.g. "30 days"',
+  },
+  blocks: ['summary', 'invoices', 'paymentInfo'],
+  defaults: {
+    subject: 'Statement of account as of {{statement.date}} – {{hotel.name}}',
+    body: `Dear {{company.contact}},\n\nPlease find the statement of account for {{company.name}} attached. The total owed is **{{statement.owed}}**, of which {{statement.overdue}} is past its due date.\n\n{{summary}}\n\n{{invoices}}\n\n{{paymentInfo}}\n\n${SIGNOFF}`,
+  },
+  build: ({ hotel, company, account, asOf }) => {
+    const fmt = moneyOf(hotel);
+    return {
+      vars: {
+        ...commonVars({ hotel, guest: {} }), 'company.name': company.name, 'company.contact': company.billingContact || company.name,
+        'statement.date': day(asOf), 'statement.owed': fmt(account.owed), 'statement.overdue': fmt(account.overdue), 'statement.terms': `${account.termsDays} days`,
+      },
+      blocks: {
+        summary: infoTable(Object.entries(AGE_LABELS).map(([k, label]) => [label, fmt(account.aging[k])])),
+        invoices: account.invoices.length ? infoTable(account.invoices.map((i) => [
+          `<span style="font-family:monospace">${esc(i.invoiceNumber)}</span>${i.reservationCode ? ` · ${esc(i.reservationCode)}` : ''}`,
+          `${fmt(i.balance)}${i.daysOverdue > 0 ? ` <span style="color:#dc2626">(${i.daysOverdue} days late)</span>` : ''}`,
+        ])) : '',
+        paymentInfo: bankBlock(hotel, 'your invoice numbers'),
+      },
+    };
+  },
+  sample: () => ({ company: { name: 'Axiata Group', billingContact: 'Daniel Teo' }, account: sampleAccount, asOf: new Date().toISOString() }),
+};
+
 export const EVENTS = Object.fromEntries([
-  bookingConfirmation, checkIn, checkOut, invoiceEmail, payLink, payLinkReminder, paymentReceipt, refundNotice, cancellationNotice,
+  bookingConfirmation, checkIn, checkOut, invoiceEmail, companyStatement, payLink, payLinkReminder, paymentReceipt, refundNotice, cancellationNotice,
 ].map((e) => [e.key, e]));
 
 export const isCustomKey = (key) => /^custom-[a-z0-9]{8}$/.test(String(key ?? ''));

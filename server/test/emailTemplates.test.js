@@ -50,9 +50,9 @@ describe('template engine', () => {
 });
 
 describe('built-in emails', () => {
-  it('has the nine emails guests can receive', () => {
+  it('has the ten emails guests and companies can receive', () => {
     assert.deepEqual(Object.keys(EVENTS).sort(), [
-      'booking_confirmation', 'cancellation_notice', 'check_in', 'check_out', 'invoice',
+      'booking_confirmation', 'cancellation_notice', 'check_in', 'check_out', 'company_statement', 'invoice',
       'pay_link', 'pay_link_reminder', 'payment_receipt', 'refund_notice',
     ].sort());
   });

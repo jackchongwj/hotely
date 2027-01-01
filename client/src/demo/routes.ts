@@ -1234,7 +1234,23 @@ put('/api/companies/:id', ({ params, body }) => {
 });
 get('/api/companies/:id/account', ({ params }) => {
   const c = find(db.companies, params.id, 'Company');
-  return { companyId: c._id, name: c.name, owed: 0, overdue: 0, creditLimit: c.creditLimit ?? null, overLimit: false, termsDays: c.termsDays ?? 30, invoices: [] };
+  return { companyId: c._id, name: c.name, owed: 0, overdue: 0, aging: { current: 0, d30: 0, d60: 0, d90: 0, over90: 0 }, creditLimit: c.creditLimit ?? null, overLimit: false, termsDays: c.termsDays ?? 30, invoices: [] };
+});
+// The demo has no company invoices, so the receivables report shows a fixed sample for the first companies.
+get('/api/ar-aging', () => {
+  const sample = [
+    { current: 2400, d30: 1800, d60: 950, d90: 0, over90: 0 },
+    { current: 600, d30: 0, d60: 0, d90: 1200, over90: 3100 },
+    { current: 1500, d30: 420, d60: 0, d90: 0, over90: 0 },
+  ];
+  const companies = db.companies.slice(0, sample.length).map((c: Rec, i: number) => {
+    const aging = sample[i];
+    const owed = Object.values(aging).reduce((a: number, b) => a + (b as number), 0);
+    return { companyId: c._id, name: c.name, type: c.type, owed, aging, termsDays: c.termsDays ?? 30, creditLimit: c.creditLimit ?? null, overLimit: c.creditLimit != null && owed > c.creditLimit };
+  }).sort((a: Rec, b: Rec) => b.owed - a.owed);
+  const keys = ['current', 'd30', 'd60', 'd90', 'over90'];
+  const aging = Object.fromEntries(keys.map((k) => [k, companies.reduce((t: number, c: Rec) => t + c.aging[k], 0)]));
+  return { asOf: new Date().toISOString().slice(0, 10), companies, totals: { owed: companies.reduce((t: number, c: Rec) => t + c.owed, 0), aging } };
 });
 del('/api/companies/:id', ({ params }) => {
   const company = find(db.companies, params.id, 'Company');

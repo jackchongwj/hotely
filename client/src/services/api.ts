@@ -141,7 +141,18 @@ export interface CompanyAccount {
   creditLimit: number | null;
   overLimit: boolean;
   termsDays: number;
+  aging: Record<AgingKey, number>;
   invoices: CompanyAccountInvoice[];
+}
+export type AgingKey = 'current' | 'd30' | 'd60' | 'd90' | 'over90';
+export const AGING_BUCKETS: { key: AgingKey; label: string }[] = [
+  { key: 'current', label: 'Not yet due' }, { key: 'd30', label: '1–30 days' }, { key: 'd60', label: '31–60 days' },
+  { key: 'd90', label: '61–90 days' }, { key: 'over90', label: 'Over 90 days' },
+];
+export interface ArAging {
+  asOf: string;
+  companies: { companyId: string; name: string; type: CompanyType; owed: number; aging: Record<AgingKey, number>; termsDays: number; creditLimit: number | null; overLimit: boolean }[];
+  totals: { owed: number; aging: Record<AgingKey, number> };
 }
 export type CompanyInput = Partial<Omit<Company, '_id' | 'ratePlan' | 'reservationCount'>>;
 
@@ -744,6 +755,9 @@ export const companyApi = {
     request<{ company: Company }>(`/api/companies/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   remove: (id: string) => request<{ message: string }>(`/api/companies/${id}`, { method: 'DELETE' }),
   account: (id: string) => request<CompanyAccount>(`/api/companies/${id}/account`),
+  aging: () => request<ArAging>('/api/ar-aging'),
+  statementUrl: (id: string) => `/api/companies/${id}/statement.pdf`,
+  sendStatement: (id: string) => request<{ message: string }>(`/api/companies/${id}/statement/send`, { method: 'POST', body: '{}' }),
   /** One bank transfer, spread over the company's oldest open invoices. */
   pay: (id: string, data: { amount: number; reference: string }) =>
     request<{ allocations: { invoiceId: string; invoiceNumber: string; amount: number }[]; account: CompanyAccount }>(`/api/companies/${id}/payments`, { method: 'POST', body: JSON.stringify(data) }),

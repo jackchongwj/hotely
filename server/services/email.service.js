@@ -114,6 +114,15 @@ export const sendInvoiceEmail = async (guest, invoice, pdfBuffer) => {
   await send({ ...mail, attachments: pdfBuffer ? [{ filename: `${invoice.invoiceNumber}.pdf`, content: pdfBuffer, contentType: 'application/pdf' }] : [] });
 };
 
+/** A company's statement of account, to its billing email. Staff pressed Send, so a problem is reported to them. */
+export const sendStatementEmail = async (company, statement, pdfBuffer) => {
+  if (!company.billingEmail) throw new Error(`${company.name} has no billing email`);
+  if (!emailStatus().connected) throw new Error('Email is not connected yet. See Hotel Settings → Email Confirmations.');
+  const mail = await mailTo({ email: company.billingEmail }, 'company_statement', { company, account: statement.account, asOf: statement.asOf });
+  if (!mail) throw new Error('The statement email is switched off in Hotel Settings → Email Confirmations.');
+  await send({ ...mail, attachments: pdfBuffer ? [{ filename: `Statement-${company.name.replace(/[^\w]+/g, '-')}-${statement.asOf}.pdf`, content: pdfBuffer, contentType: 'application/pdf' }] : [] });
+};
+
 // ─── Status and test message, for Hotel Settings ─────────────────────────────
 
 /** What is connected and what is still missing. Reads only whether keys are set, never their values. */
