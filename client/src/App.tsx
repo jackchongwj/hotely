@@ -19,7 +19,8 @@ import RatesPage from './components/rates/RatesPage';
 import NightAuditPage from './components/audit/NightAuditPage';
 import CompaniesPage from './components/companies/CompaniesPage';
 import Reports from './components/reports/Reports';
-import RoomOperations from './components/operations/RoomOperations';
+import Housekeeping from './components/housekeeping/Housekeeping';
+import MaintenancePage from './components/maintenance/MaintenancePage';
 import UserManagement from './components/settings/UserManagement';
 import NewBooking from './components/booking/NewBooking';
 import ActivityLog from './components/staff/ActivityLog';
@@ -64,12 +65,14 @@ function AppRoutes() {
       } />
       <Route path="/rooms/management" element={<Navigate to="/rooms/rack?tab=manage" replace />} />
       <Route path="/rooms/housekeeping" element={
-        <ProtectedRoute><DashboardLayout><RoomOperations /></DashboardLayout></ProtectedRoute>
+        <ProtectedRoute><DashboardLayout><Housekeeping /></DashboardLayout></ProtectedRoute>
       } />
       <Route path="/rooms/inventory" element={
         <ProtectedRoute><DashboardLayout><Inventory /></DashboardLayout></ProtectedRoute>
       } />
-      <Route path="/rooms/maintenance" element={<Navigate to="/rooms/housekeeping?tab=tickets" replace />} />
+      <Route path="/rooms/maintenance" element={
+        <ProtectedRoute><DashboardLayout><MaintenancePage /></DashboardLayout></ProtectedRoute>
+      } />
       <Route path="/rooms" element={<Navigate to="/rooms/rack" replace />} />
       <Route path="/housekeeping" element={<Navigate to="/rooms/housekeeping" replace />} />
 

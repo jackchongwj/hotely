@@ -174,7 +174,10 @@ const Sidebar = ({ mobileOpen, onMobileClose }: SidebarProps) => {
                 Room Availability
               </NavLink>
               <NavLink to="/rooms/housekeeping" className={childNavLinkClass}>
-                Housekeeping &amp; Maintenance
+                Housekeeping
+              </NavLink>
+              <NavLink to="/rooms/maintenance" className={childNavLinkClass}>
+                Maintenance
               </NavLink>
               <NavLink to="/rooms/inventory" className={childNavLinkClass}>
                 Inventory
