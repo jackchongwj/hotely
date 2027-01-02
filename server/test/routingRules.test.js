@@ -203,6 +203,23 @@ describe('checking in', () => {
     assert.equal((await guestInvoice(r)).total, 0);
   });
 
+  test('no deposit is asked of the guest once the company pays for the room', async () => {
+    const [settings] = await db.select().from(s.hotelSettings);
+    await db.update(s.hotelSettings).set({ depositType: 'percent', depositPercent: 30 }).where(eq(s.hotelSettings.id, settings.id));
+    try {
+      await setRule(company, { room: 'company', categories: {} });
+      const r = await book();
+      const before = (await call('GET', `/api/reservation-list/${r._id}/deposit`)).body;
+      assert.ok(before.required > 0, 'a deposit is asked at booking, before the room is routed');
+      await checkIn(r);
+      const after = (await call('GET', `/api/reservation-list/${r._id}/deposit`)).body;
+      assert.equal(after.required, 0);
+      assert.equal(after.outstanding, 0);
+    } finally {
+      await db.update(s.hotelSettings).set({ depositType: settings.depositType, depositPercent: settings.depositPercent }).where(eq(s.hotelSettings.id, settings.id));
+    }
+  });
+
   test('a rule that keeps the room with the guest leaves the room block alone', async () => {
     await setRule(company, { room: 'guest', categories: {} });
     const r = await book();

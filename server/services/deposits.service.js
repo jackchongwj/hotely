@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { getDb } from '../db/client.js';
-import { hotelSettings, invoicePayments, reservations, roomDetails } from '../db/schema.js';
+import { folioWindows, hotelSettings, invoicePayments, reservations, roomDetails } from '../db/schema.js';
 import { addRefund, PaymentError } from './payments.service.js';
 import { roomChargeFor } from './stayRates.service.js';
 import { guestInvoiceOf } from './folioWindows.service.js';
@@ -33,11 +33,13 @@ const depositRows = (ledger) => {
 
 /** How much deposit the hotel asks for on this booking, how much has come in, and how much is still due. */
 export const depositSummary = async (reservationId) => {
-  const { settings, invoice, ledger } = await load(reservationId);
+  const { reservation, settings, invoice, ledger } = await load(reservationId);
   const type = settings?.depositType === 'fixed' ? 'fixed' : 'percent';
   const percent = settings?.depositPercent ?? 0;
   const fixed = settings?.depositFixed ?? 0;
-  const roomCharge = await roomChargeFor(reservationId);
+  // The deposit is a share of the room, so a guest whose room is billed to a company is asked for none.
+  const [roomWindow] = reservation.roomWindowId ? await db.select().from(folioWindows).where(eq(folioWindows.id, reservation.roomWindowId)) : [null];
+  const roomCharge = roomWindow?.billTo === 'company' ? 0 : await roomChargeFor(reservationId);
   // A flat deposit can never ask for more than the room itself costs.
   const required = type === 'fixed' ? Math.min(cents(fixed), cents(roomCharge)) : percent > 0 ? cents(roomCharge * percent / 100) : 0;
   const paid = cents(depositRows(ledger).reduce((sum, row) => sum + row.remaining, 0));
