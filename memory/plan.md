@@ -13,7 +13,7 @@ admins apply immediately. Categories: money (payments, folio charges), deleting 
 4. Page wording fixes found in the audit (titles, Days vs Nights, Arrival vs Check-in, currency symbol).
 5. Seed: dates relative to today, every status/scenario represented.
 
-## Payments (proposed 2026-12-24, awaiting answers on open points)
+## Payments (BUILT 2026-12-24 to 2026-12-29, see progress.md; the text below is the original proposal)
 Owner's brief: front-desk card and wallet payments; pay-by-link emailed to the guest, via Stripe and a local gateway; deposit at booking.
 Design: `payments` become channel-aware. A channel is `cash | card_terminal | wallet | bank_transfer | duitnow_qr | link`.
 1. Slice A  Payment ledger: extend invoice_payments (channel, status, provider, provider_ref, card brand/last4, approval code); add refunds and deposits; settings for enabled channels. Staff "Take payment" dialog per channel.
@@ -92,7 +92,7 @@ Slices:
 - N6 Backfill/seed, demo mocks, README.
 Risks: invoice currently builds the room line from nights x price at creation, so it must switch to posted nights without double counting; tax must be posted once; time zone (`HOTEL_TIMEZONE`).
 
-### Item 3: Company accounts, city ledger, split folios
+### Item 3: Company accounts, city ledger, split folios: DONE 2027-01-02 (C1-C6, see progress.md; the slice text below is the original plan plus the owner decisions taken on the way)
 Schema: `companies` (name, type company|travel_agent, reg no, billing contact/email/address, terms_days, credit_limit, rate_plan_id, commission_pct, active); `reservations.company_id`;
 `invoices` unique(reservation_id) becomes one invoice per window: `folio_windows` (reservation_id, window_no, label, bill_to guest|company) and `folios.window_id`, `invoice_payments` stay on their invoice;
 `routing_rules` (company_id or reservation_id, category, to_window); `ar_entries` (company_id, invoice_id, amount, due_date, status open|partial|paid) + payment method `city_ledger`.
