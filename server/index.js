@@ -22,6 +22,7 @@ import { requireAuth } from './middleware/auth.middleware.js';
 import { auditTrail } from './middleware/audit.middleware.js';
 import { apiLimiter, parseTrustProxy } from './middleware/rateLimit.middleware.js';
 import { runDueAudits, auditCutoff } from './services/nightAudit.service.js';
+import { extendSeasonalRates } from './db/seasonalRates.js';
 
 dotenv.config();
 
@@ -107,6 +108,21 @@ connectDB().then(() => {
         console.error('[cron] Pay link reminders failed:', err);
       }
     });
+  }
+
+  // Seasonal prices are laid out a year at a time; this keeps them ahead of the calendar (at start-up, then daily).
+  // It adds only years that have no rates yet, so it never changes a price someone has set.
+  if (process.env.SEASONS_AUTO !== 'off') {
+    const extendSeasons = async () => {
+      try {
+        const { added } = await extendSeasonalRates(getDb());
+        if (added) console.log(`[cron] Seasonal rates extended: ${added} rows`);
+      } catch (err) {
+        console.error('[cron] Extending seasonal rates failed:', err);
+      }
+    };
+    cron.schedule('30 1 * * *', extendSeasons, { timezone: process.env.HOTEL_TIMEZONE || 'Asia/Kuala_Lumpur' });
+    extendSeasons();
   }
 
   // Night audit: closes the business date once the cut-off (NIGHT_AUDIT_TIME, default 03:00 hotel time) has passed.

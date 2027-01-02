@@ -1,10 +1,10 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 
 const { getDb, closeDb } = await import('../db/client.js');
 const s = await import('../db/schema.js');
-const { ensureSeasonalRates } = await import('../db/seasonalRates.js');
+const { ensureSeasonalRates, seasonRows, extendSeasonalRates } = await import('../db/seasonalRates.js');
 const { quoteStay } = await import('../utils/ratePricing.js');
 
 const db = getDb();
@@ -33,4 +33,33 @@ test('year-end peak beats the weekend uplift, which beats the standard price; lo
   assert.equal(nightly(first(3, 1)), type.price);                      // a Monday in March: standard
   assert.equal(nightly(first(9, 1)), Math.round(type.price * 0.9));    // a Monday in September: low season
   assert.equal(nightly(first(6, 5)), Math.round(type.price * 1.2));    // a Friday in June: school holidays beat the weekend uplift
+});
+
+test('the seasons are extended ahead of the calendar, once, and the last year is fully covered', async () => {
+  const [type] = await db.select().from(s.roomDetails);
+  const [plan] = await db.insert(s.ratePlans).values({ code: 'ZZSEASON', name: 'Season test', kind: 'public' }).returning();
+  try {
+    // A plan laid out in 2060, like one seeded that year: seasons run to the end of 2061.
+    await db.insert(s.rates).values(seasonRows(type, plan.id, 2060));
+    const nightly = async (key) => {
+      const mine = await db.select().from(s.rates).where(eq(s.rates.ratePlanId, plan.id));
+      return quoteStay({ rates: mine, rackRate: type.price, arrival: key, departure: new Date(Date.parse(key) + 86400000).toISOString().slice(0, 10), adults: 2 }).nights[0].rate;
+    };
+    assert.equal(await nightly('2062-12-25'), type.price, 'nothing covers 2062 yet');
+
+    const first = await extendSeasonalRates(db, { today: new Date('2061-06-01T00:00:00Z'), ratePlanId: plan.id });
+    assert.ok(first.added > 0);
+    assert.equal(await nightly('2062-12-25'), Math.round(type.price * 1.4), 'year-end peak in 2062');
+    assert.equal(await nightly('2062-06-10'), Math.round(type.price * 1.2), 'school holidays in 2062');
+    assert.equal(await nightly('2063-01-03'), Math.round(type.price * 1.4), 'the peak runs into January 2063');
+
+    const again = await extendSeasonalRates(db, { today: new Date('2061-06-01T00:00:00Z'), ratePlanId: plan.id });
+    assert.equal(again.added, 0, 'running it again adds nothing');
+    const later = await extendSeasonalRates(db, { today: new Date('2062-03-01T00:00:00Z'), ratePlanId: plan.id });
+    assert.ok(later.added > 0, 'a later year extends it further');
+    assert.equal(await nightly('2063-12-25'), Math.round(type.price * 1.4));
+  } finally {
+    await db.delete(s.rates).where(inArray(s.rates.ratePlanId, [plan.id]));
+    await db.delete(s.ratePlans).where(eq(s.ratePlans.id, plan.id));
+  }
 });
